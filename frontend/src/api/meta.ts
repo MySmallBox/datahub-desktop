@@ -1,0 +1,188 @@
+import { get, post, put, del, http } from './http'
+
+export interface FieldMeta {
+  id: string
+  fieldCode: string
+  fieldName: string
+  fieldType: string
+  description?: string
+  isRequired: number
+  isUnique: number
+  isSystem: number
+  status: number
+  sortNo: number
+  defaultValue?: string
+  config?: string
+}
+
+export interface RelationMeta {
+  targetTableCode: string
+  targetFieldCode: string
+  displayFieldCode: string
+  listFieldCodes: string[]
+  searchFieldCodes: string[]
+  onDelete: string
+}
+
+export interface TableMeta {
+  id: string
+  tableName: string
+  tableCode: string
+  physicalName: string
+  description?: string
+  status: number
+}
+
+export const tableApi = {
+  list: () => get<TableMeta[]>('/api/tables'),
+  detail: (code: string) => get<any>(`/api/tables/${code}`),
+  create: (data: any) => post<any>('/api/tables', data),
+  update: (code: string, data: any) => put<void>(`/api/tables/${code}`, data),
+  remove: (code: string, confirm = false) => del<any>(`/api/tables/${code}`, { confirm }),
+  addField: (code: string, data: any) => post<any>(`/api/tables/${code}/fields`, data),
+  updateField: (code: string, fieldCode: string, data: any) => put<any>(`/api/tables/${code}/fields/${fieldCode}`, data),
+  removeField: (code: string, fieldCode: string, confirm = false) => del<any>(`/api/tables/${code}/fields/${fieldCode}`, { confirm }),
+  indexes: (code: string) => get<any[]>(`/api/tables/${code}/indexes`),
+  createIndex: (code: string, data: any) => post<any>(`/api/tables/${code}/indexes`, data),
+  removeIndex: (code: string, indexId: string) => del<void>(`/api/tables/${code}/indexes/${indexId}`)
+}
+
+export const dataApi = {
+  query: (code: string, req: any) => post<any>(`/api/data/${code}/query`, req),
+  get: (code: string, id: string) => get<any>(`/api/data/${code}/${id}`),
+  create: (code: string, values: any) => post<any>(`/api/data/${code}`, values),
+  update: (code: string, id: string, values: any) => put<void>(`/api/data/${code}/${id}`, values),
+  remove: (code: string, id: string) => del<void>(`/api/data/${code}/${id}`),
+  batchRemove: (code: string, ids: string[]) => post<any>(`/api/data/${code}/batch-delete`, { ids }),
+  recycle: (code: string, page = 1, size = 20) => get<any>(`/api/data/${code}/recycle`, { page, size }),
+  restore: (code: string, id: string) => post<void>(`/api/data/${code}/recycle/${id}/restore`),
+  purge: (code: string, id: string) => del<void>(`/api/data/${code}/recycle/${id}`),
+  relationOptions: (code: string, fieldCode: string, keyword?: string) =>
+    get<any[]>(`/api/data/${code}/relation-options/${fieldCode}`, { keyword, limit: 20 })
+}
+
+export const dictApi = {
+  list: () => get<any[]>('/api/dictionaries'),
+  create: (data: any) => post<any>('/api/dictionaries', data),
+  update: (code: string, data: any) => put<void>(`/api/dictionaries/${code}`, data),
+  remove: (code: string) => del<void>(`/api/dictionaries/${code}`),
+  items: (code: string) => get<any[]>(`/api/dictionaries/${code}/items`),
+  addItem: (code: string, data: any) => post<any>(`/api/dictionaries/${code}/items`, data),
+  updateItem: (code: string, itemId: string, data: any) => put<void>(`/api/dictionaries/${code}/items/${itemId}`, data),
+  removeItem: (code: string, itemId: string) => del<void>(`/api/dictionaries/${code}/items/${itemId}`),
+  sortItems: (code: string, ids: string[]) => put<void>(`/api/dictionaries/${code}/items-sort`, ids)
+}
+
+export const layoutApi = {
+  getForm: (code: string) => get<any>(`/api/layouts/${code}/form`),
+  saveForm: (code: string, data: any) => put<void>(`/api/layouts/${code}/form`, data),
+  getList: (code: string) => get<any>(`/api/layouts/${code}/list`),
+  saveList: (code: string, data: any) => put<void>(`/api/layouts/${code}/list`, data),
+  getDetail: (code: string) => get<any>(`/api/layouts/${code}/detail`),
+  saveDetail: (code: string, data: any) => put<void>(`/api/layouts/${code}/detail`, data)
+}
+
+export const menuApi = {
+  tree: (enabledOnly = false) => get<any[]>('/api/menus/tree', { enabledOnly }),
+  create: (data: any) => post<any>('/api/menus', data),
+  update: (id: string, data: any) => put<void>(`/api/menus/${id}`, data),
+  remove: (id: string) => del<void>(`/api/menus/${id}`),
+  sort: (moves: any[]) => put<void>('/api/menus/sort', moves)
+}
+
+export const fileApi = {
+  uploadUrl: '/api/files/upload',
+  info: (id: string) => get<any>(`/api/files/${id}/info`),
+  downloadUrl: (id: string) => `/api/files/${id}/download`,
+  previewUrl: (id: string) => `/api/files/${id}/preview`,
+  remove: (id: string) => del<void>(`/api/files/${id}`),
+  list: (keyword: string | undefined, page = 1, size = 20) => get<any>('/api/files', { keyword, page, size })
+}
+
+export const excelApi = {
+  templateUrl: (code: string) => `/api/excel/${code}/template`,
+  exportData: (code: string, body: any) => http.post(`/api/excel/${code}/export`, body, { responseType: 'blob' }),
+  importData: (code: string, file: File, strategy: string) => {
+    const form = new FormData()
+    form.append('file', file)
+    return http.post(`/api/excel/${code}/import?strategy=${strategy}`, form, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+  },
+  errorFile: (body: any) => http.post('/api/excel/error-file', body, { responseType: 'blob' })
+}
+
+export function downloadBlob(blob: any, filename: string) {
+  const url = URL.createObjectURL(blob instanceof Blob ? blob : new Blob([blob]))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+export const viewApi = {
+  list: () => get<any[]>('/api/views'),
+  detail: (code: string) => get<any>(`/api/views/${code}`),
+  create: (data: any) => post<any>('/api/views', data),
+  update: (code: string, data: any) => put<void>(`/api/views/${code}`, data),
+  remove: (code: string) => del<void>(`/api/views/${code}`),
+  execute: (sql: string, limit = 100) => post<any>('/api/views/execute', { sql, limit }),
+  detectFields: (code: string) => post<any[]>(`/api/views/${code}/detect-fields`),
+  saveFields: (code: string, items: any[]) => put<void>(`/api/views/${code}/fields`, items),
+  query: (code: string, req: any) => post<any>(`/api/views/${code}/query`, req),
+  saveMapping: (code: string, data: any) => put<void>(`/api/views/${code}/mapping`, data),
+  writeUpdate: (code: string, pk: string, values: any) => put<void>(`/api/views/${code}/data/${pk}`, values),
+  writeDelete: (code: string, pk: string) => del<void>(`/api/views/${code}/data/${pk}`)
+}
+
+export const reportApi = {
+  list: () => get<any[]>('/api/reports'),
+  detail: (code: string) => get<any>(`/api/reports/${code}`),
+  create: (data: any) => post<any>('/api/reports', data),
+  update: (code: string, data: any) => put<void>(`/api/reports/${code}`, data),
+  remove: (code: string) => del<void>(`/api/reports/${code}`),
+  data: (code: string) => get<any>(`/api/reports/${code}/data`)
+}
+
+export const FIELD_TYPES = [
+  { value: 'TEXT', label: '单行文本' },
+  { value: 'TEXTAREA', label: '多行文本' },
+  { value: 'NUMBER', label: '数值' },
+  { value: 'SERIAL', label: '单号' },
+  { value: 'DATE', label: '日期' },
+  { value: 'DATETIME', label: '日期时间' },
+  { value: 'TIME', label: '时间' },
+  { value: 'ENUM', label: '枚举' },
+  { value: 'RELATION', label: '关联' },
+  { value: 'IMAGE', label: '图片' },
+  { value: 'FILE', label: '文件' }
+]
+
+export const QUERY_OPS = [
+  { value: 'EQ', label: '等于' },
+  { value: 'NE', label: '不等于' },
+  { value: 'LIKE', label: '包含' },
+  { value: 'GT', label: '大于' },
+  { value: 'GE', label: '大于等于' },
+  { value: 'LT', label: '小于' },
+  { value: 'LE', label: '小于等于' },
+  { value: 'BETWEEN', label: '区间' },
+  { value: 'IN', label: '多值匹配' },
+  { value: 'IS_NULL', label: '为空' },
+  { value: 'IS_NOT_NULL', label: '不为空' }
+]
+
+export function opsForType(type: string): string[] {
+  if (['NUMBER', 'DATE', 'DATETIME', 'TIME'].includes(type)) {
+    return ['EQ', 'NE', 'GT', 'GE', 'LT', 'LE', 'BETWEEN', 'IN', 'IS_NULL', 'IS_NOT_NULL']
+  }
+  if (['IMAGE', 'FILE'].includes(type)) {
+    return ['IS_NULL', 'IS_NOT_NULL']
+  }
+  return ['EQ', 'NE', 'LIKE', 'IN', 'IS_NULL', 'IS_NOT_NULL']
+}
+
+export function fieldTypeLabel(type: string): string {
+  return FIELD_TYPES.find(t => t.value === type)?.label || type
+}

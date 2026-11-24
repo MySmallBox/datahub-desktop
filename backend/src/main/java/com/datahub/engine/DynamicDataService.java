@@ -1,0 +1,382 @@
+package com.datahub.engine;
+
+import com.datahub.common.BizException;
+import com.datahub.common.Ids;
+import com.datahub.common.PageResult;
+import com.datahub.engine.dto.QueryRequest;
+import com.datahub.metadata.DataTableService;
+import com.datahub.metadata.entity.SysDataField;
+import com.datahub.metadata.entity.SysDataTable;
+import com.datahub.system.OperationLogService;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.*;
+
+@Service
+public class DynamicDataService {
+
+    private final DataTableService tableService;
+    private final FieldValidator validator;
+    private final RelationHandler relationHandler;
+    private final JdbcTemplate jdbc;
+    private final OperationLogService opLog;
+
+    public DynamicDataService(DataTableService tableService, FieldValidator validator,
+                              RelationHandler relationHandler, JdbcTemplate jdbc, OperationLogService opLog) {
+        this.tableService = tableService;
+        this.validator = validator;
+        this.relationHandler = relationHandler;
+        this.jdbc = jdbc;
+        this.opLog = opLog;
+    }
+
+    private void assertWritable(SysDataTable t) {
+        if (!Integer.valueOf(1).equals(t.status)) {
+            throw BizException.forbidden("数据表已禁用，禁止新增/修改/删除数据: " + t.tableCode);
+        }
+    }
+
+    public PageResult<Map<String, Object>> query(String tableCode, QueryRequest req) {
+        SysDataTable t = tableService.requireTable(tableCode);
+        List<SysDataField> fields = tableService.fieldsOf(t.id);
+        Map<String, SysDataField> fieldMap = new HashMap<>();
+        fields.forEach(f -> fieldMap.put(f.fieldCode, f));
+
+        StringBuilder where = new StringBuilder("is_deleted = 0");
+        List<Object> params = new ArrayList<>();
+        if (req.conditions != null) {
+            for (QueryRequest.Condition c : req.conditions) {
+                SysDataField f = fieldMap.get(c.fieldCode);
+                if (f == null || "is_deleted".equals(c.fieldCode)) {
+                    throw BizException.badRequest("非法查询字段: " + c.fieldCode);
+                }
+                appendCondition(where, params, f, c);
+            }
+        }
+        if (req.keyword != null && !req.keyword.isBlank()) {
+            List<String> kwFields = req.keywordFields;
+            if (kwFields == null || kwFields.isEmpty()) {
+                kwFields = fields.stream()
+                        .filter(f -> FieldType.of(f.fieldType).isTextLike() && Integer.valueOf(0).equals(f.isSystem))
+                        .map(f -> f.fieldCode).toList();
+            }
+            if (!kwFields.isEmpty()) {
+                String escaped = escapeLike(req.keyword.trim());
+                String or = kwFields.stream()
+                        .peek(code -> {
+                            if (!fieldMap.containsKey(code)) {
+                                throw BizException.badRequest("非法关键词字段: " + code);
+                            }
+                        })
+                        .map(code -> {
+                            params.add("%" + escaped + "%");
+                            return SqlNames.quote(code) + " LIKE ? ESCAPE '\\'";
+                        })
+                        .reduce((a, b) -> a + " OR " + b).orElseThrow();
+                where.append(" AND (").append(or).append(")");
+            }
+        }
+        long page = req.page == null || req.page < 1 ? 1 : req.page;
+        long size = req.size == null || req.size < 1 ? 20 : Math.min(req.size, 1000);
+        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM " + SqlNames.quote(t.physicalName)
+                + " WHERE " + where, Long.class, params.toArray());
+
+        StringBuilder order = new StringBuilder();
+        if (req.sorts != null && !req.sorts.isEmpty()) {
+            for (QueryRequest.Sort s : req.sorts) {
+                SysDataField f = fieldMap.get(s.fieldCode);
+                if (f == null || "is_deleted".equals(s.fieldCode)) {
+                    throw BizException.badRequest("非法排序字段: " + s.fieldCode);
+                }
+                String dir = "DESC".equalsIgnoreCase(s.dir) ? "DESC" : "ASC";
+                if (order.length() > 0) {
+                    order.append(", ");
+                }
+                order.append(SqlNames.quote(s.fieldCode)).append(' ').append(dir);
+            }
+        } else {
+            order.append("create_time DESC");
+        }
+        List<Object> pageParams = new ArrayList<>(params);
+        pageParams.add(size);
+        pageParams.add((page - 1) * size);
+        List<Map<String, Object>> records = jdbc.queryForList("SELECT * FROM " + SqlNames.quote(t.physicalName)
+                + " WHERE " + where + " ORDER BY " + order + " LIMIT ? OFFSET ?", pageParams.toArray());
+        relationHandler.fillDisplays(fields, records);
+        return PageResult.of(records, total == null ? 0 : total, page, size);
+    }
+
+    private void appendCondition(StringBuilder where, List<Object> params, SysDataField f, QueryRequest.Condition c) {
+        FieldType type = FieldType.of(f.fieldType);
+        String op = c.op == null ? "EQ" : c.op.toUpperCase();
+        Set<String> allowed = switch (type) {
+            case NUMBER, DATE, DATETIME, TIME -> Set.of("EQ", "NE", "GT", "GE", "LT", "LE", "BETWEEN", "IN", "IS_NULL", "IS_NOT_NULL");
+            case IMAGE, FILE -> Set.of("IS_NULL", "IS_NOT_NULL");
+            default -> Set.of("EQ", "NE", "LIKE", "IN", "IS_NULL", "IS_NOT_NULL");
+        };
+        if (!allowed.contains(op)) {
+            throw BizException.badRequest("字段 " + f.fieldCode + " 不支持操作符 " + op);
+        }
+        String col = SqlNames.quote(f.fieldCode);
+        switch (op) {
+            case "IS_NULL" -> where.append(" AND ").append(col).append(" IS NULL");
+            case "IS_NOT_NULL" -> where.append(" AND ").append(col).append(" IS NOT NULL");
+            case "BETWEEN" -> {
+                List<?> range = asList(c.value, f.fieldCode);
+                if (range.size() != 2) {
+                    throw BizException.badRequest("BETWEEN 需要两个值: " + f.fieldCode);
+                }
+                where.append(" AND ").append(col).append(" BETWEEN ? AND ?");
+                params.add(normalizeConditionValue(type, range.get(0)));
+                params.add(normalizeConditionValue(type, range.get(1)));
+            }
+            case "IN" -> {
+                List<?> values = asList(c.value, f.fieldCode);
+                if (values.isEmpty()) {
+                    throw BizException.badRequest("IN 值不能为空: " + f.fieldCode);
+                }
+                where.append(" AND ").append(col).append(" IN (")
+                        .append(String.join(",", Collections.nCopies(values.size(), "?"))).append(")");
+                for (Object v : values) {
+                    params.add(normalizeConditionValue(type, v));
+                }
+            }
+            case "LIKE" -> {
+                where.append(" AND ").append(col).append(" LIKE ? ESCAPE '\\'");
+                params.add("%" + escapeLike(String.valueOf(c.value)) + "%");
+            }
+            default -> {
+                String sqlOp = switch (op) {
+                    case "EQ" -> "=";
+                    case "NE" -> "<>";
+                    case "GT" -> ">";
+                    case "GE" -> ">=";
+                    case "LT" -> "<";
+                    case "LE" -> "<=";
+                    default -> throw BizException.badRequest("非法操作符: " + op);
+                };
+                where.append(" AND ").append(col).append(' ').append(sqlOp).append(" ?");
+                params.add(normalizeConditionValue(type, c.value));
+            }
+        }
+    }
+
+    private List<?> asList(Object value, String fieldCode) {
+        if (value instanceof List<?> list) {
+            return list;
+        }
+        throw BizException.badRequest("字段 " + fieldCode + " 的条件值必须为数组");
+    }
+
+    private Object normalizeConditionValue(FieldType type, Object v) {
+        if (v == null) {
+            return null;
+        }
+        if (type == FieldType.NUMBER) {
+            try {
+                java.math.BigDecimal d = new java.math.BigDecimal(v.toString());
+                return d.scale() <= 0 ? (Object) d.longValueExact() : (Object) d.doubleValue();
+            } catch (NumberFormatException e) {
+                throw BizException.badRequest("数值条件非法: " + v);
+            }
+        }
+        return v.toString();
+    }
+
+    private String escapeLike(String s) {
+        return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
+
+    public Map<String, Object> get(String tableCode, String id) {
+        SysDataTable t = tableService.requireTable(tableCode);
+        List<Map<String, Object>> records = jdbc.queryForList("SELECT * FROM " + SqlNames.quote(t.physicalName)
+                + " WHERE id=? AND is_deleted=0", id);
+        if (records.isEmpty()) {
+            throw BizException.notFound("数据不存在: " + id);
+        }
+        relationHandler.fillDisplays(tableService.fieldsOf(t.id), records);
+        return records.get(0);
+    }
+
+    @Transactional
+    public Map<String, Object> create(String tableCode, Map<String, Object> values) {
+        SysDataTable t = tableService.requireTable(tableCode);
+        assertWritable(t);
+        List<SysDataField> fields = tableService.fieldsOf(t.id);
+        Map<String, Object> normalized = validator.validateAndNormalize(t, fields, values, null, null, true);
+        String id = Ids.uuid();
+        String now = Ids.now();
+        List<String> cols = new ArrayList<>(List.of("id", "create_time", "update_time", "create_by", "update_by", "is_deleted"));
+        List<Object> params = new ArrayList<>(List.of(id, now, now, "local", "local", 0));
+        for (Map.Entry<String, Object> e : normalized.entrySet()) {
+            cols.add(SqlNames.quote(e.getKey()));
+            params.add(e.getValue());
+        }
+        String placeholders = String.join(",", Collections.nCopies(cols.size(), "?"));
+        jdbc.update("INSERT INTO " + SqlNames.quote(t.physicalName) + " (" + String.join(",", cols) + ") VALUES ("
+                + placeholders + ")", params.toArray());
+        opLog.log("DATA_CREATE", "TABLE", tableCode, id, "新增数据");
+        return Map.of("id", id);
+    }
+
+    @Transactional
+    public void update(String tableCode, String id, Map<String, Object> values) {
+        SysDataTable t = tableService.requireTable(tableCode);
+        assertWritable(t);
+        Map<String, Object> old = getRaw(t, id);
+        Map<String, Object> effective = new LinkedHashMap<>(old);
+        effective.putAll(values);
+        List<SysDataField> fields = tableService.fieldsOf(t.id);
+        Map<String, Object> normalized = validator.validateAndNormalize(t, fields, effective, id, old, false);
+        List<String> sets = new ArrayList<>();
+        List<Object> params = new ArrayList<>();
+        for (Map.Entry<String, Object> e : normalized.entrySet()) {
+            sets.add(SqlNames.quote(e.getKey()) + " = ?");
+            params.add(e.getValue());
+        }
+        sets.add("update_time = ?");
+        params.add(Ids.now());
+        sets.add("update_by = ?");
+        params.add("local");
+        params.add(id);
+        jdbc.update("UPDATE " + SqlNames.quote(t.physicalName) + " SET " + String.join(",", sets)
+                + " WHERE id=? AND is_deleted=0", params.toArray());
+        opLog.log("DATA_UPDATE", "TABLE", tableCode, id, "修改数据");
+    }
+
+    @Transactional
+    public void delete(String tableCode, String id) {
+        SysDataTable t = tableService.requireTable(tableCode);
+        assertWritable(t);
+        getRaw(t, id);
+        relationHandler.handleDelete(t, id, new HashSet<>());
+        jdbc.update("UPDATE " + SqlNames.quote(t.physicalName) + " SET is_deleted=1, update_time=? WHERE id=?",
+                Ids.now(), id);
+        opLog.log("DATA_DELETE", "TABLE", tableCode, id, "逻辑删除数据");
+    }
+
+    @Transactional
+    public Map<String, Object> batchDelete(String tableCode, List<String> ids) {
+        int success = 0;
+        List<Map<String, String>> failures = new ArrayList<>();
+        for (String id : ids) {
+            try {
+                delete(tableCode, id);
+                success++;
+            } catch (BizException e) {
+                failures.add(Map.of("id", id, "message", e.getMessage()));
+            }
+        }
+        return Map.of("success", success, "failures", failures);
+    }
+
+    private Map<String, Object> getRaw(SysDataTable t, String id) {
+        List<Map<String, Object>> records = jdbc.queryForList("SELECT * FROM " + SqlNames.quote(t.physicalName)
+                + " WHERE id=? AND is_deleted=0", id);
+        if (records.isEmpty()) {
+            throw BizException.notFound("数据不存在: " + id);
+        }
+        return records.get(0);
+    }
+
+    public PageResult<Map<String, Object>> recycleList(String tableCode, long page, long size) {
+        SysDataTable t = tableService.requireTable(tableCode);
+        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM " + SqlNames.quote(t.physicalName)
+                + " WHERE is_deleted=1", Long.class);
+        List<Map<String, Object>> records = jdbc.queryForList("SELECT * FROM " + SqlNames.quote(t.physicalName)
+                + " WHERE is_deleted=1 ORDER BY update_time DESC LIMIT ? OFFSET ?", size, (page - 1) * size);
+        relationHandler.fillDisplays(tableService.fieldsOf(t.id), records);
+        return PageResult.of(records, total == null ? 0 : total, page, size);
+    }
+
+    @Transactional
+    public void restore(String tableCode, String id) {
+        SysDataTable t = tableService.requireTable(tableCode);
+        assertWritable(t);
+        List<Map<String, Object>> records = jdbc.queryForList("SELECT * FROM " + SqlNames.quote(t.physicalName)
+                + " WHERE id=? AND is_deleted=1", id);
+        if (records.isEmpty()) {
+            throw BizException.notFound("回收站中不存在该数据: " + id);
+        }
+        Map<String, Object> record = records.get(0);
+        List<SysDataField> fields = tableService.fieldsOf(t.id);
+        for (SysDataField f : fields) {
+            Object v = record.get(f.fieldCode);
+            if (v == null) {
+                continue;
+            }
+            if (Integer.valueOf(1).equals(f.isUnique) && Integer.valueOf(0).equals(f.isSystem)) {
+                Long n = jdbc.queryForObject("SELECT COUNT(*) FROM " + SqlNames.quote(t.physicalName)
+                        + " WHERE is_deleted=0 AND " + SqlNames.quote(f.fieldCode) + " = ?", Long.class, v);
+                if (n != null && n > 0) {
+                    throw BizException.conflict("恢复失败：" + f.fieldName + " 的值与现有数据重复: " + v);
+                }
+            }
+            if (FieldType.of(f.fieldType) == FieldType.RELATION) {
+                String targetPhysical = jdbc.queryForObject(
+                        "SELECT pt.physical_name FROM sys_data_relation r JOIN sys_data_table pt ON r.target_table_id=pt.id WHERE r.field_id=?",
+                        String.class, f.id);
+                Long n = jdbc.queryForObject("SELECT COUNT(*) FROM " + SqlNames.quote(targetPhysical)
+                        + " WHERE id=? AND is_deleted=0", Long.class, v.toString());
+                if (n == null || n == 0) {
+                    throw BizException.conflict("恢复失败：" + f.fieldName + " 关联的数据已被删除");
+                }
+            }
+        }
+        jdbc.update("UPDATE " + SqlNames.quote(t.physicalName) + " SET is_deleted=0, update_time=? WHERE id=?",
+                Ids.now(), id);
+        opLog.log("DATA_UPDATE", "TABLE", tableCode, id, "从回收站恢复数据");
+    }
+
+    @Transactional
+    public void purge(String tableCode, String id) {
+        SysDataTable t = tableService.requireTable(tableCode);
+        List<Map<String, Object>> records = jdbc.queryForList("SELECT * FROM " + SqlNames.quote(t.physicalName)
+                + " WHERE id=? AND is_deleted=1", id);
+        if (records.isEmpty()) {
+            throw BizException.notFound("回收站中不存在该数据: " + id);
+        }
+        relationHandler.handleDelete(t, id, new HashSet<>());
+        jdbc.update("DELETE FROM " + SqlNames.quote(t.physicalName) + " WHERE id=?", id);
+        opLog.log("DATA_DELETE", "TABLE", tableCode, id, "永久删除数据");
+    }
+
+    public List<Map<String, Object>> relationOptions(String tableCode, String fieldCode, String keyword, int limit) {
+        SysDataTable t = tableService.requireTable(tableCode);
+        SysDataField f = tableService.requireField(t.id, fieldCode);
+        if (FieldType.of(f.fieldType) != FieldType.RELATION) {
+            throw BizException.badRequest("字段不是关联字段: " + fieldCode);
+        }
+        Map<String, Object> rel = jdbc.queryForMap(
+                "SELECT r.target_table_id, r.display_field_id, r.search_field_ids FROM sys_data_relation r WHERE r.field_id=?", f.id);
+        String targetPhysical = jdbc.queryForObject("SELECT physical_name FROM sys_data_table WHERE id=?",
+                String.class, rel.get("target_table_id"));
+        String displayCode = jdbc.queryForObject("SELECT field_code FROM sys_data_field WHERE id=?",
+                String.class, rel.get("display_field_id"));
+        List<String> searchCodes = com.datahub.common.JsonUtil.toStringList((String) rel.get("search_field_ids"));
+        if (searchCodes.isEmpty()) {
+            searchCodes = List.of(displayCode);
+        }
+        StringBuilder sql = new StringBuilder("SELECT id, " + SqlNames.quote(displayCode) + " AS __display FROM "
+                + SqlNames.quote(targetPhysical) + " WHERE is_deleted=0");
+        List<Object> params = new ArrayList<>();
+        if (keyword != null && !keyword.isBlank()) {
+            String escaped = "%" + escapeLike(keyword.trim()) + "%";
+            String or = searchCodes.stream().map(code -> {
+                params.add(escaped);
+                return SqlNames.quote(code) + " LIKE ? ESCAPE '\\'";
+            }).reduce((a, b) -> a + " OR " + b).orElseThrow();
+            sql.append(" AND (").append(or).append(")");
+        }
+        sql.append(" LIMIT ?");
+        params.add(Math.min(limit <= 0 ? 20 : limit, 100));
+        List<Map<String, Object>> rows = jdbc.queryForList(sql.toString(), params.toArray());
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            result.add(Map.of("id", row.get("id"), "display", row.get("__display") == null ? "" : row.get("__display")));
+        }
+        return result;
+    }
+}

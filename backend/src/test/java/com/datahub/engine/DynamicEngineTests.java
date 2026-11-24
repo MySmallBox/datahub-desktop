@@ -1,0 +1,241 @@
+package com.datahub.engine;
+
+import com.datahub.common.BizException;
+import com.datahub.common.PageResult;
+import com.datahub.dictionary.DictionaryService;
+import com.datahub.engine.dto.QueryRequest;
+import com.datahub.metadata.DataTableService;
+import com.datahub.metadata.dto.TableDtos.*;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest
+class DynamicEngineTests {
+
+    @TempDir(cleanup = org.junit.jupiter.api.io.CleanupMode.NEVER)
+    static Path tempDir;
+
+    @DynamicPropertySource
+    static void props(DynamicPropertyRegistry registry) throws Exception {
+        Files.createDirectories(tempDir.resolve("database"));
+        Files.createDirectories(tempDir.resolve("logs"));
+        registry.add("datahub.data-dir", tempDir::toString);
+    }
+
+    @Autowired
+    DataTableService tableService;
+    @Autowired
+    DynamicDataService dataService;
+    @Autowired
+    DictionaryService dictionaryService;
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @BeforeEach
+    void setup() {
+        if (jdbc.queryForObject("SELECT COUNT(*) FROM sys_data_table WHERE table_code='CUSTOMER'", Integer.class) > 0) {
+            return;
+        }
+        dictionaryService.create("是否", "YESNO", null);
+        dictionaryService.addItem("YESNO", "是", "1", null);
+        dictionaryService.addItem("YESNO", "否", "0", null);
+
+        CreateTableRequest customer = new CreateTableRequest();
+        customer.tableName = "客户信息";
+        customer.tableCode = "CUSTOMER";
+        FieldRequest code = new FieldRequest();
+        code.fieldName = "客户编码";
+        code.fieldCode = "customer_code";
+        code.fieldType = "TEXT";
+        code.required = true;
+        code.unique = true;
+        FieldRequest name = new FieldRequest();
+        name.fieldName = "客户名称";
+        name.fieldCode = "customer_name";
+        name.fieldType = "TEXT";
+        name.required = true;
+        FieldRequest active = new FieldRequest();
+        active.fieldName = "是否有效";
+        active.fieldCode = "is_active";
+        active.fieldType = "ENUM";
+        active.config = Map.of("dictCode", "YESNO");
+        customer.fields = List.of(code, name, active);
+        tableService.create(customer);
+
+        CreateTableRequest contract = new CreateTableRequest();
+        contract.tableName = "合同";
+        contract.tableCode = "CONTRACT";
+        FieldRequest no = new FieldRequest();
+        no.fieldName = "合同编号";
+        no.fieldCode = "contract_no";
+        no.fieldType = "SERIAL";
+        SerialRequest sr = new SerialRequest();
+        sr.prefix = "HT";
+        sr.dateFormat = "yyyyMMdd";
+        sr.seqDigits = 4;
+        sr.resetRule = "DAILY";
+        no.serial = sr;
+        FieldRequest cust = new FieldRequest();
+        cust.fieldName = "客户";
+        cust.fieldCode = "customer_id";
+        cust.fieldType = "RELATION";
+        RelationRequest rr = new RelationRequest();
+        rr.targetTableCode = "CUSTOMER";
+        rr.displayFieldCode = "customer_name";
+        rr.onDelete = "RESTRICT";
+        cust.relation = rr;
+        FieldRequest amount = new FieldRequest();
+        amount.fieldName = "金额";
+        amount.fieldCode = "amount";
+        amount.fieldType = "NUMBER";
+        amount.config = Map.of("scale", 2, "allowNegative", false, "min", 0);
+        FieldRequest date = new FieldRequest();
+        date.fieldName = "签订日期";
+        date.fieldCode = "sign_date";
+        date.fieldType = "DATE";
+        contract.fields = List.of(no, cust, amount, date);
+        tableService.create(contract);
+    }
+
+    private String createCustomer(String code, String name) {
+        return (String) dataService.create("CUSTOMER",
+                Map.of("customer_code", code, "customer_name", name, "is_active", "1")).get("id");
+    }
+
+    @Test
+    void crudAndValidation() {
+        String id = createCustomer("C001", "A公司");
+        assertNotNull(id);
+        Map<String, Object> record = dataService.get("CUSTOMER", id);
+        assertEquals("A公司", record.get("customer_name"));
+        assertNotNull(record.get("create_time"));
+
+        assertThrows(BizException.class, () -> createCustomer("C001", "重复编码"));
+        assertThrows(BizException.class, () -> dataService.create("CUSTOMER", Map.of("customer_name", "缺编码")));
+
+        dataService.update("CUSTOMER", id, Map.of("customer_name", "A公司改名"));
+        assertEquals("A公司改名", dataService.get("CUSTOMER", id).get("customer_name"));
+
+        assertThrows(BizException.class, () -> dataService.create("CUSTOMER",
+                Map.of("customer_code", "C002", "customer_name", "X", "is_active", "9")));
+    }
+
+    @Test
+    void serialGeneration() {
+        CreateTableRequest ord = new CreateTableRequest();
+        ord.tableName = "单号测试";
+        ord.tableCode = "ORDTEST";
+        FieldRequest no = new FieldRequest();
+        no.fieldName = "单号";
+        no.fieldCode = "ord_no";
+        no.fieldType = "SERIAL";
+        SerialRequest sr = new SerialRequest();
+        sr.prefix = "ORD";
+        sr.dateFormat = "yyyyMMdd";
+        sr.seqDigits = 4;
+        sr.resetRule = "DAILY";
+        no.serial = sr;
+        ord.fields = List.of(no);
+        tableService.create(ord);
+
+        Map<String, Object> r1 = dataService.create("ORDTEST", Map.of());
+        Map<String, Object> r2 = dataService.create("ORDTEST", Map.of());
+        String no1 = (String) dataService.get("ORDTEST", (String) r1.get("id")).get("ord_no");
+        String no2 = (String) dataService.get("ORDTEST", (String) r2.get("id")).get("ord_no");
+        assertTrue(no1.startsWith("ORD"), "单号应带前缀: " + no1);
+        assertTrue(no1.endsWith("0001"), "首条流水应为0001: " + no1);
+        assertTrue(no2.endsWith("0002"), "次条流水应为0002: " + no2);
+        assertNotEquals(no1, no2);
+    }
+
+    @Test
+    void relationDisplayAndRestrict() {
+        String cid = createCustomer("R001", "关联客户");
+        Map<String, Object> created = dataService.create("CONTRACT",
+                Map.of("customer_id", cid, "amount", 10, "sign_date", "2025-01-01"));
+        String contractId = (String) created.get("id");
+        Map<String, Object> record = dataService.get("CONTRACT", contractId);
+        assertEquals(cid, record.get("customer_id"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> display = (Map<String, Object>) record.get("_display");
+        assertEquals("关联客户", display.get("customer_id"));
+
+        BizException ex = assertThrows(BizException.class, () -> dataService.delete("CUSTOMER", cid));
+        assertEquals("409", ex.getCode());
+
+        dataService.delete("CONTRACT", contractId);
+        dataService.delete("CUSTOMER", cid);
+        assertThrows(BizException.class, () -> dataService.get("CUSTOMER", cid));
+    }
+
+    @Test
+    void queryOperatorsAndPaging() {
+        String cid = createCustomer("Q001", "查询客户");
+        for (int i = 1; i <= 5; i++) {
+            dataService.create("CONTRACT", Map.of(
+                    "customer_id", cid, "amount", i * 100, "sign_date", "2024-0" + i + "-10"));
+        }
+        QueryRequest req = new QueryRequest();
+        QueryRequest.Condition c = new QueryRequest.Condition();
+        c.fieldCode = "amount";
+        c.op = "GE";
+        c.value = 300;
+        req.conditions = List.of(c);
+        req.page = 1;
+        req.size = 2;
+        PageResult<Map<String, Object>> page = dataService.query("CONTRACT", req);
+        assertEquals(3, page.getTotal());
+        assertEquals(2, page.getRecords().size());
+
+        QueryRequest between = new QueryRequest();
+        QueryRequest.Condition b = new QueryRequest.Condition();
+        b.fieldCode = "sign_date";
+        b.op = "BETWEEN";
+        b.value = List.of("2024-02-01", "2024-04-30");
+        between.conditions = List.of(b);
+        assertEquals(3, dataService.query("CONTRACT", between).getTotal());
+
+        QueryRequest bad = new QueryRequest();
+        QueryRequest.Condition bc = new QueryRequest.Condition();
+        bc.fieldCode = "customer_id";
+        bc.op = "GT";
+        bc.value = "x";
+        bad.conditions = List.of(bc);
+        assertThrows(BizException.class, () -> dataService.query("CONTRACT", bad));
+    }
+
+    @Test
+    void recycleBinRestoreWithUniqueCheck() {
+        String id = createCustomer("RB01", "回收站客户");
+        dataService.delete("CUSTOMER", id);
+        PageResult<Map<String, Object>> recycle = dataService.recycleList("CUSTOMER", 1, 100);
+        assertTrue(recycle.getRecords().stream().anyMatch(r -> id.equals(r.get("id"))));
+
+        createCustomer("RB01", "占用编码");
+        assertThrows(BizException.class, () -> dataService.restore("CUSTOMER", id));
+    }
+
+    @Test
+    void numberPrecisionValidation() {
+        String cid = createCustomer("N001", "数值客户");
+        assertThrows(BizException.class, () -> dataService.create("CONTRACT",
+                Map.of("customer_id", cid, "amount", 1.234, "sign_date", "2024-01-01")));
+        assertThrows(BizException.class, () -> dataService.create("CONTRACT",
+                Map.of("customer_id", cid, "amount", -5, "sign_date", "2024-01-01")));
+        assertThrows(BizException.class, () -> dataService.create("CONTRACT",
+                Map.of("customer_id", cid, "amount", "abc", "sign_date", "2024-01-01")));
+    }
+}

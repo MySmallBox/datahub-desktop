@@ -1,0 +1,46 @@
+server:
+  address: 127.0.0.1
+  port: ${DATAHUB_PORT:18080}
+  shutdown: graceful
+
+spring:
+  application:
+    name: datahub-backend
+  lifecycle:
+    timeout-per-shutdown-phase: 5s
+  datasource:
+    driver-class-name: org.sqlite.JDBC
+    url: jdbc:sqlite:${datahub.data-dir}/database/datahub.db?journal_mode=WAL&busy_timeout=5000&foreign_keys=on
+    hikari:
+      maximum-pool-size: 1
+      pool-name: DataHubPool
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+  servlet:
+    multipart:
+      max-file-size: 100MB
+      max-request-size: 120MB
+  jackson:
+    default-property-inclusion: non_null
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+    db-config:
+      id-type: input
+
+datahub:
+  data-dir: ${DATAHUB_DATA_DIR:${user.home}/AppData/Local/DataHub}
+  token: ${DATAHUB_TOKEN:dev-token}
+
+logging:
+  file:
+    name: ${datahub.data-dir}/logs/datahub.log
+  logback:
+    rollingpolicy:
+      max-file-size: 10MB
+      max-history: 10

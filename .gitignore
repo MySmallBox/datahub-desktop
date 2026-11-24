@@ -1,0 +1,20 @@
+# Java / Gradle
+backend/.gradle/
+backend/build/
+
+# Node / 前端
+node_modules/
+frontend/dist/
+frontend/dist-electron/
+frontend/release/
+
+# 运行时数据
+*.db
+*.db-wal
+*.db-shm
+*.log
+
+# IDE
+.idea/
+.vscode/
+*.iml

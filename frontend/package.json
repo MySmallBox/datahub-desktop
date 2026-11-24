@@ -1,0 +1,74 @@
+{
+  "name": "datahub-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "轻量级低代码数据管理平台",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "dev:electron": "concurrently -k \"vite\" \"wait-on http://localhost:5173 && electron .\"",
+    "typecheck": "vue-tsc --noEmit",
+    "build": "vite build",
+    "build:electron": "vite build && electron-builder",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@element-plus/icons-vue": "^2.3.1",
+    "axios": "^1.7.2",
+    "echarts": "^5.5.0",
+    "element-plus": "^2.7.6",
+    "pinia": "^2.1.7",
+    "sortablejs": "^1.15.2",
+    "vue": "^3.4.29",
+    "vue-router": "^4.3.3",
+    "vuedraggable": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/sortablejs": "^1.15.8",
+    "@vitejs/plugin-vue": "^5.0.5",
+    "concurrently": "^8.2.2",
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3",
+    "typescript": "^5.4.5",
+    "vite": "^5.3.1",
+    "vitest": "^1.6.0",
+    "vue-tsc": "^2.0.21",
+    "wait-on": "^7.2.0"
+  },
+  "build": {
+    "appId": "com.datahub.desktop",
+    "productName": "DataHub Desktop",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "../backend/build/libs/datahub-backend.jar",
+        "to": "backend/datahub-backend.jar"
+      },
+      {
+        "from": "../backend/build/jre",
+        "to": "jre"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build-tools/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "DataHub Desktop",
+      "installerIcon": "build-tools/icon.ico",
+      "uninstallerIcon": "build-tools/icon.ico"
+    }
+  }
+}

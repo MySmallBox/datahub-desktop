@@ -1,0 +1,306 @@
+<template>
+  <div v-loading="loading">
+    <el-alert v-if="table && table.status !== 1" type="warning" :closable="false"
+              title="该数据表已禁用，仅可查看数据" style="margin-bottom: 12px" />
+    <DynamicTable
+      v-if="listLayout"
+      ref="tableRef"
+      :table-code="code"
+      :layout="listLayout"
+      :readonly="table?.status !== 1"
+      @create="openForm()"
+      @edit="openForm($event)"
+      @detail="openDetail"
+      @delete="onDelete"
+      @import="onImport"
+      @export="onExport"
+    />
+
+    <el-dialog v-model="formVisible" :title="editingId ? '修改数据' : '新增数据'" width="760px" top="6vh" destroy-on-close>
+      <DynamicForm
+        v-if="formLayout"
+        ref="formRef"
+        :table-code="code"
+        :layout="formLayout"
+        :scene="editingId ? 'edit' : 'create'"
+        :initial="editingRecord"
+        :initial-display="editingDisplay"
+      />
+      <template #footer>
+        <el-button @click="formVisible = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="saveRecord">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <el-drawer v-model="detailVisible" :title="'数据详情：' + (table?.tableName || '')" size="560px">
+      <template v-if="detailRecord">
+        <div v-for="group in detailGroups" :key="group.title" style="margin-bottom: 20px">
+          <h4 style="margin: 0 0 10px">{{ group.title }}</h4>
+          <el-descriptions :column="detailLayout?.columns || 2" border>
+            <el-descriptions-item v-for="fc in group.fields" :key="fc" :label="fieldLabel(fc)">
+              <template v-if="fileField(fc)">
+                <div v-for="fid in fileIds(detailRecord[fc])" :key="fid">
+                  <el-link type="primary" :href="fileUrl(fid)" target="_blank">{{ fid.substring(0, 8) }}…</el-link>
+                </div>
+                <span v-if="!fileIds(detailRecord[fc]).length">-</span>
+              </template>
+              <template v-else>{{ detailDisplay(detailRecord, fc) }}</template>
+            </el-descriptions-item>
+          </el-descriptions>
+        </div>
+        <el-descriptions :column="2" border title="系统信息">
+          <el-descriptions-item label="创建时间">{{ detailRecord.create_time }}</el-descriptions-item>
+          <el-descriptions-item label="修改时间">{{ detailRecord.update_time }}</el-descriptions-item>
+        </el-descriptions>
+      </template>
+    </el-drawer>
+    <el-dialog v-model="exportVisible" title="导出数据" width="520px">
+      <el-form label-width="90px">
+        <el-form-item label="导出范围">
+          <el-radio-group v-model="exportScope">
+            <el-radio value="current">当前查询结果</el-radio>
+            <el-radio value="all">全部数据</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="导出字段">
+          <el-checkbox-group v-model="exportFields">
+            <el-checkbox v-for="f in fields.filter(x => !x.isSystem)" :key="f.fieldCode" :value="f.fieldCode" :label="f.fieldName" />
+          </el-checkbox-group>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="exportVisible = false">取消</el-button>
+        <el-button type="primary" :loading="exporting" @click="doExport">导出 Excel</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="importVisible" title="导入数据" width="640px">
+      <el-form label-width="90px">
+        <el-form-item label="导入模板">
+          <el-link type="primary" :href="templateUrl" target="_blank">下载导入模板</el-link>
+        </el-form-item>
+        <el-form-item label="Excel 文件">
+          <input type="file" accept=".xlsx,.xls" @change="onFilePicked" />
+        </el-form-item>
+        <el-form-item label="导入策略">
+          <el-radio-group v-model="importStrategy">
+            <el-radio value="ALL">全部成功才提交（默认）</el-radio>
+            <el-radio value="PARTIAL">允许部分成功（500条一批）</el-radio>
+          </el-radio-group>
+        </el-form-item>
+      </el-form>
+      <template v-if="importResult">
+        <el-divider />
+        <el-descriptions :column="3" border>
+          <el-descriptions-item label="总记录数">{{ importResult.total }}</el-descriptions-item>
+          <el-descriptions-item label="成功">
+            <span style="color: #67c23a">{{ importResult.success }}</span>
+          </el-descriptions-item>
+          <el-descriptions-item label="失败">
+            <span style="color: #f56c6c">{{ importResult.failed }}</span>
+          </el-descriptions-item>
+        </el-descriptions>
+        <el-table v-if="importResult.errors?.length" :data="importResult.errors" border size="small" max-height="240" style="margin-top: 10px">
+          <el-table-column prop="row" label="行号" width="80" />
+          <el-table-column prop="message" label="失败原因" />
+        </el-table>
+        <el-button v-if="importResult.failedRows?.length" size="small" style="margin-top: 10px" @click="downloadErrors">
+          下载错误数据
+        </el-button>
+      </template>
+      <template #footer>
+        <el-button @click="importVisible = false">关闭</el-button>
+        <el-button type="primary" :loading="importing" :disabled="!importFile" @click="doImport">开始导入</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, computed, watch, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import DynamicTable from '@/components/dynamic/DynamicTable.vue'
+import DynamicForm from '@/components/dynamic/DynamicForm.vue'
+import { tableApi, layoutApi, dataApi, fileApi, excelApi, downloadBlob } from '@/api/meta'
+import { getApiBase, getToken } from '@/api/http'
+
+const route = useRoute()
+const code = computed(() => route.params.code as string)
+const loading = ref(false)
+const saving = ref(false)
+const table = ref<any>(null)
+const fields = ref<any[]>([])
+const listLayout = ref<any>(null)
+const formLayout = ref<any>(null)
+const detailLayout = ref<any>(null)
+const tableRef = ref()
+const formRef = ref()
+
+const formVisible = ref(false)
+const editingId = ref<string | null>(null)
+const editingRecord = ref<any>(null)
+const editingDisplay = ref<any>(null)
+const detailVisible = ref(false)
+const detailRecord = ref<any>(null)
+
+const detailGroups = computed(() => detailLayout.value?.groups || [])
+
+async function load() {
+  loading.value = true
+  try {
+    const detail = await tableApi.detail(code.value)
+    table.value = detail.table
+    fields.value = (detail.fields || []).map((f: any) => f.field)
+    listLayout.value = await layoutApi.getList(code.value)
+    formLayout.value = await layoutApi.getForm(code.value)
+    detailLayout.value = await layoutApi.getDetail(code.value)
+  } finally {
+    loading.value = false
+  }
+}
+
+function fieldLabel(fc: string): string {
+  return fields.value.find(f => f.fieldCode === fc)?.fieldName || fc
+}
+
+function fileField(fc: string): boolean {
+  const t = fields.value.find(f => f.fieldCode === fc)?.fieldType
+  return t === 'IMAGE' || t === 'FILE'
+}
+
+function fileIds(v: any): string[] {
+  if (!v) return []
+  try { const p = JSON.parse(v); return Array.isArray(p) ? p : [v] } catch { return [v] }
+}
+
+function fileUrl(fid: string): string {
+  return getApiBase() + fileApi.downloadUrl(fid) + '?X-Auth-Token=' + getToken()
+}
+
+function detailDisplay(record: any, fc: string): string {
+  const f = fields.value.find(x => x.fieldCode === fc)
+  if (f && (f.fieldType === 'RELATION' || f.fieldType === 'ENUM')) {
+    return record._display?.[fc] ?? record[fc] ?? '-'
+  }
+  return record[fc] ?? '-'
+}
+
+function openForm(row?: any) {
+  editingId.value = row?.id || null
+  editingRecord.value = row ? { ...row } : null
+  editingDisplay.value = row?._display || null
+  formVisible.value = true
+}
+
+async function saveRecord() {
+  const ok = await formRef.value?.validate()
+  if (!ok) return
+  const values = formRef.value.getValues()
+  saving.value = true
+  try {
+    if (editingId.value) {
+      await dataApi.update(code.value, editingId.value, values)
+      ElMessage.success('修改成功')
+    } else {
+      await dataApi.create(code.value, values)
+      ElMessage.success('新增成功')
+    }
+    formVisible.value = false
+    tableRef.value?.reload()
+  } finally {
+    saving.value = false
+  }
+}
+
+async function openDetail(row: any) {
+  detailRecord.value = await dataApi.get(code.value, row.id)
+  detailVisible.value = true
+}
+
+async function onDelete(rows: any[]) {
+  await ElMessageBox.confirm(`确认删除选中的 ${rows.length} 条数据？（逻辑删除，可在回收站恢复）`, '删除确认', { type: 'warning' })
+  const res = await dataApi.batchRemove(code.value, rows.map(r => r.id))
+  if (res.failures?.length) {
+    ElMessage.warning(`成功 ${res.success} 条，失败 ${res.failures.length} 条：${res.failures[0].message}`)
+  } else {
+    ElMessage.success(`已删除 ${res.success} 条`)
+  }
+  tableRef.value?.reload()
+}
+
+function onImport() {
+  importResult.value = null
+  importFile.value = null
+  importVisible.value = true
+}
+
+function onExport() {
+  exportFields.value = fields.value.filter(f => !f.isSystem).map(f => f.fieldCode)
+  exportVisible.value = true
+}
+
+const exportVisible = ref(false)
+const exporting = ref(false)
+const exportScope = ref('current')
+const exportFields = ref<string[]>([])
+const importVisible = ref(false)
+const importing = ref(false)
+const importFile = ref<File | null>(null)
+const importStrategy = ref('ALL')
+const importResult = ref<any>(null)
+const templateUrl = computed(() => getApiBase() + excelApi.templateUrl(code.value) + '?X-Auth-Token=' + getToken())
+
+function onFilePicked(e: Event) {
+  const input = e.target as HTMLInputElement
+  importFile.value = input.files?.[0] || null
+}
+
+async function doExport() {
+  exporting.value = true
+  try {
+    const blob = await excelApi.exportData(code.value, {
+      scope: exportScope.value,
+      fieldCodes: exportFields.value,
+      query: exportScope.value === 'current' ? tableRef.value?.buildRequest() : undefined
+    })
+    downloadBlob(blob, `${table.value?.tableName || code.value}.xlsx`)
+    ElMessage.success('导出成功')
+    exportVisible.value = false
+  } finally {
+    exporting.value = false
+  }
+}
+
+async function doImport() {
+  if (!importFile.value) return
+  importing.value = true
+  try {
+    importResult.value = await excelApi.importData(code.value, importFile.value, importStrategy.value)
+    if (importResult.value.success > 0) {
+      ElMessage.success(`成功导入 ${importResult.value.success} 条`)
+      tableRef.value?.reload()
+    }
+  } finally {
+    importing.value = false
+  }
+}
+
+async function downloadErrors() {
+  const r = importResult.value
+  const headers = ['行号', ...(r.headers || []), '失败原因']
+  const rows = (r.failedRows || []).map((fr: any) => [
+    fr.row,
+    ...(r.headers || []).map((h: string) => fr.cells?.[h] ?? ''),
+    fr.message
+  ])
+  const blob = await excelApi.errorFile({ headers, rows })
+  downloadBlob(blob, '导入错误数据.xlsx')
+}
+
+watch(code, () => {
+  listLayout.value = null
+  load()
+})
+onMounted(load)
+</script>
