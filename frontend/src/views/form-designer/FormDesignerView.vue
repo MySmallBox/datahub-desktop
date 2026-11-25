@@ -3,6 +3,10 @@
     <el-page-header @back="$router.push('/admin/tables')">
       <template #content>表单设计：{{ tableName }}</template>
       <template #extra>
+        <el-radio-group v-model="createMode" size="small" style="margin-right: 12px">
+          <el-radio-button value="SINGLE">单条表单</el-radio-button>
+          <el-radio-button value="BATCH">批量多行</el-radio-button>
+        </el-radio-group>
         <el-radio-group v-model="columns" size="small" style="margin-right: 12px">
           <el-radio-button :value="1">一列</el-radio-button>
           <el-radio-button :value="2">两列</el-radio-button>
@@ -146,6 +150,7 @@ const saving = ref(false)
 const preview = ref(false)
 const tableName = ref('')
 const columns = ref(2)
+const createMode = ref('SINGLE')
 const items = ref<any[]>([])
 const allFields = ref<any[]>([])
 const selected = ref<any>(null)
@@ -175,6 +180,7 @@ async function load() {
     allFields.value = (detail.fields || []).map((f: any) => f.field).filter((f: any) => !f.isSystem && f.status === 1)
     const layout = await layoutApi.getForm(code.value)
     columns.value = layout.columns
+    createMode.value = layout.createMode || 'SINGLE'
     items.value = layout.items.map((i: any) => ({
       ...i,
       linkageConfig: { fill: [], ...i.linkageConfig }
@@ -204,6 +210,7 @@ async function save() {
   try {
     await layoutApi.saveForm(code.value, {
       columns: columns.value,
+      createMode: createMode.value,
       items: items.value.map((i, idx) => ({
         fieldCode: i.fieldCode, label: i.label, span: Math.min(i.span, columns.value), sortNo: idx * 10,
         visible: i.visible, readonly: i.readonly, required: i.required, disabled: i.disabled,

@@ -54,6 +54,7 @@ export const dataApi = {
   update: (code: string, id: string, values: any) => put<void>(`/api/data/${code}/${id}`, values),
   remove: (code: string, id: string) => del<void>(`/api/data/${code}/${id}`),
   batchRemove: (code: string, ids: string[]) => post<any>(`/api/data/${code}/batch-delete`, { ids }),
+  batchCreate: (code: string, rows: any[]) => post<any>(`/api/data/${code}/batch-create`, { rows }),
   recycle: (code: string, page = 1, size = 20) => get<any>(`/api/data/${code}/recycle`, { page, size }),
   restore: (code: string, id: string) => post<void>(`/api/data/${code}/recycle/${id}/restore`),
   purge: (code: string, id: string) => del<void>(`/api/data/${code}/recycle/${id}`),

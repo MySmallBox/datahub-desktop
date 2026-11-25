@@ -85,6 +85,7 @@ public class LayoutService {
         items.sort(Comparator.comparingInt(a -> ((Number) a.get("sortNo")).intValue()));
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("columns", columns);
+        result.put("createMode", layout == null ? "SINGLE" : layout.createMode);
         result.put("items", items);
         return result;
     }
@@ -112,6 +113,11 @@ public class LayoutService {
             layout.createTime = now;
         }
         layout.columns = columns;
+        String createMode = (String) payload.getOrDefault("createMode", "SINGLE");
+        if (!List.of("SINGLE", "BATCH").contains(createMode)) {
+            throw BizException.badRequest("新增模式必须为 SINGLE/BATCH");
+        }
+        layout.createMode = createMode;
         layout.updateTime = now;
         if (isNew) {
             formMapper.insert(layout);

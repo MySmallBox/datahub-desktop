@@ -54,6 +54,16 @@
         </el-descriptions>
       </template>
     </el-drawer>
+    <el-dialog v-model="batchVisible" title="批量新增" width="960px">
+      <BatchForm
+        v-if="formLayout"
+        :table-code="code"
+        :layout="formLayout"
+        @cancel="batchVisible = false"
+        @saved="onBatchSaved"
+      />
+    </el-dialog>
+
     <el-dialog v-model="exportVisible" title="导出数据" width="520px">
       <el-form label-width="90px">
         <el-form-item label="导出范围">
@@ -122,6 +132,7 @@ import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import DynamicTable from '@/components/dynamic/DynamicTable.vue'
 import DynamicForm from '@/components/dynamic/DynamicForm.vue'
+import BatchForm from '@/components/dynamic/BatchForm.vue'
 import { tableApi, layoutApi, dataApi, fileApi, excelApi, downloadBlob } from '@/api/meta'
 import { getApiBase, getToken } from '@/api/http'
 
@@ -138,6 +149,7 @@ const tableRef = ref()
 const formRef = ref()
 
 const formVisible = ref(false)
+const batchVisible = ref(false)
 const editingId = ref<string | null>(null)
 const editingRecord = ref<any>(null)
 const editingDisplay = ref<any>(null)
@@ -187,10 +199,19 @@ function detailDisplay(record: any, fc: string): string {
 }
 
 function openForm(row?: any) {
+  if (!row && formLayout.value?.createMode === 'BATCH') {
+    batchVisible.value = true
+    return
+  }
   editingId.value = row?.id || null
   editingRecord.value = row ? { ...row } : null
   editingDisplay.value = row?._display || null
   formVisible.value = true
+}
+
+function onBatchSaved() {
+  batchVisible.value = false
+  tableRef.value?.reload()
 }
 
 async function saveRecord() {

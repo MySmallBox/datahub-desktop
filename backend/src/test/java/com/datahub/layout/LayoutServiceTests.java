@@ -71,6 +71,14 @@ class LayoutServiceTests {
     }
 
     @Test
+    void createModeRoundTrip() {
+        layoutService.saveForm("LAYTEST", Map.of("columns", 2, "createMode", "BATCH", "items", List.of()));
+        assertEquals("BATCH", layoutService.getForm("LAYTEST").get("createMode"));
+        layoutService.saveForm("LAYTEST", Map.of("columns", 2, "createMode", "SINGLE", "items", List.of()));
+        assertEquals("SINGLE", layoutService.getForm("LAYTEST").get("createMode"));
+    }
+
+    @Test
     void saveFormListDetailRoundTrip() {
         layoutService.saveForm("LAYTEST", Map.of(
                 "columns", 3,

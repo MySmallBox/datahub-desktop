@@ -60,6 +60,12 @@ public class DataController {
         return ApiResponse.ok();
     }
 
+    @PostMapping("/batch-create")
+    public ApiResponse<Map<String, Object>> batchCreate(@PathVariable String tableCode,
+                                                        @RequestBody Map<String, List<Map<String, Object>>> body) {
+        return ApiResponse.ok(service.batchCreate(tableCode, body.get("rows")));
+    }
+
     @PostMapping("/batch-delete")
     public ApiResponse<Map<String, Object>> batchDelete(@PathVariable String tableCode,
                                                         @RequestBody Map<String, List<String>> body) {

@@ -10,6 +10,7 @@ public class SysFormLayout {
     public String id;
     public String tableId;
     public Integer columns;
+    public String createMode;
     public String createTime;
     public String updateTime;
 }

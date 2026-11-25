@@ -257,6 +257,31 @@ public class DynamicDataService {
         opLog.log("DATA_DELETE", "TABLE", tableCode, id, "逻辑删除数据");
     }
 
+    public Map<String, Object> batchCreate(String tableCode, List<Map<String, Object>> rows) {
+        int success = 0;
+        List<Map<String, Object>> errors = new ArrayList<>();
+        for (int i = 0; i < rows.size(); i++) {
+            try {
+                create(tableCode, rows.get(i));
+                success++;
+            } catch (BizException e) {
+                String msg = e.getMessage();
+                if (e.getDetail() instanceof List<?> detail) {
+                    msg = String.join("；", detail.stream().map(d -> ((Map<?, ?>) d).get("message").toString()).toList());
+                }
+                errors.add(Map.of("row", i + 1, "message", msg));
+            }
+        }
+        opLog.log("DATA_CREATE", "TABLE", tableCode, null,
+                "批量新增：总 " + rows.size() + "，成功 " + success + "，失败 " + errors.size());
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("total", rows.size());
+        result.put("success", success);
+        result.put("failed", errors.size());
+        result.put("errors", errors);
+        return result;
+    }
+
     @Transactional
     public Map<String, Object> batchDelete(String tableCode, List<String> ids) {
         int success = 0;

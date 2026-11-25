@@ -257,6 +257,21 @@ class DynamicEngineTests {
     }
 
     @Test
+    void batchCreatePartialSuccess() {
+        List<Map<String, Object>> rows = List.of(
+                Map.of("customer_code", "B001", "customer_name", "批量一"),
+                Map.of("customer_code", "B002"),
+                Map.of("customer_code", "B003", "customer_name", "批量三"));
+        Map<String, Object> res = dataService.batchCreate("CUSTOMER", rows);
+        assertEquals(3, res.get("total"));
+        assertEquals(2, res.get("success"));
+        assertEquals(1, res.get("failed"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> errors = (List<Map<String, Object>>) res.get("errors");
+        assertEquals(2, errors.get(0).get("row"));
+    }
+
+    @Test
     void dateDefaultsResolveToNow() {
         CreateTableRequest req = new CreateTableRequest();
         req.tableName = "日期默认";
