@@ -51,11 +51,24 @@ watch(() => props.initial, (v) => {
     for (const item of props.layout.items || []) {
       const dv = item.defaultValue ?? item.field?.defaultValue
       if (dv !== null && dv !== undefined && dv !== '') {
-        values[item.fieldCode] = dv
+        const t = item.field?.fieldType
+        if (dv === 'TODAY' && t === 'DATE') values[item.fieldCode] = nowStr('DATE')
+        else if (dv === 'NOW' && (t === 'DATETIME' || t === 'TIME')) values[item.fieldCode] = nowStr(t)
+        else values[item.fieldCode] = dv
       }
     }
   }
 }, { immediate: true, deep: false })
+
+function nowStr(kind: string): string {
+  const d = new Date()
+  const p = (n: number) => String(n).padStart(2, '0')
+  const date = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+  const time = `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+  if (kind === 'DATE') return date
+  if (kind === 'TIME') return time
+  return `${date} ${time}`
+}
 
 function parseConfig(json?: string) {
   try { return JSON.parse(json || '{}') } catch { return {} }

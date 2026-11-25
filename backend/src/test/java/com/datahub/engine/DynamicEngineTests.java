@@ -257,6 +257,31 @@ class DynamicEngineTests {
     }
 
     @Test
+    void dateDefaultsResolveToNow() {
+        CreateTableRequest req = new CreateTableRequest();
+        req.tableName = "日期默认";
+        req.tableCode = "DTDEF";
+        FieldRequest d = new FieldRequest();
+        d.fieldName = "日期";
+        d.fieldCode = "d";
+        d.fieldType = "DATE";
+        d.defaultValue = "TODAY";
+        FieldRequest dt = new FieldRequest();
+        dt.fieldName = "日期时间";
+        dt.fieldCode = "dt";
+        dt.fieldType = "DATETIME";
+        dt.defaultValue = "NOW";
+        req.fields = List.of(d, dt);
+        tableService.create(req);
+
+        String id = (String) dataService.create("DTDEF", Map.of()).get("id");
+        Map<String, Object> record = dataService.get("DTDEF", id);
+        String today = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd"));
+        assertEquals(today, record.get("d"));
+        assertTrue(((String) record.get("dt")).startsWith(today + " "));
+    }
+
+    @Test
     void numberPrecisionValidation() {
         String cid = createCustomer("N001", "数值客户");
         assertThrows(BizException.class, () -> dataService.create("CONTRACT",

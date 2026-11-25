@@ -123,7 +123,14 @@
           </el-col>
           <el-col :span="8">
             <el-form-item label="默认值">
-              <el-input v-model="fieldForm.defaultValue" />
+              <el-select v-if="['DATE', 'DATETIME', 'TIME'].includes(fieldForm.fieldType)"
+                         v-model="fieldForm.defaultValue" style="width: 100%">
+                <el-option label="无" value="" />
+                <el-option v-if="fieldForm.fieldType === 'DATE'" label="当前日期" value="TODAY" />
+                <el-option v-if="fieldForm.fieldType === 'DATETIME'" label="当前日期时间" value="NOW" />
+                <el-option v-if="fieldForm.fieldType === 'TIME'" label="当前时间" value="NOW" />
+              </el-select>
+              <el-input v-else v-model="fieldForm.defaultValue" />
             </el-form-item>
           </el-col>
         </el-row>

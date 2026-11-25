@@ -2,6 +2,7 @@ package com.datahub.engine;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.datahub.common.BizException;
+import com.datahub.common.Ids;
 import com.datahub.common.JsonUtil;
 import com.datahub.dictionary.DictionaryService;
 import com.datahub.metadata.DataTableService;
@@ -62,6 +63,15 @@ public class FieldValidator {
             if (str == null && isCreate && f.defaultValue != null && !f.defaultValue.isBlank()
                     && type != FieldType.SERIAL && !type.isFileLike()) {
                 str = f.defaultValue;
+            }
+            if (isCreate && type.isDateLike() && str != null) {
+                if ("TODAY".equals(str)) {
+                    str = LocalDate.now().format(Ids.DATE);
+                } else if ("NOW".equals(str)) {
+                    str = type == FieldType.TIME
+                            ? LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"))
+                            : LocalDateTime.now().format(Ids.DATETIME);
+                }
             }
             if (type == FieldType.SERIAL) {
                 str = handleSerial(f, str, oldRecord, isCreate, errors);
