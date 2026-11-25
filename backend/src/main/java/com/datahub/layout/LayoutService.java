@@ -50,6 +50,9 @@ public class LayoutService {
             result.add(Map.of("formCode", l.formCode, "formName", l.formName,
                     "columns", l.columns, "createMode", l.createMode));
         }
+        if (result.isEmpty()) {
+            result.add(Map.of("formCode", "DEFAULT", "formName", "默认表单", "columns", 2, "createMode", "SINGLE"));
+        }
         return result;
     }
 
@@ -101,10 +104,6 @@ public class LayoutService {
         return buttonService.list(tableService.list().stream()
                 .filter(x -> x.id.equals(tableId)).findFirst().map(x -> x.tableCode).orElse(""))
                 .stream().filter(b -> formCode.equals(b.formCode)).mapToInt(b -> 1).sum();
-    }
-
-    public Map<String, Object> getForm(String tableCode) {
-        return getForm(tableCode, "DEFAULT");
     }
 
     private List<SysDataField> userFields(SysDataTable t) {

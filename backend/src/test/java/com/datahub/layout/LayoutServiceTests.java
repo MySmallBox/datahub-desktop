@@ -77,6 +77,7 @@ class LayoutServiceTests {
 
     @Test
     void multiFormAndButtons() {
+        layoutService.saveForm("LAYTEST", Map.of("columns", 2, "items", List.of()));
         layoutService.createForm("LAYTEST", "simple", "简易表单");
         assertEquals(2, layoutService.listForms("LAYTEST").size());
         layoutService.saveForm("LAYTEST", "simple", Map.of("columns", 1,
