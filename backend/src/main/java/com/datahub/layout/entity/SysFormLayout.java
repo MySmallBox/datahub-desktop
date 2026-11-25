@@ -9,6 +9,8 @@ public class SysFormLayout {
     @TableId(type = IdType.INPUT)
     public String id;
     public String tableId;
+    public String formCode;
+    public String formName;
     public Integer columns;
     public String createMode;
     public String createTime;

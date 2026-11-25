@@ -4,6 +4,11 @@
       <el-page-header @back="$router.push('/admin/tables')" style="flex: 1">
         <template #content>表单设计：{{ tableName }}</template>
       </el-page-header>
+      <el-select v-model="currentForm" style="width: 160px" size="small" @change="load">
+        <el-option v-for="f in forms" :key="f.formCode" :label="f.formName" :value="f.formCode" />
+      </el-select>
+      <el-button size="small" @click="newFormVisible = true">新建表单</el-button>
+      <el-button size="small" type="danger" plain :disabled="currentForm === 'DEFAULT'" @click="removeForm">删除表单</el-button>
       <el-radio-group v-model="createMode" size="small">
         <el-radio-button value="SINGLE">单条表单</el-radio-button>
         <el-radio-button value="BATCH">批量多行</el-radio-button>
@@ -144,13 +149,28 @@
     <el-dialog v-model="previewVisible" title="表单预览（与新增弹框一致）" width="760px">
       <DynamicForm :table-code="code" :layout="previewLayout" scene="create" />
     </el-dialog>
+
+    <el-dialog v-model="newFormVisible" title="新建表单" width="440px">
+      <el-form label-width="90px">
+        <el-form-item label="表单编码" required>
+          <el-input v-model="newForm.formCode" placeholder="小写字母/数字/下划线" />
+        </el-form-item>
+        <el-form-item label="表单名称" required>
+          <el-input v-model="newForm.formName" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="newFormVisible = false">取消</el-button>
+        <el-button type="primary" @click="createForm">创建</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import draggable from 'vuedraggable'
 import { tableApi, layoutApi, fieldTypeLabel } from '@/api/meta'
 import DynamicField from '@/components/dynamic/DynamicField.vue'
@@ -167,6 +187,10 @@ const createMode = ref('SINGLE')
 const items = ref<any[]>([])
 const allFields = ref<any[]>([])
 const selected = ref<any>(null)
+const forms = ref<any[]>([])
+const currentForm = ref('DEFAULT')
+const newFormVisible = ref(false)
+const newForm = ref<any>({})
 
 const availableFields = computed(() =>
   allFields.value.filter(f => !items.value.some(i => i.fieldCode === f.fieldCode)))
@@ -196,13 +220,31 @@ async function load() {
     const detail = await tableApi.detail(code.value)
     tableName.value = detail.table.tableName
     allFields.value = (detail.fields || []).map((f: any) => f.field).filter((f: any) => !f.isSystem && f.status === 1)
-    const layout = await layoutApi.getForm(code.value)
+    const layout = await layoutApi.getForm(code.value, currentForm.value)
     columns.value = layout.columns
     createMode.value = layout.createMode || 'SINGLE'
     items.value = layout.items.map((i: any) => ({ ...i, linkageConfig: { fill: [], ...i.linkageConfig } }))
+    forms.value = await layoutApi.listForms(code.value)
   } finally {
     loading.value = false
   }
+}
+
+async function createForm() {
+  await layoutApi.createForm(code.value, newForm.value)
+  ElMessage.success('表单已创建')
+  newFormVisible.value = false
+  currentForm.value = newForm.value.formCode
+  newForm.value = {}
+  await load()
+}
+
+async function removeForm() {
+  await ElMessageBox.confirm(`确认删除表单「${currentForm.value}」？被自定义按钮关联时无法删除。`, '提示', { type: 'warning' })
+  await layoutApi.deleteForm(code.value, currentForm.value)
+  ElMessage.success('表单已删除')
+  currentForm.value = 'DEFAULT'
+  await load()
 }
 
 function buildItem(f: any) {
@@ -236,7 +278,7 @@ async function save() {
         placeholder: i.placeholder, defaultValue: i.defaultValue, validationMessage: i.validationMessage,
         sceneConfig: i.sceneConfig, linkageConfig: i.linkageConfig
       }))
-    })
+    }, currentForm.value)
     ElMessage.success('表单布局已保存')
   } finally {
     saving.value = false

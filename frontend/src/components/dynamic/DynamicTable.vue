@@ -57,15 +57,15 @@
     <el-card style="margin-top: 12px">
       <div class="toolbar">
         <div>
-          <template v-for="b in topButtons" :key="b.key">
-            <el-button v-if="b.key === 'create'" type="primary" :disabled="readonly" @click="$emit('create')">
-              <el-icon><Plus /></el-icon>&nbsp;{{ b.label }}
-            </el-button>
-            <el-button v-else-if="b.key === 'update'" :disabled="readonly || selection.length !== 1" @click="$emit('edit', selection[0])">{{ b.label }}</el-button>
-            <el-button v-else-if="b.key === 'delete'" type="danger" :disabled="readonly || !selection.length" @click="$emit('delete', selection)">{{ b.label }}</el-button>
-            <el-button v-else-if="b.key === 'import'" :disabled="readonly" @click="$emit('import')">{{ b.label }}</el-button>
-            <el-button v-else-if="b.key === 'export'" @click="$emit('export', buildRequest())">{{ b.label }}</el-button>
-          </template>
+          <el-button v-for="b in topButtons" :key="b.key"
+                     :type="btnType(b)" :plain="b.style === 'plain'" :link="b.style === 'link'"
+                     :text="b.style === 'text'" :round="b.style === 'round'"
+                     :disabled="(readonly && ['create', 'update', 'delete', 'import'].includes(b.key))
+                       || (b.key === 'update' && selection.length !== 1)
+                       || (b.key === 'delete' && !selection.length)"
+                     @click="onTopClick(b)">
+            <el-icon v-if="b.key === 'create'"><Plus /></el-icon>&nbsp;{{ b.label }}
+          </el-button>
         </div>
         <el-popover trigger="click" width="200">
           <template #reference>
@@ -101,13 +101,13 @@
             <span>{{ displayValue(row, item) }}</span>
           </template>
         </el-table-column>
-        <el-table-column v-if="rowButtons.length && !hideActions" label="操作" :width="rowButtons.length * 60 + 20" fixed="right">
+        <el-table-column v-if="rowButtons.length && !hideActions" label="操作" :width="rowButtons.length * 70 + 20" fixed="right">
           <template #default="{ row }">
-            <template v-for="b in rowButtons" :key="b.key">
-              <el-button v-if="b.key === 'detail'" size="small" type="primary" link @click="$emit('detail', row)">{{ b.label }}</el-button>
-              <el-button v-else-if="b.key === 'edit'" size="small" type="primary" link :disabled="readonly" @click="$emit('edit', row)">{{ b.label }}</el-button>
-              <el-button v-else-if="b.key === 'delete'" size="small" type="danger" link :disabled="readonly" @click="$emit('delete', [row])">{{ b.label }}</el-button>
-            </template>
+            <el-button v-for="b in rowButtons" :key="b.key" size="small"
+                       :type="btnType(b)" :plain="b.style === 'plain'" :link="b.style === 'link'"
+                       :text="b.style === 'text'" :round="b.style === 'round'"
+                       :disabled="(readonly && b.key !== 'detail') || !condEnabled(row, b)"
+                       @click="onRowClick(b, row)">{{ b.label }}</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -138,7 +138,7 @@ const props = defineProps<{
   hideActions?: boolean
   extraConditions?: any[]
 }>()
-defineEmits(['create', 'edit', 'detail', 'delete', 'import', 'export'])
+const emit = defineEmits(['create', 'edit', 'detail', 'delete', 'import', 'export', 'custom'])
 
 const records = ref<any[]>([])
 const total = ref(0)
@@ -159,6 +159,44 @@ const visibleColumns = computed(() =>
   (props.layout.items || []).filter((i: any) => i.visible).sort((a: any, b: any) => a.sortNo - b.sortNo))
 const topButtons = computed(() => (props.layout.buttonConfig?.top || []).filter((b: any) => b.enabled !== false))
 const rowButtons = computed(() => (props.layout.buttonConfig?.row || []).filter((b: any) => b.enabled !== false))
+
+function btnType(b: any) {
+  return b.color && b.color !== 'default' ? b.color : undefined
+}
+
+function condEnabled(row: any, b: any): boolean {
+  const ew = b.enableWhen
+  if (!ew || !ew.fieldCode) return true
+  const v = row[ew.fieldCode]
+  const target = ew.value
+  switch (ew.op) {
+    case 'IS_NULL': return v === null || v === undefined || v === ''
+    case 'IS_NOT_NULL': return v !== null && v !== undefined && v !== ''
+    case 'EQ': return String(v ?? '') === String(target ?? '')
+    case 'NE': return String(v ?? '') !== String(target ?? '')
+    case 'GT': return Number(v) > Number(target)
+    case 'GE': return Number(v) >= Number(target)
+    case 'LT': return Number(v) < Number(target)
+    case 'LE': return Number(v) <= Number(target)
+    default: return true
+  }
+}
+
+function onTopClick(b: any) {
+  if (b.key.startsWith('c:')) { emit('custom', { button: b }); return }
+  if (b.key === 'create') emit('create')
+  else if (b.key === 'update') { if (selection.value.length === 1) emit('edit', selection.value[0]) }
+  else if (b.key === 'delete') { if (selection.value.length) emit('delete', selection.value) }
+  else if (b.key === 'import') emit('import')
+  else if (b.key === 'export') emit('export', buildRequest())
+}
+
+function onRowClick(b: any, row: any) {
+  if (b.key.startsWith('c:')) { emit('custom', { button: b, row }); return }
+  if (b.key === 'detail') emit('detail', row)
+  else if (b.key === 'edit') emit('edit', row)
+  else if (b.key === 'delete') emit('delete', [row])
+}
 
 function parseConfig(json?: string) {
   try { return JSON.parse(json || '{}') } catch { return {} }

@@ -26,11 +26,12 @@ public class LayoutService {
     private final ListLayoutItemMapper listItemMapper;
     private final DetailLayoutMapper detailMapper;
     private final OperationLogService opLog;
+    private final ButtonService buttonService;
 
     public LayoutService(DataTableService tableService, FormLayoutMapper formMapper,
                          FormLayoutItemMapper formItemMapper, ListLayoutMapper listMapper,
                          ListLayoutItemMapper listItemMapper, DetailLayoutMapper detailMapper,
-                         OperationLogService opLog) {
+                         OperationLogService opLog, ButtonService buttonService) {
         this.tableService = tableService;
         this.formMapper = formMapper;
         this.formItemMapper = formItemMapper;
@@ -38,6 +39,72 @@ public class LayoutService {
         this.listItemMapper = listItemMapper;
         this.detailMapper = detailMapper;
         this.opLog = opLog;
+        this.buttonService = buttonService;
+    }
+
+    public List<Map<String, Object>> listForms(String tableCode) {
+        SysDataTable t = tableService.requireTable(tableCode);
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (SysFormLayout l : formMapper.selectList(new QueryWrapper<SysFormLayout>()
+                .eq("table_id", t.id).orderByAsc("create_time"))) {
+            result.add(Map.of("formCode", l.formCode, "formName", l.formName,
+                    "columns", l.columns, "createMode", l.createMode));
+        }
+        return result;
+    }
+
+    @Transactional
+    public void createForm(String tableCode, String formCode, String formName) {
+        SysDataTable t = tableService.requireTable(tableCode);
+        if (formCode == null || !formCode.matches("^[a-z][a-z0-9_]{0,30}$")) {
+            throw BizException.badRequest("表单编码必须为小写字母开头，仅含小写字母/数字/下划线");
+        }
+        if (formMapper.selectCount(new QueryWrapper<SysFormLayout>()
+                .eq("table_id", t.id).eq("form_code", formCode)) > 0) {
+            throw BizException.conflict("表单编码已存在: " + formCode);
+        }
+        String now = Ids.now();
+        SysFormLayout l = new SysFormLayout();
+        l.id = Ids.uuid();
+        l.tableId = t.id;
+        l.formCode = formCode;
+        l.formName = formName == null || formName.isBlank() ? formCode : formName;
+        l.columns = 2;
+        l.createMode = "SINGLE";
+        l.createTime = now;
+        l.updateTime = now;
+        formMapper.insert(l);
+        opLog.log("FORM_ALTER", "TABLE", tableCode, t.id, "新建表单 " + formCode);
+    }
+
+    @Transactional
+    public void deleteForm(String tableCode, String formCode) {
+        SysDataTable t = tableService.requireTable(tableCode);
+        if ("DEFAULT".equals(formCode)) {
+            throw BizException.forbidden("默认表单不可删除");
+        }
+        SysFormLayout l = formMapper.selectOne(new QueryWrapper<SysFormLayout>()
+                .eq("table_id", t.id).eq("form_code", formCode));
+        if (l == null) {
+            throw BizException.notFound("表单不存在: " + formCode);
+        }
+        Integer refs = jdbcCountButtons(t.id, formCode);
+        if (refs > 0) {
+            throw BizException.conflict("表单被 " + refs + " 个自定义按钮关联，无法删除");
+        }
+        formItemMapper.delete(new QueryWrapper<SysFormLayoutItem>().eq("layout_id", l.id));
+        formMapper.deleteById(l.id);
+        opLog.log("FORM_ALTER", "TABLE", tableCode, t.id, "删除表单 " + formCode);
+    }
+
+    private Integer jdbcCountButtons(String tableId, String formCode) {
+        return buttonService.list(tableService.list().stream()
+                .filter(x -> x.id.equals(tableId)).findFirst().map(x -> x.tableCode).orElse(""))
+                .stream().filter(b -> formCode.equals(b.formCode)).mapToInt(b -> 1).sum();
+    }
+
+    public Map<String, Object> getForm(String tableCode) {
+        return getForm(tableCode, "DEFAULT");
     }
 
     private List<SysDataField> userFields(SysDataTable t) {
@@ -47,8 +114,13 @@ public class LayoutService {
     }
 
     public Map<String, Object> getForm(String tableCode) {
+        return getForm(tableCode, "DEFAULT");
+    }
+
+    public Map<String, Object> getForm(String tableCode, String formCode) {
         SysDataTable t = tableService.requireTable(tableCode);
-        SysFormLayout layout = formMapper.selectOne(new QueryWrapper<SysFormLayout>().eq("table_id", t.id));
+        SysFormLayout layout = formMapper.selectOne(new QueryWrapper<SysFormLayout>()
+                .eq("table_id", t.id).eq("form_code", formCode));
         Map<String, SysDataField> fieldMap = new HashMap<>();
         tableService.fieldsOf(t.id).forEach(f -> fieldMap.put(f.id, f));
         List<Map<String, Object>> items = new ArrayList<>();
@@ -91,19 +163,31 @@ public class LayoutService {
     @Transactional
     @SuppressWarnings("unchecked")
     public void saveForm(String tableCode, Map<String, Object> payload) {
+        saveForm(tableCode, "DEFAULT", payload);
+    }
+
+    @Transactional
+    @SuppressWarnings("unchecked")
+    public void saveForm(String tableCode, String formCode, Map<String, Object> payload) {
         SysDataTable t = tableService.requireTable(tableCode);
         int columns = payload.get("columns") instanceof Number n ? n.intValue() : 2;
         if (columns < 1 || columns > 4) {
             throw BizException.badRequest("布局列数必须为 1-4");
         }
         String now = Ids.now();
-        SysFormLayout layout = formMapper.selectOne(new QueryWrapper<SysFormLayout>().eq("table_id", t.id));
+        SysFormLayout layout = formMapper.selectOne(new QueryWrapper<SysFormLayout>()
+                .eq("table_id", t.id).eq("form_code", formCode));
         boolean isNew = layout == null;
         if (isNew) {
             layout = new SysFormLayout();
             layout.id = Ids.uuid();
             layout.tableId = t.id;
+            layout.formCode = formCode;
+            layout.formName = formCode;
             layout.createTime = now;
+        }
+        if (payload.get("formName") instanceof String fn && !fn.isBlank()) {
+            layout.formName = fn;
         }
         layout.columns = columns;
         String createMode = (String) payload.getOrDefault("createMode", "SINGLE");
@@ -172,7 +256,7 @@ public class LayoutService {
             m.put("width", item == null ? null : item.width);
             m.put("align", item != null ? item.align : "left");
             m.put("fixed", item == null ? null : item.fixed);
-            m.put("sortable", item == null || Integer.valueOf(1).equals(item.sortable));
+            m.put("sortable", item != null && Integer.valueOf(1).equals(item.sortable));
             m.put("visible", item != null ? Integer.valueOf(1).equals(item.visible) : defaultVisible);
             m.put("isQuery", item != null ? Integer.valueOf(1).equals(item.isQuery) : defaultQuery);
             m.put("queryOperator", item != null && item.queryOperator != null ? item.queryOperator : defaultOperator(f));
@@ -191,7 +275,7 @@ public class LayoutService {
         result.put("defaultSort", layout == null || layout.defaultSort == null
                 ? List.of(Map.of("fieldCode", "create_time", "dir", "DESC")) : JsonUtil.fromJson(layout.defaultSort, List.class));
         result.put("keywordFields", layout == null || layout.keywordFields == null ? List.of() : JsonUtil.toStringList(layout.keywordFields));
-        result.put("buttonConfig", layout == null || layout.buttonConfig == null ? defaultButtons() : JsonUtil.toMap(layout.buttonConfig));
+        result.put("buttonConfig", buttonService.toConfig(tableCode));
         result.put("items", items);
         return result;
     }
@@ -205,13 +289,6 @@ public class LayoutService {
             return "EQ";
         }
         return "LIKE";
-    }
-
-    private Map<String, Object> defaultButtons() {
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("top", List.of());
-        m.put("row", List.of());
-        return m;
     }
 
     @Transactional

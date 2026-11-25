@@ -10,9 +10,51 @@ import java.util.Map;
 public class LayoutController {
 
     private final LayoutService service;
+    private final ButtonService buttonService;
 
-    public LayoutController(LayoutService service) {
+    public LayoutController(LayoutService service, ButtonService buttonService) {
         this.service = service;
+        this.buttonService = buttonService;
+    }
+
+    @GetMapping("/forms")
+    public ApiResponse<Object> listForms(@PathVariable String tableCode) {
+        return ApiResponse.ok(service.listForms(tableCode));
+    }
+
+    @PostMapping("/forms")
+    public ApiResponse<Void> createForm(@PathVariable String tableCode, @RequestBody Map<String, String> body) {
+        service.createForm(tableCode, body.get("formCode"), body.get("formName"));
+        return ApiResponse.ok();
+    }
+
+    @GetMapping("/forms/{formCode}")
+    public ApiResponse<Map<String, Object>> getFormByCode(@PathVariable String tableCode, @PathVariable String formCode) {
+        return ApiResponse.ok(service.getForm(tableCode, formCode));
+    }
+
+    @PutMapping("/forms/{formCode}")
+    public ApiResponse<Void> saveFormByCode(@PathVariable String tableCode, @PathVariable String formCode,
+                                            @RequestBody Map<String, Object> payload) {
+        service.saveForm(tableCode, formCode, payload);
+        return ApiResponse.ok();
+    }
+
+    @DeleteMapping("/forms/{formCode}")
+    public ApiResponse<Void> deleteForm(@PathVariable String tableCode, @PathVariable String formCode) {
+        service.deleteForm(tableCode, formCode);
+        return ApiResponse.ok();
+    }
+
+    @GetMapping("/buttons")
+    public ApiResponse<Object> buttons(@PathVariable String tableCode) {
+        return ApiResponse.ok(buttonService.list(tableCode));
+    }
+
+    @PutMapping("/buttons")
+    public ApiResponse<Void> saveButtons(@PathVariable String tableCode, @RequestBody List<Map<String, Object>> buttons) {
+        buttonService.saveAll(tableCode, buttons);
+        return ApiResponse.ok();
     }
 
     @GetMapping("/form")

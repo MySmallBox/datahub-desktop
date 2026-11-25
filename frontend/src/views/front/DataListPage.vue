@@ -14,14 +14,15 @@
       @delete="onDelete"
       @import="onImport"
       @export="onExport"
+      @custom="onCustom"
     />
 
-    <el-dialog v-model="formVisible" :title="editingId ? '修改数据' : '新增数据'" width="760px" destroy-on-close>
+    <el-dialog v-model="formVisible" :title="dialogTitle" width="760px" destroy-on-close>
       <DynamicForm
-        v-if="formLayout"
+        v-if="activeForm"
         ref="formRef"
         :table-code="code"
-        :layout="formLayout"
+        :layout="activeForm"
         :scene="editingId ? 'edit' : 'create'"
         :initial="editingRecord"
         :initial-display="editingDisplay"
@@ -56,9 +57,9 @@
     </el-drawer>
     <el-dialog v-model="batchVisible" title="批量新增" width="960px">
       <BatchForm
-        v-if="formLayout"
+        v-if="activeForm"
         :table-code="code"
-        :layout="formLayout"
+        :layout="activeForm"
         @cancel="batchVisible = false"
         @saved="onBatchSaved"
       />
@@ -143,7 +144,8 @@ const saving = ref(false)
 const table = ref<any>(null)
 const fields = ref<any[]>([])
 const listLayout = ref<any>(null)
-const formLayout = ref<any>(null)
+const activeForm = ref<any>(null)
+const dialogTitle = ref('新增数据')
 const detailLayout = ref<any>(null)
 const tableRef = ref()
 const formRef = ref()
@@ -165,7 +167,6 @@ async function load() {
     table.value = detail.table
     fields.value = (detail.fields || []).map((f: any) => f.field)
     listLayout.value = await layoutApi.getList(code.value)
-    formLayout.value = await layoutApi.getForm(code.value)
     detailLayout.value = await layoutApi.getDetail(code.value)
   } finally {
     loading.value = false
@@ -198,15 +199,24 @@ function detailDisplay(record: any, fc: string): string {
   return record[fc] ?? '-'
 }
 
-function openForm(row?: any) {
-  if (!row && formLayout.value?.createMode === 'BATCH') {
+async function openForm(row?: any, formCode = 'DEFAULT', title?: string) {
+  const layout = await layoutApi.getForm(code.value, formCode)
+  if (!row && layout.createMode === 'BATCH') {
+    activeForm.value = layout
     batchVisible.value = true
     return
   }
+  activeForm.value = layout
   editingId.value = row?.id || null
   editingRecord.value = row ? { ...row } : null
   editingDisplay.value = row?._display || null
+  dialogTitle.value = title || (row ? '修改数据' : '新增数据')
   formVisible.value = true
+}
+
+function onCustom(payload: { button: any; row?: any }) {
+  const b = payload.button
+  openForm(payload.row, b.formCode || 'DEFAULT', b.label)
 }
 
 function onBatchSaved() {

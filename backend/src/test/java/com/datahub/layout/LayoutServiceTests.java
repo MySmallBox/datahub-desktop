@@ -1,5 +1,6 @@
 package com.datahub.layout;
 
+import com.datahub.common.BizException;
 import com.datahub.metadata.DataTableService;
 import com.datahub.metadata.dto.TableDtos.CreateTableRequest;
 import com.datahub.metadata.dto.TableDtos.FieldRequest;
@@ -34,6 +35,8 @@ class LayoutServiceTests {
 
     @Autowired
     LayoutService layoutService;
+    @Autowired
+    ButtonService buttonService;
     @Autowired
     DataTableService tableService;
     @Autowired
@@ -70,6 +73,33 @@ class LayoutServiceTests {
         assertTrue(((List<?>) btn.get("top")).isEmpty(), "默认顶部按钮应为空");
         assertTrue(((List<?>) btn.get("row")).isEmpty(), "默认行按钮应为空");
         assertNotNull(layoutService.getDetail("LAYTEST").get("groups"));
+    }
+
+    @Test
+    void multiFormAndButtons() {
+        layoutService.createForm("LAYTEST", "simple", "简易表单");
+        assertEquals(2, layoutService.listForms("LAYTEST").size());
+        layoutService.saveForm("LAYTEST", "simple", Map.of("columns", 1,
+                "items", List.of(Map.of("fieldCode", "name", "span", 1, "visible", true))));
+        assertEquals(1, ((List<?>) layoutService.getForm("LAYTEST", "simple").get("items")).size());
+        assertEquals(1, layoutService.getForm("LAYTEST", "simple").get("columns"));
+        assertTrue(((List<?>) layoutService.getForm("LAYTEST").get("items")).isEmpty());
+
+        buttonService.saveAll("LAYTEST", List.of(
+                Map.of("key", "create", "label", "新增", "zone", "TOP", "style", "solid", "color", "primary"),
+                Map.of("key", "c:quick", "label", "快捷录入", "zone", "ROW", "style", "link", "color", "success",
+                        "action", "CREATE", "formCode", "simple",
+                        "enableWhen", Map.of("fieldCode", "name", "op", "IS_NOT_NULL"))));
+        Map<String, Object> config = buttonService.toConfig("LAYTEST");
+        assertEquals(1, ((List<?>) config.get("top")).size());
+        assertEquals(1, ((List<?>) config.get("row")).size());
+        Map<?, ?> lc = (Map<?, ?>) layoutService.getList("LAYTEST").get("buttonConfig");
+        assertEquals(1, ((List<?>) lc.get("row")).size());
+
+        assertThrows(BizException.class, () -> layoutService.deleteForm("LAYTEST", "simple"));
+        buttonService.saveAll("LAYTEST", List.of());
+        layoutService.deleteForm("LAYTEST", "simple");
+        assertEquals(1, layoutService.listForms("LAYTEST").size());
     }
 
     @Test

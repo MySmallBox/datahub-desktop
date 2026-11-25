@@ -75,12 +75,17 @@ export const dictApi = {
 }
 
 export const layoutApi = {
-  getForm: (code: string) => get<any>(`/api/layouts/${code}/form`),
-  saveForm: (code: string, data: any) => put<void>(`/api/layouts/${code}/form`, data),
+  getForm: (code: string, formCode = 'DEFAULT') => get<any>(`/api/layouts/${code}/forms/${formCode}`),
+  saveForm: (code: string, data: any, formCode = 'DEFAULT') => put<void>(`/api/layouts/${code}/forms/${formCode}`, data),
+  listForms: (code: string) => get<any[]>(`/api/layouts/${code}/forms`),
+  createForm: (code: string, data: any) => post<void>(`/api/layouts/${code}/forms`, data),
+  deleteForm: (code: string, formCode: string) => del<void>(`/api/layouts/${code}/forms/${formCode}`),
   getList: (code: string) => get<any>(`/api/layouts/${code}/list`),
   saveList: (code: string, data: any) => put<void>(`/api/layouts/${code}/list`, data),
   getDetail: (code: string) => get<any>(`/api/layouts/${code}/detail`),
-  saveDetail: (code: string, data: any) => put<void>(`/api/layouts/${code}/detail`, data)
+  saveDetail: (code: string, data: any) => put<void>(`/api/layouts/${code}/detail`, data),
+  buttons: (code: string) => get<any[]>(`/api/layouts/${code}/buttons`),
+  saveButtons: (code: string, buttons: any[]) => put<void>(`/api/layouts/${code}/buttons`, buttons)
 }
 
 export const menuApi = {
