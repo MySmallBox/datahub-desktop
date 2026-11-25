@@ -37,7 +37,8 @@
           <el-input v-model="createForm.tableName" placeholder="如：客户信息" />
         </el-form-item>
         <el-form-item label="表编码" required>
-          <el-input v-model="createForm.tableCode" placeholder="如：CUSTOMER（大写字母/数字/下划线）" />
+          <el-input v-model="createForm.tableCode" placeholder="如：CUSTOMER（小写自动转大写）"
+                    @input="(v: string) => (createForm.tableCode = v.toUpperCase())" />
         </el-form-item>
         <el-form-item label="描述">
           <el-input v-model="createForm.description" type="textarea" :rows="2" />

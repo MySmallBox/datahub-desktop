@@ -62,6 +62,7 @@ public class DictionaryService {
         if (dictName == null || dictName.isBlank() || dictCode == null || dictCode.isBlank()) {
             throw BizException.badRequest("字典名称和编码不能为空");
         }
+        dictCode = dictCode.trim().toUpperCase();
         if (!dictCode.matches("^[A-Z][A-Z0-9_]{0,30}$")) {
             throw BizException.badRequest("字典编码必须为大写字母开头，仅含大写字母/数字/下划线");
         }

@@ -39,7 +39,8 @@
           </el-col>
           <el-col :span="12">
             <el-form-item label="视图编码" required>
-              <el-input v-model="form.viewCode" :disabled="!!editing" />
+              <el-input v-model="form.viewCode" :disabled="!!editing"
+                        @input="(v: string) => (form.viewCode = v.toUpperCase())" />
             </el-form-item>
           </el-col>
         </el-row>

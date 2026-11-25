@@ -115,6 +115,7 @@ public class DataTableService {
         if (req.tableName == null || req.tableName.isBlank()) {
             throw BizException.badRequest("表名称不能为空");
         }
+        req.tableCode = req.tableCode == null ? null : req.tableCode.trim().toUpperCase();
         SqlNames.validateTableCode(req.tableCode);
         if (tableMapper.selectCount(new QueryWrapper<SysDataTable>().eq("table_code", req.tableCode)) > 0) {
             throw BizException.conflict("表编码已存在: " + req.tableCode);

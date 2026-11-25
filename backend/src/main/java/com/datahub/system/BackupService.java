@@ -67,7 +67,7 @@ public class BackupService {
     }
 
     public Map<String, Object> createBackup() {
-        String ts = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
+        String ts = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS"));
         String name = "backup-" + ts + ".zip";
         Path tempDb = null;
         try {

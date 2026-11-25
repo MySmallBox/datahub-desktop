@@ -78,6 +78,7 @@ public class ViewService {
         if (name == null || code == null || sql == null) {
             throw BizException.badRequest("视图名称/编码/SQL 不能为空");
         }
+        code = code.trim().toUpperCase();
         if (!code.matches("^[A-Z][A-Z0-9_]{1,30}$")) {
             throw BizException.badRequest("视图编码必须为大写字母开头");
         }

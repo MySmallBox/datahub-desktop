@@ -145,4 +145,14 @@ class MetadataMigrationTests {
         req.fieldName = "改主键";
         assertThrows(BizException.class, () -> fieldService.update("MTSYS", "create_time", req));
     }
+
+    @Test
+    void lowercaseTableCodeAutoUppercased() {
+        CreateTableRequest req = new CreateTableRequest();
+        req.tableName = "小写编码";
+        req.tableCode = " lower_case ";
+        tableService.create(req);
+        com.datahub.metadata.entity.SysDataTable t = tableService.requireTable("LOWER_CASE");
+        assertEquals("data_lower_case", t.physicalName);
+    }
 }

@@ -62,7 +62,8 @@
         <el-input v-model="dictForm.dictName" />
       </el-form-item>
       <el-form-item label="字典编码" required>
-        <el-input v-model="dictForm.dictCode" :disabled="!!editingDict" placeholder="如 YESNO" />
+        <el-input v-model="dictForm.dictCode" :disabled="!!editingDict" placeholder="如 YESNO（小写自动转大写）"
+                  @input="(v: string) => (dictForm.dictCode = v.toUpperCase())" />
       </el-form-item>
       <el-form-item label="描述">
         <el-input v-model="dictForm.description" type="textarea" :rows="2" />
