@@ -10,14 +10,14 @@
           <template v-for="m in menus" :key="m.id">
             <el-sub-menu v-if="m.children && m.children.length" :index="'dir-' + m.id">
               <template #title>
-                <el-icon><Folder /></el-icon><span>{{ m.menuName }}</span>
+                <el-icon><component :is="m.icon || 'Folder'" /></el-icon><span>{{ m.menuName }}</span>
               </template>
               <el-menu-item v-for="c in m.children" :key="c.id" :index="menuPath(c)">
-                <el-icon><Document /></el-icon><span>{{ c.menuName }}</span>
+                <el-icon><component :is="c.icon || 'Document'" /></el-icon><span>{{ c.menuName }}</span>
               </el-menu-item>
             </el-sub-menu>
             <el-menu-item v-else :index="menuPath(m)">
-              <el-icon><Document /></el-icon><span>{{ m.menuName }}</span>
+              <el-icon><component :is="m.icon || 'Document'" /></el-icon><span>{{ m.menuName }}</span>
             </el-menu-item>
           </template>
         </el-menu>
@@ -46,6 +46,7 @@ interface MenuNode {
   id: string
   menuName: string
   menuType: string
+  icon?: string
   targetType?: string
   targetCode?: string
   children?: MenuNode[]

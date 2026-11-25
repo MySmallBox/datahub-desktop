@@ -73,7 +73,13 @@
         </el-form-item>
       </template>
       <el-form-item label="图标">
-        <el-input v-model="form.icon" placeholder="Element Plus 图标名，可选" />
+        <el-select v-model="form.icon" filterable clearable placeholder="选择图标（可搜索）" style="width: 100%">
+          <el-option v-for="n in iconNames" :key="n" :label="n" :value="n">
+            <span style="display: flex; align-items: center; gap: 8px">
+              <el-icon><component :is="n" /></el-icon>{{ n }}
+            </span>
+          </el-option>
+        </el-select>
       </el-form-item>
       <el-form-item v-if="editing" label="状态">
         <el-switch v-model="form.status" :active-value="1" :inactive-value="0" />
@@ -89,8 +95,11 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import * as ElementPlusIcons from '@element-plus/icons-vue'
 import { menuApi, tableApi } from '@/api/meta'
 import { get } from '@/api/http'
+
+const iconNames = Object.keys(ElementPlusIcons)
 
 const tree = ref<any[]>([])
 const treeRef = ref()
