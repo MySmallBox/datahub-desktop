@@ -215,17 +215,9 @@ public class LayoutService {
     }
 
     private Map<String, Object> defaultButtons() {
-        List<Map<String, Object>> top = new ArrayList<>();
-        for (String[] b : new String[][]{{"create", "新增"}, {"update", "修改"}, {"delete", "删除"}, {"import", "导入"}, {"export", "导出"}}) {
-            top.add(Map.of("key", b[0], "label", b[1], "enabled", true));
-        }
-        List<Map<String, Object>> row = new ArrayList<>();
-        for (String[] b : new String[][]{{"detail", "详情"}, {"edit", "修改"}, {"delete", "删除"}}) {
-            row.add(Map.of("key", b[0], "label", b[1], "enabled", true));
-        }
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("top", top);
-        m.put("row", row);
+        m.put("top", List.of());
+        m.put("row", List.of());
         return m;
     }
 

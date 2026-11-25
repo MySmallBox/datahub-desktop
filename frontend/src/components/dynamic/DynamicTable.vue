@@ -157,8 +157,8 @@ const queryItems = computed(() =>
 const shownQueryItems = computed(() => expanded.value ? queryItems.value : queryItems.value.slice(0, 3))
 const visibleColumns = computed(() =>
   (props.layout.items || []).filter((i: any) => i.visible).sort((a: any, b: any) => a.sortNo - b.sortNo))
-const topButtons = computed(() => (props.layout.buttonConfig?.top || []).filter((b: any) => b.enabled))
-const rowButtons = computed(() => (props.layout.buttonConfig?.row || []).filter((b: any) => b.enabled))
+const topButtons = computed(() => (props.layout.buttonConfig?.top || []).filter((b: any) => b.enabled !== false))
+const rowButtons = computed(() => (props.layout.buttonConfig?.row || []).filter((b: any) => b.enabled !== false))
 
 function parseConfig(json?: string) {
   try { return JSON.parse(json || '{}') } catch { return {} }

@@ -78,23 +78,44 @@
     </el-card>
 
     <el-card style="margin-top: 12px">
-      <template #header>操作按钮配置</template>
-      <el-row :gutter="24">
-        <el-col :span="12">
-          <h4>顶部按钮</h4>
-          <div v-for="b in layout.buttonConfig.top" :key="b.key" class="btn-row">
-            <el-switch v-model="b.enabled" size="small" />
-            <el-input v-model="b.label" size="small" style="width: 140px" />
-            <span style="color: #909399">{{ b.key }}</span>
-          </div>
+      <template #header>操作按钮配置（默认全部不启用；从待选区拖入才显示，可重排与改名）</template>
+      <el-row :gutter="16">
+        <el-col :span="8">
+          <div class="zone-title">待选按钮</div>
+          <draggable :list="palette" :group="{ name: 'btncfg', pull: 'clone', put: false }" :clone="cloneItem"
+                     item-key="uid" class="zone-list pool">
+            <template #item="{ element }">
+              <div class="btn-chip pool-chip">
+                <el-icon><Rank /></el-icon>{{ element.label }}
+              </div>
+            </template>
+          </draggable>
         </el-col>
-        <el-col :span="12">
-          <h4>行操作</h4>
-          <div v-for="b in layout.buttonConfig.row" :key="b.key" class="btn-row">
-            <el-switch v-model="b.enabled" size="small" />
-            <el-input v-model="b.label" size="small" style="width: 140px" />
-            <span style="color: #909399">{{ b.key }}</span>
-          </div>
+        <el-col :span="8">
+          <div class="zone-title">顶部按钮（列表头）</div>
+          <draggable v-model="topButtons" :group="{ name: 'btncfg' }" item-key="uid" class="zone-list">
+            <template #item="{ element, index }">
+              <div class="btn-chip">
+                <el-icon class="drag-handle"><Rank /></el-icon>
+                <el-input v-model="element.label" size="small" style="width: 110px" />
+                <el-icon class="btn-remove" @click="topButtons.splice(index, 1)"><Close /></el-icon>
+              </div>
+            </template>
+          </draggable>
+          <div v-if="!topButtons.length" class="zone-empty">拖入按钮启用</div>
+        </el-col>
+        <el-col :span="8">
+          <div class="zone-title">行操作（列表行）</div>
+          <draggable v-model="rowButtons" :group="{ name: 'btncfg' }" item-key="uid" class="zone-list">
+            <template #item="{ element, index }">
+              <div class="btn-chip">
+                <el-icon class="drag-handle"><Rank /></el-icon>
+                <el-input v-model="element.label" size="small" style="width: 110px" />
+                <el-icon class="btn-remove" @click="rowButtons.splice(index, 1)"><Close /></el-icon>
+              </div>
+            </template>
+          </draggable>
+          <div v-if="!rowButtons.length" class="zone-empty">拖入按钮启用</div>
         </el-col>
       </el-row>
     </el-card>
@@ -118,6 +139,24 @@ const layout = ref<any>({ pageSize: 20, keywordFields: [], items: [], buttonConf
 const sortField = ref('create_time')
 const sortDir = ref('DESC')
 
+const palette = [
+  { key: 'create', label: '新增' },
+  { key: 'update', label: '修改' },
+  { key: 'delete', label: '删除' },
+  { key: 'import', label: '导入' },
+  { key: 'export', label: '导出' },
+  { key: 'detail', label: '详情' },
+  { key: 'edit', label: '行修改' },
+  { key: 'delete', label: '行删除' }
+].map((p, i) => ({ ...p, uid: 'pool-' + i }))
+
+const topButtons = ref<any[]>([])
+const rowButtons = ref<any[]>([])
+
+function cloneItem(el: any) {
+  return { key: el.key, label: el.label, uid: `${el.key}-${Date.now()}-${Math.round(Math.random() * 1e6)}` }
+}
+
 const textFields = computed(() => allFields.value.filter(f => ['TEXT', 'TEXTAREA', 'SERIAL'].includes(f.fieldType)))
 
 function opLabel(op: string) {
@@ -132,6 +171,8 @@ async function load() {
     allFields.value = (detail.fields || []).map((f: any) => f.field).filter((f: any) => !f.isSystem)
     const l = await layoutApi.getList(code.value)
     layout.value = l
+    topButtons.value = (l.buttonConfig?.top || []).map((b: any) => ({ ...b, uid: b.uid || `${b.key}-${Math.random()}` }))
+    rowButtons.value = (l.buttonConfig?.row || []).map((b: any) => ({ ...b, uid: b.uid || `${b.key}-${Math.random()}` }))
     if (l.defaultSort?.length) {
       sortField.value = l.defaultSort[0].fieldCode
       sortDir.value = l.defaultSort[0].dir
@@ -148,7 +189,10 @@ async function save() {
       pageSize: layout.value.pageSize,
       keywordFields: layout.value.keywordFields,
       defaultSort: [{ fieldCode: sortField.value, dir: sortDir.value }],
-      buttonConfig: layout.value.buttonConfig,
+      buttonConfig: {
+        top: topButtons.value.map(({ uid, ...b }) => b),
+        row: rowButtons.value.map(({ uid, ...b }) => b)
+      },
       items: layout.value.items.map((i: any, idx: number) => ({ ...i, sortNo: idx * 10, querySortNo: idx * 10 }))
     })
     ElMessage.success('列表布局已保存')
@@ -164,7 +208,13 @@ onMounted(load)
 .col-header, .col-row { display: flex; align-items: center; gap: 8px; padding: 6px 4px; font-size: 13px; }
 .col-header { font-weight: 600; border-bottom: 1px solid #ebeef5; color: #606266; }
 .col-row { border-bottom: 1px solid #f2f6fc; }
-.drag-handle { cursor: move; color: #909399; width: 30px; }
-.btn-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-h4 { margin: 0 0 10px; }
+.drag-handle { cursor: move; color: #909399; }
+.zone-title { font-weight: 600; font-size: 13px; margin-bottom: 8px; color: #303133; }
+.zone-list { min-height: 120px; background: #f5f7fa; border: 1px dashed #dcdfe6; border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.pool { border-style: solid; }
+.btn-chip { display: flex; align-items: center; gap: 6px; background: #fff; border: 1px solid #e4e7ed; border-radius: 4px; padding: 6px 8px; font-size: 13px; }
+.pool-chip { cursor: grab; }
+.pool-chip:hover { border-color: #409eff; color: #409eff; }
+.btn-remove { cursor: pointer; color: #f56c6c; margin-left: auto; }
+.zone-empty { color: #909399; font-size: 12px; margin-top: 6px; }
 </style>

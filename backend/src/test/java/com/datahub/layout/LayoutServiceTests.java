@@ -67,6 +67,9 @@ class LayoutServiceTests {
         assertEquals(2, items.size());
         Map<String, Object> list = layoutService.getList("LAYTEST");
         assertEquals(20, list.get("pageSize"));
+        Map<?, ?> btn = (Map<?, ?>) list.get("buttonConfig");
+        assertTrue(((List<?>) btn.get("top")).isEmpty(), "默认顶部按钮应为空");
+        assertTrue(((List<?>) btn.get("row")).isEmpty(), "默认行按钮应为空");
         assertNotNull(layoutService.getDetail("LAYTEST").get("groups"));
     }
 
