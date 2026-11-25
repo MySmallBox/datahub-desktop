@@ -44,13 +44,7 @@
                 <div class="canvas-cell" :class="{ active: selected?.fieldCode === element.fieldCode }"
                      :style="{ width: (Math.min(element.span, columns) / columns * 100) + '%' }"
                      @click="selected = element">
-                  <div class="cell-bar">
-                    <el-icon class="drag-handle"><Rank /></el-icon>
-                    <el-select v-model="element.span" size="small" style="width: 70px" @click.stop>
-                      <el-option v-for="n in columns" :key="n" :label="n + '列'" :value="n" />
-                    </el-select>
-                    <el-icon class="ci-remove" @click.stop="removeItem(element)"><Close /></el-icon>
-                  </div>
+                  <el-icon class="cell-handle drag-handle"><Rank /></el-icon>
                   <div class="cell-field">
                     <el-form-item :label="element.label || element.field.fieldName" :required="element.required">
                       <DynamicField
@@ -75,6 +69,11 @@
           <template #header>字段属性</template>
           <template v-if="selected">
             <el-form label-width="80px" size="small">
+              <el-form-item label="占用列数">
+                <el-select v-model="selected.span" style="width: 100%">
+                  <el-option v-for="n in columns" :key="n" :label="n + ' 列'" :value="n" />
+                </el-select>
+              </el-form-item>
               <el-form-item label="字段标签">
                 <el-input v-model="selected.label" />
               </el-form-item>
@@ -98,6 +97,9 @@
               </el-form-item>
               <el-form-item label="禁用">
                 <el-switch v-model="selected.disabled" />
+              </el-form-item>
+              <el-form-item>
+                <el-button size="small" type="danger" plain @click="removeItem(selected)">从表单移除</el-button>
               </el-form-item>
               <el-divider content-position="left">显示条件</el-divider>
               <el-form-item label="依赖字段">
@@ -250,11 +252,11 @@ onMounted(load)
 .avail-field { display: flex; align-items: center; gap: 6px; padding: 7px 8px; border: 1px dashed #dcdfe6; border-radius: 4px; margin-bottom: 6px; cursor: grab; font-size: 13px; }
 .avail-field:hover { border-color: #409eff; color: #409eff; }
 .canvas-grid { display: flex; flex-wrap: wrap; align-items: flex-start; }
-.canvas-cell { padding: 4px; box-sizing: border-box; }
-.canvas-cell > .cell-bar { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; }
+.canvas-cell { padding: 4px; box-sizing: border-box; position: relative; }
+.cell-handle { position: absolute; top: 0; left: 0; z-index: 5; opacity: 0; cursor: move; color: #909399; background: #fff; border-radius: 3px; padding: 2px; }
+.canvas-cell:hover .cell-handle, .canvas-cell.active .cell-handle { opacity: 1; }
 .canvas-cell.active .cell-field { outline: 2px solid #409eff; border-radius: 4px; }
 .cell-field { pointer-events: none; padding: 0 4px; }
 .drag-handle { cursor: move; color: #909399; }
-.ci-remove { cursor: pointer; color: #f56c6c; margin-left: auto; }
 .fill-row { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
 </style>
