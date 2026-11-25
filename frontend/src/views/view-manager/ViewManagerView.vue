@@ -29,7 +29,7 @@
       </el-table>
     </el-card>
 
-    <el-dialog v-model="viewVisible" :title="editing ? '编辑视图' : '新增视图'" width="860px" top="5vh">
+    <el-dialog v-model="viewVisible" :title="editing ? '编辑视图' : '新增视图'" width="860px">
       <el-form label-width="90px">
         <el-row :gutter="16">
           <el-col :span="12">

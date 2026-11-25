@@ -1,7 +1,9 @@
 // 全局弹框拖拽：按住 el-dialog 标题栏移动（事件委托，无需逐处加指令）
 export function enableDialogDrag() {
   const style = document.createElement('style')
-  style.textContent = '.el-dialog__header { cursor: move; user-select: none; } .el-dialog__headerbtn { cursor: pointer; }'
+  style.textContent =
+    '.el-dialog__header { cursor: move; user-select: none; } .el-dialog__headerbtn { cursor: pointer; }' +
+    '.el-overlay-dialog { display: flex; } .el-overlay-dialog .el-dialog { margin: auto; }'
   document.head.appendChild(style)
 
   document.addEventListener('mousedown', (e) => {

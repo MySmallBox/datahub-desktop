@@ -29,7 +29,7 @@
       </el-table>
     </el-card>
 
-    <el-dialog v-model="visible" :title="editing ? '编辑报表' : '新增报表'" width="820px" top="5vh">
+    <el-dialog v-model="visible" :title="editing ? '编辑报表' : '新增报表'" width="820px">
       <el-form label-width="90px">
         <el-row :gutter="16">
           <el-col :span="12">

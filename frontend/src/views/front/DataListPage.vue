@@ -16,7 +16,7 @@
       @export="onExport"
     />
 
-    <el-dialog v-model="formVisible" :title="editingId ? '修改数据' : '新增数据'" width="760px" top="6vh" destroy-on-close>
+    <el-dialog v-model="formVisible" :title="editingId ? '修改数据' : '新增数据'" width="760px" destroy-on-close>
       <DynamicForm
         v-if="formLayout"
         ref="formRef"

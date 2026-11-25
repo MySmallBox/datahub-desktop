@@ -79,7 +79,7 @@
       </el-tab-pane>
     </el-tabs>
 
-    <el-dialog v-model="fieldVisible" :title="editingField ? '编辑字段' : '新增字段'" width="680px" top="6vh">
+    <el-dialog v-model="fieldVisible" :title="editingField ? '编辑字段' : '新增字段'" width="680px">
       <el-form :model="fieldForm" label-width="100px">
         <el-row :gutter="16">
           <el-col :span="12">
