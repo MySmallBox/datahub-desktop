@@ -7,6 +7,13 @@
           {{ table?.status === 1 ? '启用' : '禁用' }}
         </el-tag>
       </template>
+      <template #extra>
+        <el-switch :model-value="table?.status === 1" active-text="启用" inactive-text="禁用"
+                   @change="(v: boolean) => toggleStatus(v)" />
+        <el-button size="small" @click="$router.push(`/admin/form-designer/${code}`)">表单设计</el-button>
+        <el-button size="small" @click="$router.push(`/admin/list-designer/${code}`)">列表设计</el-button>
+        <el-button size="small" type="danger" plain @click="removeTable">删除表</el-button>
+      </template>
     </el-page-header>
 
     <el-tabs v-model="tab" style="margin-top: 16px">
@@ -76,6 +83,9 @@
             </el-table-column>
           </el-table>
         </el-card>
+      </el-tab-pane>
+      <el-tab-pane label="按钮管理" name="buttons">
+        <ButtonConfigPanel :table-code="code" />
       </el-tab-pane>
     </el-tabs>
 
@@ -302,6 +312,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { tableApi, dictApi, FIELD_TYPES, fieldTypeLabel } from '@/api/meta'
+import ButtonConfigPanel from '@/components/button/ButtonConfigPanel.vue'
 
 const route = useRoute()
 const code = computed(() => route.params.code as string)
@@ -422,6 +433,22 @@ async function removeField(row: any) {
     await tableApi.removeField(code.value, row.fieldCode, true)
     ElMessage.success('字段已删除，历史数据已备份')
     await load()
+  }
+}
+
+async function toggleStatus(v: boolean) {
+  await tableApi.update(code.value, { status: v ? 1 : 0 })
+  ElMessage.success(v ? '已启用' : '已禁用（前台禁止新增/修改）')
+  await load()
+}
+
+async function removeTable() {
+  const report: any = await tableApi.remove(code.value, false)
+  if (report?.needConfirm) {
+    await ElMessageBox.confirm(report.message, '删除数据表', { type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消' })
+    await tableApi.remove(code.value, true)
+    ElMessage.success('已删除')
+    window.location.hash = '#/admin/tables'
   }
 }
 

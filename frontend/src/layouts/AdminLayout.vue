@@ -9,9 +9,6 @@
         <el-menu-item index="/admin/dictionaries">
           <el-icon><Collection /></el-icon><span>数据字典</span>
         </el-menu-item>
-        <el-menu-item index="/admin/buttons">
-          <el-icon><Operation /></el-icon><span>按钮管理</span>
-        </el-menu-item>
         <el-menu-item index="/admin/views">
           <el-icon><Connection /></el-icon><span>视图管理</span>
         </el-menu-item>

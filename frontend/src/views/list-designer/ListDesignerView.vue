@@ -108,6 +108,10 @@
       </draggable>
       <el-empty v-if="!queryItems.length" description="未配置搜索框" :image-size="50" />
     </el-card>
+
+    <el-card style="margin-top: 12px">
+      <ButtonConfigPanel :table-code="code" />
+    </el-card>
   </div>
 </template>
 
@@ -117,6 +121,7 @@ import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import draggable from 'vuedraggable'
 import { tableApi, layoutApi, QUERY_OPS, opsForType } from '@/api/meta'
+import ButtonConfigPanel from '@/components/button/ButtonConfigPanel.vue'
 
 const route = useRoute()
 const code = computed(() => route.params.code as string)

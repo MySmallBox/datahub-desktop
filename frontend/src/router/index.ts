@@ -23,7 +23,6 @@ const router = createRouter({
         { path: 'tables/:code', name: 'admin-table-detail', component: () => import('@/views/data-table/TableDetailView.vue'), props: true, meta: { title: '表结构配置' } },
         { path: 'form-designer/:code', name: 'admin-form-designer', component: () => import('@/views/form-designer/FormDesignerView.vue'), props: true, meta: { title: '表单设计' } },
         { path: 'list-designer/:code', name: 'admin-list-designer', component: () => import('@/views/list-designer/ListDesignerView.vue'), props: true, meta: { title: '列表设计' } },
-        { path: 'buttons', name: 'admin-buttons', component: () => import('@/views/button/ButtonManageView.vue'), meta: { title: '按钮管理' } },
         { path: 'dictionaries', name: 'admin-dictionaries', component: () => import('@/views/dictionary/DictionaryView.vue'), meta: { title: '数据字典' } },
         { path: 'views', name: 'admin-views', component: () => import('@/views/view-manager/ViewManagerView.vue'), meta: { title: '视图管理' } },
         { path: 'reports', name: 'admin-reports', component: () => import('@/views/report/ReportManageView.vue'), meta: { title: '统计报表' } },
