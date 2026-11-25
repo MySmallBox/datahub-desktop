@@ -55,7 +55,7 @@
       </el-form-item>
       <template v-if="form.menuType === 'DATA'">
         <el-form-item label="关联对象" required>
-          <el-select v-model="targetKey" style="width: 100%" placeholder="选择数据表或视图">
+          <el-select v-model="targetKey" style="width: 100%" placeholder="选择数据表或视图" @change="onTargetChange">
             <el-option-group label="数据表">
               <el-option v-for="t in tables" :key="'T:' + t.id" :label="`${t.tableName}（${t.tableCode}）`" :value="'TABLE:' + t.id" />
             </el-option-group>
@@ -67,7 +67,7 @@
       </template>
       <template v-if="form.menuType === 'REPORT'">
         <el-form-item label="关联报表" required>
-          <el-select v-model="targetKey" style="width: 100%">
+          <el-select v-model="targetKey" style="width: 100%" @change="onTargetChange">
             <el-option v-for="r in reports" :key="r.id" :label="`${r.reportName}（${r.reportCode}）`" :value="'REPORT:' + r.id" />
           </el-select>
         </el-form-item>
@@ -146,6 +146,17 @@ function openMenu(row?: any, parent?: any) {
     targetKey.value = ''
   }
   visible.value = true
+}
+
+function onTargetChange(key: string) {
+  if (editing.value || !key) return
+  const [tt, tid] = key.split(':')
+  const src: any = tt === 'TABLE' ? tables.value.find(t => t.id === tid)
+    : tt === 'VIEW' ? views.value.find(v => v.id === tid)
+      : reports.value.find(r => r.id === tid)
+  if (!src) return
+  form.value.menuName = src.tableName ?? src.viewName ?? src.reportName
+  form.value.menuCode = src.tableCode ?? src.viewCode ?? src.reportCode
 }
 
 async function saveMenu() {

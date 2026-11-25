@@ -49,6 +49,12 @@ electron-builder 解压 winCodeSign 时含 macOS 符号链接，非管理员 Win
   （将 7zip-bin 的 7za.exe 重命名为 7za-real.exe 并编译包装器顶替）
 - 该补丁仅改 node_modules，不改系统设置；如以管理员/开发者模式运行则无需补丁。
 
+### 解包目录放 workspace 外（重要）
+IDE（Qoder）索引进程会持有 workspace 内 `win-unpacked/resources/app.asar` 的文件句柄，
+导致 electron-builder 重打包时 `EnsureEmptyDir` 删除失败。故 `scripts/package.bat` 使用
+`-c.directories.output=%TEMP%\datahub-dist`（workspace 外），仅将最终 Setup.exe 拷回
+`frontend/release/`。手动打包时 likewise 指定 workspace 外输出目录。
+
 ## 验收（PRD 第 19 章）
 按 docs/PRD.md 验收表逐项操作：建表→字段→结构同步→新增/修改/查询/删除→关联→字典→
 表单/列表设计→菜单→导入导出→年度统计→只读视图→文件上传下载→备份恢复→安装后桌面运行。
