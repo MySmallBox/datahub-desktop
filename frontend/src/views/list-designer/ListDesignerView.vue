@@ -222,7 +222,7 @@ onMounted(load)
 .drag-handle { cursor: move; color: #909399; }
 .zone-title { font-weight: 600; font-size: 13px; margin-bottom: 8px; color: #303133; }
 .palette-row { display: flex; flex-wrap: wrap; gap: 8px; min-height: 44px; background: #f5f7fa; border: 1px solid #dcdfe6; border-radius: 6px; padding: 8px; }
-.zone-list { min-height: 110px; background: #f5f7fa; border: 1px dashed #dcdfe6; border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.zone-list { min-height: 60px; background: #f5f7fa; border: 1px dashed #dcdfe6; border-radius: 6px; padding: 8px; display: flex; flex-direction: row; flex-wrap: wrap; gap: 6px; }
 .btn-chip { display: flex; align-items: center; gap: 6px; background: #fff; border: 1px solid #e4e7ed; border-radius: 4px; padding: 6px 8px; font-size: 13px; }
 .pool-chip { cursor: grab; }
 .pool-chip:hover { border-color: #409eff; color: #409eff; }
