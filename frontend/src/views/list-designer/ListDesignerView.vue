@@ -1,11 +1,11 @@
 <template>
   <div v-loading="loading">
-    <el-page-header @back="$router.push('/admin/tables')">
-      <template #content>列表设计：{{ tableName }}</template>
-      <template #extra>
-        <el-button size="small" type="primary" :loading="saving" @click="save">保存布局</el-button>
-      </template>
-    </el-page-header>
+    <div class="designer-toolbar">
+      <el-page-header @back="$router.push('/admin/tables')" style="flex: 1">
+        <template #content>列表设计：{{ tableName }}</template>
+      </el-page-header>
+      <el-button size="small" type="primary" :loading="saving" @click="save">保存布局</el-button>
+    </div>
 
     <el-card style="margin-top: 12px">
       <template #header>基础设置</template>
@@ -95,7 +95,9 @@
             <template #item="{ element, index }">
               <div class="btn-chip">
                 <el-icon class="drag-handle"><Rank /></el-icon>
-                <el-input v-model="element.label" size="small" style="width: 140px" />
+                <el-button size="small"
+                           :type="element.key === 'create' ? 'primary' : element.key === 'delete' ? 'danger' : 'default'"
+                           @click="rename(element)">{{ element.label }}</el-button>
                 <el-icon class="btn-remove" @click="topButtons.splice(index, 1)"><Close /></el-icon>
               </div>
             </template>
@@ -117,7 +119,8 @@
             <template #item="{ element, index }">
               <div class="btn-chip">
                 <el-icon class="drag-handle"><Rank /></el-icon>
-                <el-input v-model="element.label" size="small" style="width: 140px" />
+                <el-button size="small" link :type="element.key === 'delete' ? 'danger' : 'primary'"
+                           @click="rename(element)">{{ element.label }}</el-button>
                 <el-icon class="btn-remove" @click="rowButtons.splice(index, 1)"><Close /></el-icon>
               </div>
             </template>
@@ -132,7 +135,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import draggable from 'vuedraggable'
 import { tableApi, layoutApi, QUERY_OPS, opsForType } from '@/api/meta'
 
@@ -166,6 +169,15 @@ const btnTab = ref('top')
 
 function cloneItem(el: any) {
   return { key: el.key, label: el.label, uid: `${el.key}-${Date.now()}-${Math.round(Math.random() * 1e6)}` }
+}
+
+async function rename(b: any) {
+  try {
+    const { value } = await ElMessageBox.prompt('按钮文字', '改名', {
+      inputValue: b.label, confirmButtonText: '确定', cancelButtonText: '取消'
+    })
+    if (value) b.label = value
+  } catch { /* 取消 */ }
 }
 
 const textFields = computed(() => allFields.value.filter(f => ['TEXT', 'TEXTAREA', 'SERIAL'].includes(f.fieldType)))
@@ -216,6 +228,7 @@ onMounted(load)
 </script>
 
 <style scoped>
+.designer-toolbar { position: sticky; top: -16px; z-index: 20; display: flex; align-items: center; gap: 12px; background: #f5f7fa; padding: 10px 0; margin: -16px 0 0; }
 .col-header, .col-row { display: flex; align-items: center; gap: 8px; padding: 6px 4px; font-size: 13px; }
 .col-header { font-weight: 600; border-bottom: 1px solid #ebeef5; color: #606266; }
 .col-row { border-bottom: 1px solid #f2f6fc; }
@@ -223,7 +236,7 @@ onMounted(load)
 .zone-title { font-weight: 600; font-size: 13px; margin-bottom: 8px; color: #303133; }
 .palette-row { display: flex; flex-wrap: wrap; gap: 8px; min-height: 44px; background: #f5f7fa; border: 1px solid #dcdfe6; border-radius: 6px; padding: 8px; }
 .zone-list { min-height: 60px; background: #f5f7fa; border: 1px dashed #dcdfe6; border-radius: 6px; padding: 8px; display: flex; flex-direction: row; flex-wrap: wrap; gap: 6px; }
-.btn-chip { display: flex; align-items: center; gap: 6px; background: #fff; border: 1px solid #e4e7ed; border-radius: 4px; padding: 6px 8px; font-size: 13px; }
+.btn-chip { display: flex; align-items: center; gap: 6px; padding: 2px 4px; font-size: 13px; }
 .pool-chip { cursor: grab; }
 .pool-chip:hover { border-color: #409eff; color: #409eff; }
 .btn-remove { cursor: pointer; color: #f56c6c; margin-left: auto; }

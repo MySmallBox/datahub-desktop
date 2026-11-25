@@ -1,55 +1,73 @@
 <template>
   <div v-loading="loading">
-    <el-page-header @back="$router.push('/admin/tables')">
-      <template #content>表单设计：{{ tableName }}</template>
-      <template #extra>
-        <el-radio-group v-model="createMode" size="small" style="margin-right: 12px">
-          <el-radio-button value="SINGLE">单条表单</el-radio-button>
-          <el-radio-button value="BATCH">批量多行</el-radio-button>
-        </el-radio-group>
-        <el-radio-group v-model="columns" size="small" style="margin-right: 12px">
-          <el-radio-button :value="1">一列</el-radio-button>
-          <el-radio-button :value="2">两列</el-radio-button>
-          <el-radio-button :value="3">三列</el-radio-button>
-          <el-radio-button :value="4">四列</el-radio-button>
-        </el-radio-group>
-        <el-button size="small" @click="preview = !preview">{{ preview ? '退出预览' : '预览' }}</el-button>
-        <el-button size="small" type="primary" :loading="saving" @click="save">保存布局</el-button>
-      </template>
-    </el-page-header>
+    <div class="designer-toolbar">
+      <el-page-header @back="$router.push('/admin/tables')" style="flex: 1">
+        <template #content>表单设计：{{ tableName }}</template>
+      </el-page-header>
+      <el-radio-group v-model="createMode" size="small">
+        <el-radio-button value="SINGLE">单条表单</el-radio-button>
+        <el-radio-button value="BATCH">批量多行</el-radio-button>
+      </el-radio-group>
+      <el-radio-group v-model="columns" size="small">
+        <el-radio-button :value="1">一列</el-radio-button>
+        <el-radio-button :value="2">两列</el-radio-button>
+        <el-radio-button :value="3">三列</el-radio-button>
+        <el-radio-button :value="4">四列</el-radio-button>
+      </el-radio-group>
+      <el-button size="small" @click="previewVisible = true">预览</el-button>
+      <el-button size="small" type="primary" :loading="saving" @click="save">保存布局</el-button>
+    </div>
 
-    <el-row :gutter="12" style="margin-top: 12px" v-if="!preview">
+    <el-row :gutter="12" style="margin-top: 12px">
       <el-col :span="5">
         <el-card class="pane">
-          <template #header>可用字段</template>
-          <div v-for="f in availableFields" :key="f.fieldCode" class="avail-field" @click="addField(f)">
-            <el-icon><Plus /></el-icon>
-            <span>{{ f.fieldName }}</span>
-            <el-tag size="small" type="info">{{ fieldTypeLabel(f.fieldType) }}</el-tag>
-          </div>
+          <template #header>可用字段（点击或拖入画布）</template>
+          <draggable :list="availableFields" :group="{ name: 'formfields', pull: 'clone', put: false }"
+                     :clone="cloneField" item-key="fieldCode">
+            <template #item="{ element }">
+              <div class="avail-field" @click="items.push(buildItem(element))">
+                <el-icon><Plus /></el-icon>
+                <span>{{ element.fieldName }}</span>
+                <el-tag size="small" type="info">{{ fieldTypeLabel(element.fieldType) }}</el-tag>
+              </div>
+            </template>
+          </draggable>
           <el-empty v-if="!availableFields.length" description="全部字段已加入" :image-size="50" />
         </el-card>
       </el-col>
       <el-col :span="13">
         <el-card class="pane">
-          <template #header>设计画布（拖拽排序）</template>
-          <draggable v-model="items" item-key="fieldCode" handle=".drag-handle" class="canvas">
-            <template #item="{ element }">
-              <div class="canvas-item" :class="{ active: selected?.fieldCode === element.fieldCode }"
-                   :style="{ width: (element.span / columns * 100) + '%' }" @click="selected = element">
-                <div class="canvas-item-inner">
-                  <el-icon class="drag-handle"><Rank /></el-icon>
-                  <span class="ci-label">{{ element.label || element.field.fieldName }}</span>
-                  <span class="ci-type">{{ fieldTypeLabel(element.field.fieldType) }}</span>
-                  <el-select v-model="element.span" size="small" style="width: 70px" @click.stop>
-                    <el-option v-for="n in columns" :key="n" :label="n + '列'" :value="n" />
-                  </el-select>
-                  <el-icon class="ci-remove" @click.stop="removeItem(element)"><Close /></el-icon>
+          <template #header>设计画布（默认空；拖入字段即按实际表单样式展示）</template>
+          <el-form class="canvas-form">
+            <draggable v-model="items" :group="{ name: 'formfields' }" item-key="fieldCode" class="canvas-grid">
+              <template #item="{ element }">
+                <div class="canvas-cell" :class="{ active: selected?.fieldCode === element.fieldCode }"
+                     :style="{ width: (Math.min(element.span, columns) / columns * 100) + '%' }"
+                     @click="selected = element">
+                  <div class="cell-bar">
+                    <el-icon class="drag-handle"><Rank /></el-icon>
+                    <el-select v-model="element.span" size="small" style="width: 70px" @click.stop>
+                      <el-option v-for="n in columns" :key="n" :label="n + '列'" :value="n" />
+                    </el-select>
+                    <el-icon class="ci-remove" @click.stop="removeItem(element)"><Close /></el-icon>
+                  </div>
+                  <div class="cell-field">
+                    <el-form-item :label="element.label || element.field.fieldName" :required="element.required">
+                      <DynamicField
+                        :type="element.field.fieldType"
+                        :field-code="element.fieldCode"
+                        :table-code="code"
+                        :config="parseConfig(element.field.config)"
+                        :model-value="undefined"
+                        :placeholder="element.placeholder"
+                      />
+                    </el-form-item>
+                  </div>
                 </div>
-              </div>
-            </template>
-          </draggable>
-          <el-empty v-if="!items.length" description="从左侧点击字段加入画布" :image-size="60" />
+              </template>
+            </draggable>
+          </el-form>
+          <el-empty v-if="!items.length" description="从左侧拖入字段开始设计" :image-size="60" />
         </el-card>
       </el-col>
       <el-col :span="6">
@@ -121,18 +139,9 @@
       </el-col>
     </el-row>
 
-    <el-card v-else style="margin-top: 12px">
-      <template #header>表单预览</template>
-      <el-form label-width="110px">
-        <el-row :gutter="16">
-          <el-col v-for="item in visibleItems" :key="item.fieldCode" :span="Math.round(24 / columns * item.span)">
-            <el-form-item :label="item.label || item.field.fieldName" :required="item.required">
-              <el-input :placeholder="item.placeholder || '请输入'" :disabled="item.disabled || item.readonly" />
-            </el-form-item>
-          </el-col>
-        </el-row>
-      </el-form>
-    </el-card>
+    <el-dialog v-model="previewVisible" title="表单预览（与新增弹框一致）" width="760px">
+      <DynamicForm :table-code="code" :layout="previewLayout" scene="create" />
+    </el-dialog>
   </div>
 </template>
 
@@ -142,12 +151,14 @@ import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import draggable from 'vuedraggable'
 import { tableApi, layoutApi, fieldTypeLabel } from '@/api/meta'
+import DynamicField from '@/components/dynamic/DynamicField.vue'
+import DynamicForm from '@/components/dynamic/DynamicForm.vue'
 
 const route = useRoute()
 const code = computed(() => route.params.code as string)
 const loading = ref(false)
 const saving = ref(false)
-const preview = ref(false)
+const previewVisible = ref(false)
 const tableName = ref('')
 const columns = ref(2)
 const createMode = ref('SINGLE')
@@ -157,7 +168,8 @@ const selected = ref<any>(null)
 
 const availableFields = computed(() =>
   allFields.value.filter(f => !items.value.some(i => i.fieldCode === f.fieldCode)))
-const visibleItems = computed(() => items.value.filter(i => i.visible))
+
+const previewLayout = computed(() => ({ columns: columns.value, items: items.value }))
 
 const visibleWhenField = computed({
   get: () => selected.value?.linkageConfig?.visibleWhen?.fieldCode || '',
@@ -172,6 +184,10 @@ const visibleWhenField = computed({
   }
 })
 
+function parseConfig(json?: string) {
+  try { return JSON.parse(json || '{}') } catch { return {} }
+}
+
 async function load() {
   loading.value = true
   try {
@@ -181,23 +197,24 @@ async function load() {
     const layout = await layoutApi.getForm(code.value)
     columns.value = layout.columns
     createMode.value = layout.createMode || 'SINGLE'
-    items.value = layout.items.map((i: any) => ({
-      ...i,
-      linkageConfig: { fill: [], ...i.linkageConfig }
-    }))
+    items.value = layout.items.map((i: any) => ({ ...i, linkageConfig: { fill: [], ...i.linkageConfig } }))
   } finally {
     loading.value = false
   }
 }
 
-function addField(f: any) {
-  items.value.push({
+function buildItem(f: any) {
+  return {
     fieldCode: f.fieldCode, field: f, label: f.fieldName,
     span: ['TEXTAREA', 'IMAGE', 'FILE'].includes(f.fieldType) ? columns.value : 1,
     sortNo: items.value.length * 10, visible: true, readonly: false,
     required: f.isRequired === 1, disabled: false, placeholder: '', defaultValue: f.defaultValue || '',
     validationMessage: '', sceneConfig: {}, linkageConfig: { fill: [] }
-  })
+  }
+}
+
+function cloneField(f: any) {
+  return buildItem(f)
 }
 
 function removeItem(item: any) {
@@ -228,16 +245,16 @@ onMounted(load)
 </script>
 
 <style scoped>
-.pane { height: calc(100vh - 160px); overflow: auto; }
-.avail-field { display: flex; align-items: center; gap: 6px; padding: 7px 8px; border: 1px dashed #dcdfe6; border-radius: 4px; margin-bottom: 6px; cursor: pointer; font-size: 13px; }
+.designer-toolbar { position: sticky; top: -16px; z-index: 20; display: flex; align-items: center; gap: 12px; background: #f5f7fa; padding: 10px 0; margin: -16px 0 0; }
+.pane { height: calc(100vh - 170px); overflow: auto; }
+.avail-field { display: flex; align-items: center; gap: 6px; padding: 7px 8px; border: 1px dashed #dcdfe6; border-radius: 4px; margin-bottom: 6px; cursor: grab; font-size: 13px; }
 .avail-field:hover { border-color: #409eff; color: #409eff; }
-.canvas { display: flex; flex-wrap: wrap; }
-.canvas-item { padding: 4px; box-sizing: border-box; }
-.canvas-item-inner { display: flex; align-items: center; gap: 6px; border: 1px solid #e4e7ed; border-radius: 4px; padding: 8px; background: #fafafa; cursor: pointer; font-size: 13px; }
-.canvas-item.active .canvas-item-inner { border-color: #409eff; background: #ecf5ff; }
+.canvas-grid { display: flex; flex-wrap: wrap; align-items: flex-start; }
+.canvas-cell { padding: 4px; box-sizing: border-box; }
+.canvas-cell > .cell-bar { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; }
+.canvas-cell.active .cell-field { outline: 2px solid #409eff; border-radius: 4px; }
+.cell-field { pointer-events: none; padding: 0 4px; }
 .drag-handle { cursor: move; color: #909399; }
-.ci-label { font-weight: 500; }
-.ci-type { color: #909399; font-size: 12px; flex: 1; }
-.ci-remove { cursor: pointer; color: #f56c6c; }
+.ci-remove { cursor: pointer; color: #f56c6c; margin-left: auto; }
 .fill-row { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
 </style>

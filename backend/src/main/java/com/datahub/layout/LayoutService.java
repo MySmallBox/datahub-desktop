@@ -49,50 +49,43 @@ public class LayoutService {
     public Map<String, Object> getForm(String tableCode) {
         SysDataTable t = tableService.requireTable(tableCode);
         SysFormLayout layout = formMapper.selectOne(new QueryWrapper<SysFormLayout>().eq("table_id", t.id));
-        List<SysDataField> fields = userFields(t);
-        Map<String, SysFormLayoutItem> itemMap = new HashMap<>();
+        Map<String, SysDataField> fieldMap = new HashMap<>();
+        tableService.fieldsOf(t.id).forEach(f -> fieldMap.put(f.id, f));
+        List<Map<String, Object>> items = new ArrayList<>();
+        int columns = layout == null ? 2 : layout.columns;
         if (layout != null) {
-            for (SysFormLayoutItem item : formItemMapper.selectList(
-                    new QueryWrapper<SysFormLayoutItem>().eq("layout_id", layout.id).orderByAsc("sort_no"))) {
-                itemMap.put(item.fieldId, item);
+            List<SysFormLayoutItem> saved = formItemMapper.selectList(
+                    new QueryWrapper<SysFormLayoutItem>().eq("layout_id", layout.id).orderByAsc("sort_no"));
+            for (SysFormLayoutItem item : saved) {
+                SysDataField f = fieldMap.get(item.fieldId);
+                if (f == null || Integer.valueOf(1).equals(f.isSystem) || !Integer.valueOf(1).equals(f.status)) {
+                    continue;
+                }
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("fieldCode", f.fieldCode);
+                m.put("field", f);
+                m.put("relation", FieldType.of(f.fieldType) == FieldType.RELATION ? tableService.relationDetail(f.id) : null);
+                m.put("label", item.label != null ? item.label : f.fieldName);
+                m.put("span", item.span);
+                m.put("sortNo", item.sortNo);
+                m.put("visible", Integer.valueOf(1).equals(item.visible));
+                m.put("readonly", Integer.valueOf(1).equals(item.readonly));
+                m.put("required", item.required != null ? Integer.valueOf(1).equals(item.required)
+                        : Integer.valueOf(1).equals(f.isRequired));
+                m.put("disabled", Integer.valueOf(1).equals(item.disabled));
+                m.put("placeholder", item.placeholder);
+                m.put("defaultValue", item.defaultValue != null ? item.defaultValue : f.defaultValue);
+                m.put("validationMessage", item.validationMessage);
+                m.put("sceneConfig", JsonUtil.toMap(item.sceneConfig));
+                m.put("linkageConfig", JsonUtil.toMap(item.linkageConfig));
+                items.add(m);
             }
         }
-        int columns = layout == null ? 2 : layout.columns;
-        List<Map<String, Object>> items = new ArrayList<>();
-        int sort = 10;
-        for (SysDataField f : fields) {
-            SysFormLayoutItem item = itemMap.get(f.id);
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("fieldCode", f.fieldCode);
-            m.put("field", f);
-            m.put("relation", FieldType.of(f.fieldType) == FieldType.RELATION ? tableService.relationDetail(f.id) : null);
-            m.put("label", item != null && item.label != null ? item.label : f.fieldName);
-            m.put("span", item != null ? item.span : defaultSpan(f, columns));
-            m.put("sortNo", item != null ? item.sortNo : sort);
-            m.put("visible", item == null || Integer.valueOf(1).equals(item.visible));
-            m.put("readonly", item != null && Integer.valueOf(1).equals(item.readonly));
-            m.put("required", item != null && item.required != null ? Integer.valueOf(1).equals(item.required)
-                    : Integer.valueOf(1).equals(f.isRequired));
-            m.put("disabled", item != null && Integer.valueOf(1).equals(item.disabled));
-            m.put("placeholder", item == null ? null : item.placeholder);
-            m.put("defaultValue", item != null && item.defaultValue != null ? item.defaultValue : f.defaultValue);
-            m.put("validationMessage", item == null ? null : item.validationMessage);
-            m.put("sceneConfig", item == null ? Map.of() : JsonUtil.toMap(item.sceneConfig));
-            m.put("linkageConfig", item == null ? Map.of() : JsonUtil.toMap(item.linkageConfig));
-            items.add(m);
-            sort += 10;
-        }
-        items.sort(Comparator.comparingInt(a -> ((Number) a.get("sortNo")).intValue()));
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("columns", columns);
         result.put("createMode", layout == null ? "SINGLE" : layout.createMode);
         result.put("items", items);
         return result;
-    }
-
-    private int defaultSpan(SysDataField f, int columns) {
-        FieldType type = FieldType.of(f.fieldType);
-        return type == FieldType.TEXTAREA || type == FieldType.IMAGE || type == FieldType.FILE ? columns : 1;
     }
 
     @Transactional

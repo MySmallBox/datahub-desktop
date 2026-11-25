@@ -63,8 +63,7 @@ class LayoutServiceTests {
     void defaultLayoutsGenerated() {
         Map<String, Object> form = layoutService.getForm("LAYTEST");
         assertEquals(2, form.get("columns"));
-        List<?> items = (List<?>) form.get("items");
-        assertEquals(2, items.size());
+        assertTrue(((List<?>) form.get("items")).isEmpty(), "默认表单不应预置字段");
         Map<String, Object> list = layoutService.getList("LAYTEST");
         assertEquals(20, list.get("pageSize"));
         Map<?, ?> btn = (Map<?, ?>) list.get("buttonConfig");
