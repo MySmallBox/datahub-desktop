@@ -7,9 +7,11 @@ import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 import App from './App.vue'
 import router from './router'
 import { initApi } from './api/http'
+import { enableDialogDrag } from './utils/dialogDrag'
 
 async function bootstrap() {
   await initApi()
+  enableDialogDrag()
   const app = createApp(App)
   app.use(createPinia())
   app.use(router)
