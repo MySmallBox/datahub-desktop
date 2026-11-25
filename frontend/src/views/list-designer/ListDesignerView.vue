@@ -24,7 +24,12 @@
         </el-form-item>
         <el-form-item label="默认排序">
           <el-select v-model="sortField" style="width: 200px">
-            <el-option v-for="f in allFields" :key="f.fieldCode" :label="f.fieldName" :value="f.fieldCode" />
+            <el-option-group label="业务字段">
+              <el-option v-for="f in allFields" :key="f.fieldCode" :label="f.fieldName" :value="f.fieldCode" />
+            </el-option-group>
+            <el-option-group label="系统字段">
+              <el-option v-for="f in sysFields" :key="f.fieldCode" :label="f.fieldName" :value="f.fieldCode" />
+            </el-option-group>
           </el-select>
           <el-select v-model="sortDir" style="width: 100px; margin-left: 8px">
             <el-option value="ASC" label="升序" />
@@ -119,6 +124,7 @@ const loading = ref(false)
 const saving = ref(false)
 const tableName = ref('')
 const allFields = ref<any[]>([])
+const sysFields = ref<any[]>([])
 const layout = ref<any>({ pageSize: 20, keywordFields: [] })
 const columnItems = ref<any[]>([])
 const queryItems = ref<any[]>([])
@@ -139,7 +145,9 @@ async function load() {
   try {
     const detail = await tableApi.detail(code.value)
     tableName.value = detail.table.tableName
-    allFields.value = (detail.fields || []).map((f: any) => f.field).filter((f: any) => !f.isSystem)
+    const raw = (detail.fields || []).map((f: any) => f.field)
+    allFields.value = raw.filter((f: any) => !f.isSystem)
+    sysFields.value = raw.filter((f: any) => f.isSystem && f.fieldCode !== 'is_deleted')
     const l = await layoutApi.getList(code.value)
     layout.value = l
     columnItems.value = [...l.items].sort((a: any, b: any) => a.sortNo - b.sortNo)
