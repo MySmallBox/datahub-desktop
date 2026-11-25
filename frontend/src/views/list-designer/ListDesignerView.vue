@@ -78,46 +78,42 @@
     </el-card>
 
     <el-card style="margin-top: 12px">
-      <template #header>操作按钮配置（默认全部不启用；从待选区拖入才显示，可重排与改名）</template>
-      <el-row :gutter="16">
-        <el-col :span="8">
-          <div class="zone-title">待选按钮</div>
-          <draggable :list="palette" :group="{ name: 'btncfg', pull: 'clone', put: false }" :clone="cloneItem"
-                     item-key="uid" class="zone-list pool">
-            <template #item="{ element }">
-              <div class="btn-chip pool-chip">
-                <el-icon><Rank /></el-icon>{{ element.label }}
-              </div>
-            </template>
-          </draggable>
-        </el-col>
-        <el-col :span="8">
-          <div class="zone-title">顶部按钮（列表头）</div>
-          <draggable v-model="topButtons" :group="{ name: 'btncfg' }" item-key="uid" class="zone-list">
+      <template #header>操作按钮配置（默认全部不启用；从上方待选区拖入下方标签页才显示，可重排与改名）</template>
+      <div class="zone-title">待选按钮</div>
+      <draggable :list="palette" :group="{ name: 'btncfg', pull: 'clone', put: false }" :clone="cloneItem"
+                 item-key="uid" class="palette-row">
+        <template #item="{ element }">
+          <div class="btn-chip pool-chip">
+            <el-icon><Rank /></el-icon>{{ element.label }}
+          </div>
+        </template>
+      </draggable>
+      <el-tabs v-model="btnTab" style="margin-top: 12px">
+        <el-tab-pane label="列表头按钮" name="top">
+          <draggable v-if="btnTab === 'top'" v-model="topButtons" :group="{ name: 'btncfg' }" item-key="uid" class="zone-list">
             <template #item="{ element, index }">
               <div class="btn-chip">
                 <el-icon class="drag-handle"><Rank /></el-icon>
-                <el-input v-model="element.label" size="small" style="width: 110px" />
+                <el-input v-model="element.label" size="small" style="width: 140px" />
                 <el-icon class="btn-remove" @click="topButtons.splice(index, 1)"><Close /></el-icon>
               </div>
             </template>
           </draggable>
-          <div v-if="!topButtons.length" class="zone-empty">拖入按钮启用</div>
-        </el-col>
-        <el-col :span="8">
-          <div class="zone-title">行操作（列表行）</div>
-          <draggable v-model="rowButtons" :group="{ name: 'btncfg' }" item-key="uid" class="zone-list">
+          <div v-if="!topButtons.length" class="zone-empty">从上方拖入按钮启用</div>
+        </el-tab-pane>
+        <el-tab-pane label="列表行按钮" name="row">
+          <draggable v-if="btnTab === 'row'" v-model="rowButtons" :group="{ name: 'btncfg' }" item-key="uid" class="zone-list">
             <template #item="{ element, index }">
               <div class="btn-chip">
                 <el-icon class="drag-handle"><Rank /></el-icon>
-                <el-input v-model="element.label" size="small" style="width: 110px" />
+                <el-input v-model="element.label" size="small" style="width: 140px" />
                 <el-icon class="btn-remove" @click="rowButtons.splice(index, 1)"><Close /></el-icon>
               </div>
             </template>
           </draggable>
-          <div v-if="!rowButtons.length" class="zone-empty">拖入按钮启用</div>
-        </el-col>
-      </el-row>
+          <div v-if="!rowButtons.length" class="zone-empty">从上方拖入按钮启用</div>
+        </el-tab-pane>
+      </el-tabs>
     </el-card>
   </div>
 </template>
@@ -152,6 +148,7 @@ const palette = [
 
 const topButtons = ref<any[]>([])
 const rowButtons = ref<any[]>([])
+const btnTab = ref('top')
 
 function cloneItem(el: any) {
   return { key: el.key, label: el.label, uid: `${el.key}-${Date.now()}-${Math.round(Math.random() * 1e6)}` }
@@ -210,8 +207,8 @@ onMounted(load)
 .col-row { border-bottom: 1px solid #f2f6fc; }
 .drag-handle { cursor: move; color: #909399; }
 .zone-title { font-weight: 600; font-size: 13px; margin-bottom: 8px; color: #303133; }
-.zone-list { min-height: 120px; background: #f5f7fa; border: 1px dashed #dcdfe6; border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
-.pool { border-style: solid; }
+.palette-row { display: flex; flex-wrap: wrap; gap: 8px; min-height: 44px; background: #f5f7fa; border: 1px solid #dcdfe6; border-radius: 6px; padding: 8px; }
+.zone-list { min-height: 110px; background: #f5f7fa; border: 1px dashed #dcdfe6; border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
 .btn-chip { display: flex; align-items: center; gap: 6px; background: #fff; border: 1px solid #e4e7ed; border-radius: 4px; padding: 6px 8px; font-size: 13px; }
 .pool-chip { cursor: grab; }
 .pool-chip:hover { border-color: #409eff; color: #409eff; }
