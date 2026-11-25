@@ -6,7 +6,7 @@ backend/build/
 node_modules/
 frontend/dist/
 frontend/dist-electron/
-frontend/release/
+frontend/release*/
 
 # 运行时数据
 *.db
