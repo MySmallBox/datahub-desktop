@@ -18,7 +18,7 @@ export interface FieldMeta {
 export interface RelationMeta {
   targetTableCode: string
   targetFieldCode: string
-  displayFieldCode: string
+  displayFieldCodes: string[]
   listFieldCodes: string[]
   searchFieldCodes: string[]
   onDelete: string

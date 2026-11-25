@@ -52,7 +52,7 @@ public class TableDtos {
     public static class RelationRequest {
         public String targetTableCode;
         public String targetFieldCode;
-        public String displayFieldCode;
+        public List<String> displayFieldCodes;
         public List<String> listFieldCodes;
         public List<String> searchFieldCodes;
         public String onDelete;

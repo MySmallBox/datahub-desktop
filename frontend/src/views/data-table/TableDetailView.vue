@@ -188,13 +188,13 @@
             <el-col :span="12">
               <el-form-item label="关联字段">
                 <el-select v-model="relation.targetFieldCode" style="width: 100%">
-                  <el-option v-for="f in targetFields" :key="f.fieldCode" :label="`${f.fieldName}（${f.fieldCode}）`" :value="f.fieldCode" />
+                  <el-option v-for="f in relationTargetFields" :key="f.fieldCode" :label="`${f.fieldName}（${f.fieldCode}）`" :value="f.fieldCode" />
                 </el-select>
               </el-form-item>
             </el-col>
             <el-col :span="12">
               <el-form-item label="显示字段">
-                <el-select v-model="relation.displayFieldCode" style="width: 100%">
+                <el-select v-model="relation.displayFieldCodes" multiple style="width: 100%" placeholder="可多选，下拉拼接展示">
                   <el-option v-for="f in targetFields" :key="f.fieldCode" :label="`${f.fieldName}（${f.fieldCode}）`" :value="f.fieldCode" />
                 </el-select>
               </el-form-item>
@@ -310,6 +310,8 @@ const fields = computed<any[]>(() => (detail.value?.fields || []).map((f: any) =
 const userFields = computed(() => fields.value.filter(f => !f.isSystem))
 const indexes = computed(() => detail.value?.indexes || [])
 const otherTables = computed(() => allTables.value.filter(t => t.tableCode !== code.value))
+const relationTargetFields = computed(() =>
+  targetFields.value.filter(f => f.isRequired === 1 && (f.isUnique === 1 || f.fieldCode === 'id')))
 
 const fieldVisible = ref(false)
 const editingField = ref<any>(null)
@@ -346,13 +348,13 @@ function openField(row?: any) {
       defaultValue: row.defaultValue, sortNo: row.sortNo
     }
     try { config.value = JSON.parse(row.config || '{}') } catch { config.value = {} }
-    relation.value = row.relation ? { ...row.relation } : { onDelete: 'RESTRICT' }
+    relation.value = row.relation ? { ...row.relation } : { onDelete: 'RESTRICT', displayFieldCodes: [] }
     serial.value = row.serial ? { ...row.serial, allowManual: row.serial.allowManual === 1 } : { prefix: '', dateFormat: 'yyyyMMdd', seqDigits: 4, resetRule: 'DAILY', allowManual: false }
     if (row.relation?.targetTableCode) loadTargetFields(row.relation.targetTableCode)
   } else {
     fieldForm.value = { fieldName: '', fieldCode: '', fieldType: 'TEXT', description: '', required: false, unique: false, defaultValue: '', sortNo: (userFields.value.length + 1) * 10 }
     config.value = { maxLength: 255 }
-    relation.value = { onDelete: 'RESTRICT' }
+    relation.value = { onDelete: 'RESTRICT', displayFieldCodes: [] }
     serial.value = { prefix: '', dateFormat: 'yyyyMMdd', seqDigits: 4, resetRule: 'DAILY', allowManual: false }
     targetFields.value = []
   }
@@ -368,7 +370,7 @@ async function onTargetTableChange(v: string) {
   await loadTargetFields(v)
   relation.value.targetFieldCode = 'id'
   const nameField = targetFields.value.find(f => !f.isSystem && f.fieldType === 'TEXT')
-  relation.value.displayFieldCode = nameField?.fieldCode || 'id'
+  relation.value.displayFieldCodes = [nameField?.fieldCode || 'id']
 }
 
 function buildPayload() {

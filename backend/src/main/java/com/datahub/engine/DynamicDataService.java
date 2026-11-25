@@ -350,16 +350,16 @@ public class DynamicDataService {
             throw BizException.badRequest("字段不是关联字段: " + fieldCode);
         }
         Map<String, Object> rel = jdbc.queryForMap(
-                "SELECT r.target_table_id, r.display_field_id, r.search_field_ids FROM sys_data_relation r WHERE r.field_id=?", f.id);
+                "SELECT r.target_table_id, r.display_field_ids, r.search_field_ids FROM sys_data_relation r WHERE r.field_id=?", f.id);
         String targetPhysical = jdbc.queryForObject("SELECT physical_name FROM sys_data_table WHERE id=?",
                 String.class, rel.get("target_table_id"));
-        String displayCode = jdbc.queryForObject("SELECT field_code FROM sys_data_field WHERE id=?",
-                String.class, rel.get("display_field_id"));
+        List<String> displayCodes = com.datahub.common.JsonUtil.toStringList((String) rel.get("display_field_ids"));
         List<String> searchCodes = com.datahub.common.JsonUtil.toStringList((String) rel.get("search_field_ids"));
         if (searchCodes.isEmpty()) {
-            searchCodes = List.of(displayCode);
+            searchCodes = displayCodes;
         }
-        StringBuilder sql = new StringBuilder("SELECT id, " + SqlNames.quote(displayCode) + " AS __display FROM "
+        String displayCols = displayCodes.stream().map(SqlNames::quote).reduce((a, b) -> a + "," + b).orElseThrow();
+        StringBuilder sql = new StringBuilder("SELECT id, " + displayCols + " FROM "
                 + SqlNames.quote(targetPhysical) + " WHERE is_deleted=0");
         List<Object> params = new ArrayList<>();
         if (keyword != null && !keyword.isBlank()) {
@@ -375,7 +375,7 @@ public class DynamicDataService {
         List<Map<String, Object>> rows = jdbc.queryForList(sql.toString(), params.toArray());
         List<Map<String, Object>> result = new ArrayList<>();
         for (Map<String, Object> row : rows) {
-            result.add(Map.of("id", row.get("id"), "display", row.get("__display") == null ? "" : row.get("__display")));
+            result.add(Map.of("id", row.get("id"), "display", RelationHandler.joinDisplay(row, displayCodes)));
         }
         return result;
     }

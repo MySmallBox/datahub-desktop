@@ -320,7 +320,7 @@ public class ReportService {
             String type = null;
             Map<String, Object> relInfo = null;
             List<Map<String, Object>> refs = jdbc.queryForList(
-                    "SELECT f.field_type, r.target_table_id, r.display_field_id FROM sys_data_field f " +
+                    "SELECT f.field_type, r.target_table_id, r.display_field_ids FROM sys_data_field f " +
                             "LEFT JOIN sys_data_relation r ON r.field_id = f.id WHERE f.field_code=? LIMIT 1", fc);
             if (refs.isEmpty()) {
                 continue;
@@ -331,8 +331,8 @@ public class ReportService {
             }
             String targetPhysical = jdbc.queryForObject("SELECT physical_name FROM sys_data_table WHERE id=?",
                     String.class, refs.get(0).get("target_table_id"));
-            String displayCode = jdbc.queryForObject("SELECT field_code FROM sys_data_field WHERE id=?",
-                    String.class, refs.get(0).get("display_field_id"));
+            List<String> displayCodes = JsonUtil.toStringList((String) refs.get(0).get("display_field_ids"));
+            String displayCols = displayCodes.stream().map(SqlNames::quote).reduce((a, b) -> a + "," + b).orElseThrow();
             String alias = "g" + i;
             Set<String> ids = new LinkedHashSet<>();
             for (Map<String, Object> row : rows) {
@@ -346,9 +346,9 @@ public class ReportService {
             }
             String placeholders = String.join(",", Collections.nCopies(ids.size(), "?"));
             Map<String, String> displayMap = new HashMap<>();
-            for (Map<String, Object> t : jdbc.queryForList("SELECT id, " + SqlNames.quote(displayCode)
-                    + " AS d FROM " + SqlNames.quote(targetPhysical) + " WHERE id IN (" + placeholders + ")", ids.toArray())) {
-                displayMap.put((String) t.get("id"), t.get("d") == null ? "" : t.get("d").toString());
+            for (Map<String, Object> t : jdbc.queryForList("SELECT id, " + displayCols
+                    + " FROM " + SqlNames.quote(targetPhysical) + " WHERE id IN (" + placeholders + ")", ids.toArray())) {
+                displayMap.put((String) t.get("id"), com.datahub.engine.RelationHandler.joinDisplay(t, displayCodes));
             }
             for (Map<String, Object> row : rows) {
                 Object v = row.get(alias);

@@ -228,8 +228,8 @@ public class DataFieldService {
             throw BizException.forbidden("系统字段不允许删除: " + fieldCode);
         }
         Integer refs = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM sys_data_relation WHERE target_field_id=? OR display_field_id=?",
-                Integer.class, f.id, f.id);
+                "SELECT COUNT(*) FROM sys_data_relation WHERE target_field_id=? OR display_field_ids LIKE ?",
+                Integer.class, f.id, "%\"" + fieldCode + "\"%");
         if (refs != null && refs > 0) {
             throw BizException.conflict("该字段被 " + refs + " 个关联字段引用，无法删除");
         }
@@ -372,12 +372,19 @@ public class DataFieldService {
                     "\"" + oldCode + "\"", "\"" + newCode + "\"", "\"" + oldCode + "\"", "\"" + newCode + "\"", layoutId);
         }
         List<String> relationFieldIds = jdbc.queryForList(
-                "SELECT field_id FROM sys_data_relation WHERE target_field_id=? OR display_field_id=?",
-                String.class, f.id, f.id);
+                "SELECT field_id FROM sys_data_relation WHERE target_field_id=? OR display_field_ids LIKE ?",
+                String.class, f.id, "%" + oldCode + "%");
         for (String rfId : relationFieldIds) {
             jdbc.update("UPDATE sys_list_layout_item SET display_field_code=? WHERE field_id=? AND display_field_code=?",
                     newCode, rfId, oldCode);
         }
+        jdbc.update("UPDATE sys_data_relation SET display_field_ids = REPLACE(display_field_ids, ?, ?), " +
+                "list_field_ids = REPLACE(list_field_ids, ?, ?), search_field_ids = REPLACE(search_field_ids, ?, ?) " +
+                "WHERE display_field_ids LIKE ? OR list_field_ids LIKE ? OR search_field_ids LIKE ?",
+                "\"" + oldCode + "\"", "\"" + newCode + "\"",
+                "\"" + oldCode + "\"", "\"" + newCode + "\"",
+                "\"" + oldCode + "\"", "\"" + newCode + "\"",
+                "%" + oldCode + "%", "%" + oldCode + "%", "%" + oldCode + "%");
         jdbc.update("UPDATE sys_report SET group_config = REPLACE(group_config, ?, ?), " +
                 "metric_config = REPLACE(metric_config, ?, ?), sort_config = REPLACE(sort_config, ?, ?), " +
                 "filter_config = REPLACE(filter_config, ?, ?) WHERE source_type='TABLE' AND source_id=?",

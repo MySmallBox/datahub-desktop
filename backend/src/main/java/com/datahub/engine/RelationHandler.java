@@ -102,14 +102,12 @@ public class RelationHandler {
 
     private void fillRelationDisplay(SysDataField f, List<Map<String, Object>> records) {
         Map<String, Object> rel = jdbc.queryForMap(
-                "SELECT r.target_table_id, r.display_field_id, r.list_field_ids FROM sys_data_relation r WHERE r.field_id=?",
+                "SELECT r.target_table_id, r.display_field_ids, r.list_field_ids FROM sys_data_relation r WHERE r.field_id=?",
                 f.id);
         String targetTableId = (String) rel.get("target_table_id");
-        String displayFieldId = (String) rel.get("display_field_id");
+        List<String> displayCodes = com.datahub.common.JsonUtil.toStringList((String) rel.get("display_field_ids"));
         String targetPhysical = jdbc.queryForObject("SELECT physical_name FROM sys_data_table WHERE id=?",
                 String.class, targetTableId);
-        String displayCode = jdbc.queryForObject("SELECT field_code FROM sys_data_field WHERE id=?",
-                String.class, displayFieldId);
         Set<String> ids = new LinkedHashSet<>();
         for (Map<String, Object> record : records) {
             Object v = record.get(f.fieldCode);
@@ -120,14 +118,14 @@ public class RelationHandler {
         if (ids.isEmpty()) {
             return;
         }
+        String cols = displayCodes.stream().map(SqlNames::quote).reduce((a, b) -> a + "," + b).orElseThrow();
         String placeholders = String.join(",", Collections.nCopies(ids.size(), "?"));
-        List<Map<String, Object>> targets = jdbc.queryForList("SELECT id, " + SqlNames.quote(displayCode)
-                + " AS __display FROM " + SqlNames.quote(targetPhysical)
+        List<Map<String, Object>> targets = jdbc.queryForList("SELECT id, " + cols
+                + " FROM " + SqlNames.quote(targetPhysical)
                 + " WHERE id IN (" + placeholders + ")", ids.toArray());
         Map<String, String> displayMap = new HashMap<>();
         for (Map<String, Object> t : targets) {
-            Object d = t.get("__display");
-            displayMap.put((String) t.get("id"), d == null ? "" : d.toString());
+            displayMap.put((String) t.get("id"), joinDisplay(t, displayCodes));
         }
         for (Map<String, Object> record : records) {
             Object v = record.get(f.fieldCode);
@@ -135,6 +133,17 @@ public class RelationHandler {
                 display(record).put(f.fieldCode, displayMap.getOrDefault(v.toString(), ""));
             }
         }
+    }
+
+    public static String joinDisplay(Map<String, Object> row, List<String> codes) {
+        List<String> parts = new ArrayList<>();
+        for (String c : codes) {
+            Object v = row.get(c);
+            if (v != null && !v.toString().isBlank()) {
+                parts.add(v.toString());
+            }
+        }
+        return String.join(" / ", parts);
     }
 
     @SuppressWarnings("unchecked")

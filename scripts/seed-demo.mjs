@@ -32,7 +32,7 @@ await api('POST', '/api/tables', {
   tableName: '合同管理', tableCode: 'CONTRACT', description: '销售合同',
   fields: [
     { fieldName: '合同编号', fieldCode: 'contract_no', fieldType: 'SERIAL', serial: { prefix: 'HT', dateFormat: 'yyyyMMdd', seqDigits: 4, resetRule: 'DAILY' } },
-    { fieldName: '客户', fieldCode: 'customer_id', fieldType: 'RELATION', required: true, relation: { targetTableCode: 'CUSTOMER', displayFieldCode: 'customer_name', searchFieldCodes: ['customer_name', 'customer_code'], onDelete: 'RESTRICT' } },
+    { fieldName: '客户', fieldCode: 'customer_id', fieldType: 'RELATION', required: true, relation: { targetTableCode: 'CUSTOMER', displayFieldCodes: ['customer_name', 'customer_code'], searchFieldCodes: ['customer_name', 'customer_code'], onDelete: 'RESTRICT' } },
     { fieldName: '合同金额', fieldCode: 'amount', fieldType: 'NUMBER', required: true, config: { scale: 2, allowNegative: false, min: 0 } },
     { fieldName: '签订日期', fieldCode: 'sign_date', fieldType: 'DATE', required: true },
     { fieldName: '是否归档', fieldCode: 'archived', fieldType: 'ENUM', config: { dictCode: 'YESNO' }, defaultValue: '0' }

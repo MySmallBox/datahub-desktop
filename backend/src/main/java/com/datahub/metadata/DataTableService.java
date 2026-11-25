@@ -98,12 +98,11 @@ public class DataTableService {
         }
         SysDataTable target = tableMapper.selectById(r.targetTableId);
         SysDataField targetField = fieldMapper.selectById(r.targetFieldId);
-        SysDataField displayField = fieldMapper.selectById(r.displayFieldId);
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", r.id);
         m.put("targetTableCode", target != null ? target.tableCode : null);
         m.put("targetFieldCode", targetField != null ? targetField.fieldCode : null);
-        m.put("displayFieldCode", displayField != null ? displayField.fieldCode : null);
+        m.put("displayFieldCodes", JsonUtil.toStringList(r.displayFieldIds));
         m.put("listFieldCodes", JsonUtil.toStringList(r.listFieldIds));
         m.put("searchFieldCodes", JsonUtil.toStringList(r.searchFieldIds));
         m.put("onDelete", r.onDelete);
@@ -239,11 +238,15 @@ public class DataTableService {
             SysDataTable target = requireTable(fr.relation.targetTableCode);
             String targetFieldCode = fr.relation.targetFieldCode == null ? "id" : fr.relation.targetFieldCode;
             SysDataField targetField = requireField(target.id, targetFieldCode);
-            if (!Integer.valueOf(1).equals(targetField.isUnique) && !"id".equals(targetField.fieldCode)) {
-                throw BizException.badRequest("关联目标字段必须具有唯一性: " + targetFieldCode);
+            boolean uniqueOk = Integer.valueOf(1).equals(targetField.isUnique) || "id".equals(targetField.fieldCode);
+            if (!uniqueOk || !Integer.valueOf(1).equals(targetField.isRequired)) {
+                throw BizException.badRequest("关联目标字段必须为必填且唯一的字段: " + targetFieldCode);
             }
-            String displayCode = fr.relation.displayFieldCode == null ? targetFieldCode : fr.relation.displayFieldCode;
-            SysDataField displayField = requireField(target.id, displayCode);
+            List<String> displayCodes = fr.relation.displayFieldCodes == null || fr.relation.displayFieldCodes.isEmpty()
+                    ? List.of(targetFieldCode) : fr.relation.displayFieldCodes;
+            for (String dc : displayCodes) {
+                requireField(target.id, dc);
+            }
             String onDelete = fr.relation.onDelete == null ? "RESTRICT" : fr.relation.onDelete;
             if (!List.of("RESTRICT", "SET_NULL", "CASCADE").contains(onDelete)) {
                 throw BizException.badRequest("非法删除策略: " + onDelete);
@@ -256,7 +259,7 @@ public class DataTableService {
             r.fieldId = f.id;
             r.targetTableId = target.id;
             r.targetFieldId = targetField.id;
-            r.displayFieldId = displayField.id;
+            r.displayFieldIds = JsonUtil.toJson(displayCodes);
             r.listFieldIds = JsonUtil.toJson(fr.relation.listFieldCodes == null ? List.of() : fr.relation.listFieldCodes);
             r.searchFieldIds = JsonUtil.toJson(fr.relation.searchFieldCodes == null ? List.of() : fr.relation.searchFieldCodes);
             r.onDelete = onDelete;

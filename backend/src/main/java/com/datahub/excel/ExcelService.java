@@ -252,13 +252,17 @@ public class ExcelService {
 
     private String resolveRelation(SysDataField f, String displayValue) {
         Map<String, Object> rel = jdbc.queryForMap(
-                "SELECT r.target_table_id, r.display_field_id FROM sys_data_relation r WHERE r.field_id=?", f.id);
+                "SELECT r.target_table_id, r.display_field_ids FROM sys_data_relation r WHERE r.field_id=?", f.id);
         String targetPhysical = jdbc.queryForObject("SELECT physical_name FROM sys_data_table WHERE id=?",
                 String.class, rel.get("target_table_id"));
-        String displayCode = jdbc.queryForObject("SELECT field_code FROM sys_data_field WHERE id=?",
-                String.class, rel.get("display_field_id"));
+        List<String> displayCodes = com.datahub.common.JsonUtil.toStringList((String) rel.get("display_field_ids"));
+        List<Object> params = new ArrayList<>();
+        String or = displayCodes.stream().map(c -> {
+            params.add(displayValue);
+            return SqlNames.quote(c) + " = ?";
+        }).reduce((a, b) -> a + " OR " + b).orElseThrow();
         List<String> ids = jdbc.queryForList("SELECT id FROM " + SqlNames.quote(targetPhysical)
-                + " WHERE is_deleted=0 AND " + SqlNames.quote(displayCode) + " = ? LIMIT 1", String.class, displayValue);
+                + " WHERE is_deleted=0 AND (" + or + ") LIMIT 1", String.class, params.toArray());
         return ids.isEmpty() ? null : ids.get(0);
     }
 

@@ -73,7 +73,7 @@ class ViewReportTests {
         cid.fieldType = "RELATION";
         cid.relation = new com.datahub.metadata.dto.TableDtos.RelationRequest();
         cid.relation.targetTableCode = "VRCUST";
-        cid.relation.displayFieldCode = "cname";
+        cid.relation.displayFieldCodes = List.of("cname");
         FieldRequest amount = new FieldRequest();
         amount.fieldName = "金额";
         amount.fieldCode = "amount";

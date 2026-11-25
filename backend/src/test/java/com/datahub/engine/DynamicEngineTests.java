@@ -94,7 +94,7 @@ class DynamicEngineTests {
         cust.fieldType = "RELATION";
         RelationRequest rr = new RelationRequest();
         rr.targetTableCode = "CUSTOMER";
-        rr.displayFieldCode = "customer_name";
+        rr.displayFieldCodes = List.of("customer_name", "customer_code");
         rr.onDelete = "RESTRICT";
         cust.relation = rr;
         FieldRequest amount = new FieldRequest();
@@ -171,7 +171,7 @@ class DynamicEngineTests {
         assertEquals(cid, record.get("customer_id"));
         @SuppressWarnings("unchecked")
         Map<String, Object> display = (Map<String, Object>) record.get("_display");
-        assertEquals("关联客户", display.get("customer_id"));
+        assertEquals("关联客户 / R001", display.get("customer_id"));
 
         BizException ex = assertThrows(BizException.class, () -> dataService.delete("CUSTOMER", cid));
         assertEquals("409", ex.getCode());
@@ -226,6 +226,34 @@ class DynamicEngineTests {
 
         createCustomer("RB01", "占用编码");
         assertThrows(BizException.class, () -> dataService.restore("CUSTOMER", id));
+    }
+
+    @Test
+    void relationTargetMustBeRequiredAndUnique() {
+        CreateTableRequest tgt = new CreateTableRequest();
+        tgt.tableName = "可空唯一目标";
+        tgt.tableCode = "NULLUNQ";
+        FieldRequest code = new FieldRequest();
+        code.fieldName = "编码";
+        code.fieldCode = "code";
+        code.fieldType = "TEXT";
+        code.unique = true;
+        tgt.fields = List.of(code);
+        tableService.create(tgt);
+
+        CreateTableRequest src = new CreateTableRequest();
+        src.tableName = "引用源";
+        src.tableCode = "REFSRC";
+        FieldRequest rel = new FieldRequest();
+        rel.fieldName = "引用";
+        rel.fieldCode = "ref_id";
+        rel.fieldType = "RELATION";
+        RelationRequest rr = new RelationRequest();
+        rr.targetTableCode = "NULLUNQ";
+        rr.targetFieldCode = "code";
+        rel.relation = rr;
+        src.fields = List.of(rel);
+        assertThrows(BizException.class, () -> tableService.create(src));
     }
 
     @Test
