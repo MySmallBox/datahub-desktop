@@ -1,7 +1,7 @@
 <template>
   <div v-loading="loading">
     <div class="designer-toolbar">
-      <el-page-header @back="$router.push('/admin/tables')" style="flex: 1">
+      <el-page-header v-if="!embedded" @back="$router.push('/admin/tables')" style="flex: 1">
         <template #content>表单设计：{{ tableName }}</template>
       </el-page-header>
       <el-select v-model="currentForm" style="width: 160px" size="small" @change="load">
@@ -178,6 +178,8 @@ import DynamicForm from '@/components/dynamic/DynamicForm.vue'
 
 const route = useRoute()
 const code = computed(() => route.params.code as string)
+const props = defineProps<{ embedded?: boolean }>()
+const embedded = computed(() => !!props.embedded)
 const loading = ref(false)
 const saving = ref(false)
 const previewVisible = ref(false)

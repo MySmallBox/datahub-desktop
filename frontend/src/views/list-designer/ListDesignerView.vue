@@ -1,7 +1,7 @@
 <template>
   <div v-loading="loading">
     <div class="designer-toolbar">
-      <el-page-header @back="$router.push('/admin/tables')" style="flex: 1">
+      <el-page-header v-if="!embedded" @back="$router.push('/admin/tables')" style="flex: 1">
         <template #content>列表设计：{{ tableName }}</template>
       </el-page-header>
       <el-button size="small" type="primary" :loading="saving" @click="save">保存布局</el-button>
@@ -125,6 +125,8 @@ import ButtonConfigPanel from '@/components/button/ButtonConfigPanel.vue'
 
 const route = useRoute()
 const code = computed(() => route.params.code as string)
+const props = defineProps<{ embedded?: boolean }>()
+const embedded = computed(() => !!props.embedded)
 const loading = ref(false)
 const saving = ref(false)
 const tableName = ref('')

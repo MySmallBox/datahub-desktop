@@ -10,8 +10,6 @@
       <template #extra>
         <el-switch :model-value="table?.status === 1" active-text="启用" inactive-text="禁用"
                    @change="(v: boolean) => toggleStatus(v)" />
-        <el-button size="small" @click="$router.push(`/admin/form-designer/${code}`)">表单设计</el-button>
-        <el-button size="small" @click="$router.push(`/admin/list-designer/${code}`)">列表设计</el-button>
         <el-button size="small" type="danger" plain @click="removeTable">删除表</el-button>
       </template>
     </el-page-header>
@@ -58,7 +56,16 @@
         </el-card>
       </el-tab-pane>
 
-      <el-tab-pane label="索引管理" name="indexes">
+      <el-tab-pane label="表单设计" name="form" lazy>
+        <FormDesignerView embedded />
+      </el-tab-pane>
+      <el-tab-pane label="列表设计" name="list" lazy>
+        <ListDesignerView embedded />
+      </el-tab-pane>
+      <el-tab-pane label="按钮管理" name="buttons" lazy>
+        <ButtonConfigPanel :table-code="code" />
+      </el-tab-pane>
+      <el-tab-pane label="索引设置" name="indexes">
         <el-card>
           <template #header>
             <div class="card-header">
@@ -83,9 +90,6 @@
             </el-table-column>
           </el-table>
         </el-card>
-      </el-tab-pane>
-      <el-tab-pane label="按钮管理" name="buttons">
-        <ButtonConfigPanel :table-code="code" />
       </el-tab-pane>
     </el-tabs>
 
@@ -313,6 +317,8 @@ import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { tableApi, dictApi, FIELD_TYPES, fieldTypeLabel } from '@/api/meta'
 import ButtonConfigPanel from '@/components/button/ButtonConfigPanel.vue'
+import FormDesignerView from '@/views/form-designer/FormDesignerView.vue'
+import ListDesignerView from '@/views/list-designer/ListDesignerView.vue'
 
 const route = useRoute()
 const code = computed(() => route.params.code as string)
