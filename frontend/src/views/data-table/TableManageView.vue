@@ -20,10 +20,15 @@
         <el-table-column prop="description" label="描述" min-width="160" show-overflow-tooltip />
         <el-table-column label="状态" width="90">
           <template #default="{ row }">
-            <el-tag size="small" :type="row.status === 1 ? 'success' : 'info'">{{ row.status === 1 ? '启用' : '禁用' }}</el-tag>
+            <el-switch :model-value="row.status === 1" @change="(v: boolean) => toggleStatus(row, v)" />
           </template>
         </el-table-column>
         <el-table-column prop="createTime" label="创建时间" width="170" />
+        <el-table-column label="操作" width="90" fixed="right">
+          <template #default="{ row }">
+            <el-button size="small" type="danger" link @click="removeTable(row)">删除</el-button>
+          </template>
+        </el-table-column>
       </el-table>
     </el-card>
 
@@ -82,6 +87,22 @@ async function doCreate() {
     await load()
   } finally {
     saving.value = false
+  }
+}
+
+async function toggleStatus(row: TableMeta, v: boolean) {
+  await tableApi.update(row.tableCode, { status: v ? 1 : 0 })
+  ElMessage.success(v ? '已启用' : '已禁用（前台禁止新增/修改）')
+  await load()
+}
+
+async function removeTable(row: TableMeta) {
+  const report: any = await tableApi.remove(row.tableCode, false)
+  if (report?.needConfirm) {
+    await ElMessageBox.confirm(report.message, '删除数据表', { type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消' })
+    await tableApi.remove(row.tableCode, true)
+    ElMessage.success('已删除')
+    await load()
   }
 }
 
