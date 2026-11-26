@@ -197,6 +197,7 @@ public class DataTableService {
         if (fr.fieldName == null || fr.fieldName.isBlank()) {
             throw BizException.badRequest("字段名称不能为空");
         }
+        fr.fieldCode = SqlNames.normalizeFieldCode(fr.fieldCode);
         SqlNames.validateFieldCode(fr.fieldCode);
         FieldType type = FieldType.of(fr.fieldType);
         SysDataField f = new SysDataField();

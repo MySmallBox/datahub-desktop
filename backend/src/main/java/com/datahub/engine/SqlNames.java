@@ -37,6 +37,10 @@ public final class SqlNames {
         }
     }
 
+    public static String normalizeFieldCode(String code) {
+        return code == null ? null : code.trim().toLowerCase();
+    }
+
     public static void validateFieldCode(String code) {
         if (code == null || !FIELD_CODE.matcher(code).matches()) {
             throw BizException.badRequest("字段编码必须为小写字母开头，仅含小写字母/数字/下划线，长度 1-31");

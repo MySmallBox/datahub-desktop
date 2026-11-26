@@ -115,7 +115,8 @@
           </el-col>
           <el-col :span="12">
             <el-form-item label="字段编码" required>
-              <el-input v-model="fieldForm.fieldCode" :disabled="!!editingField" placeholder="小写字母/数字/下划线" />
+              <el-input v-model="fieldForm.fieldCode" :disabled="!!editingField" placeholder="小写字母/数字/下划线（自动转小写去空格）"
+                        @input="(v: string) => (fieldForm.fieldCode = v.toLowerCase())" />
             </el-form-item>
           </el-col>
         </el-row>
@@ -426,6 +427,7 @@ async function onTargetTableChange(v: string) {
 function buildPayload() {
   const type = fieldForm.value.fieldType
   const payload: any = { ...fieldForm.value, config: {} }
+  payload.fieldCode = String(fieldForm.value.fieldCode || '').trim().toLowerCase()
   if (type === 'TEXT') payload.config = { maxLength: config.value.maxLength || 255, regex: config.value.regex || '', regexMessage: config.value.regexMessage || '' }
   else if (type === 'TEXTAREA') payload.config = { maxLength: config.value.maxLength || 2000, allowLineBreak: true }
   else if (type === 'NUMBER') payload.config = { decimal: (config.value.scale || 0) > 0, scale: config.value.scale || 0, allowNegative: config.value.allowNegative !== false, min: config.value.min || null, max: config.value.max || null }

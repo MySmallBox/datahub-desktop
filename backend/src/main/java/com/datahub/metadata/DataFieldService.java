@@ -50,6 +50,7 @@ public class DataFieldService {
     @Transactional
     public Object addField(String tableCode, FieldRequest req) {
         SysDataTable t = tableService.requireTable(tableCode);
+        req.fieldCode = SqlNames.normalizeFieldCode(req.fieldCode);
         if (fieldMapper.selectCount(new QueryWrapper<SysDataField>()
                 .eq("table_id", t.id).eq("field_code", req.fieldCode)) > 0) {
             throw BizException.conflict("字段编码已存在: " + req.fieldCode);
@@ -74,7 +75,8 @@ public class DataFieldService {
         if (Integer.valueOf(1).equals(f.isSystem)) {
             throw BizException.forbidden("系统字段不允许修改: " + fieldCode);
         }
-        String newCode = req.newFieldCode == null || req.newFieldCode.isBlank() ? f.fieldCode : req.newFieldCode;
+        String newCode = req.newFieldCode == null || req.newFieldCode.isBlank()
+                ? f.fieldCode : SqlNames.normalizeFieldCode(req.newFieldCode);
         boolean codeChanged = !newCode.equals(f.fieldCode);
         if (codeChanged) {
             SqlNames.validateFieldCode(newCode);

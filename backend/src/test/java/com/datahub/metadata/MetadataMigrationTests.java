@@ -147,6 +147,18 @@ class MetadataMigrationTests {
     }
 
     @Test
+    void fieldCodeAutoTrimAndLowercase() {
+        createTable("MTNORM");
+        FieldRequest fr = new FieldRequest();
+        fr.fieldName = "混写编码";
+        fr.fieldCode = " MyCode ";
+        fr.fieldType = "TEXT";
+        fieldService.addField("MTNORM", fr);
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM pragma_table_info('data_mtnorm') WHERE name='mycode'", Integer.class);
+        assertEquals(1, n);
+    }
+
+    @Test
     void lowercaseTableCodeAutoUppercased() {
         CreateTableRequest req = new CreateTableRequest();
         req.tableName = "小写编码";
