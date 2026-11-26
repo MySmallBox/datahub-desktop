@@ -30,18 +30,22 @@
     <el-row :gutter="12" style="margin-top: 12px">
       <el-col :span="5">
         <el-card class="pane">
-          <template #header>可用字段（点击或拖入画布）</template>
-          <draggable :list="availableFields" :group="{ name: 'formfields', pull: 'clone', put: false }"
-                     :clone="cloneField" item-key="fieldCode">
-            <template #item="{ element }">
-              <div class="avail-field" @click="items.push(buildItem(element))">
-                <el-icon><Plus /></el-icon>
-                <span>{{ element.fieldName }}</span>
-                <el-tag size="small" type="info">{{ fieldTypeLabel(element.fieldType) }}</el-tag>
-              </div>
-            </template>
-          </draggable>
-          <el-empty v-if="!availableFields.length" description="全部字段已加入" :image-size="50" />
+          <template #header>可用字段（点击添加，拖回此处移除）</template>
+          <div class="field-dropzone">
+            <draggable :list="availableFields" :group="{ name: 'formfields', pull: 'clone', put: true }"
+                       :clone="cloneField" item-key="fieldCode" class="field-palette"
+                       :class="{ empty: !availableFields.length }">
+              <template #item="{ element }">
+                <div class="avail-field" @click="items.push(buildItem(element))">
+                  <el-icon><Plus /></el-icon>
+                  <span>{{ element.fieldName }}</span>
+                  <el-tag size="small" type="info">{{ fieldTypeLabel(element.fieldType) }}</el-tag>
+                </div>
+              </template>
+            </draggable>
+            <el-empty v-if="!availableFields.length" class="field-palette-empty"
+                      description="全部字段已加入，可拖回此处移除" :image-size="50" />
+          </div>
         </el-card>
       </el-col>
       <el-col :span="13">
@@ -50,7 +54,7 @@
           <el-form class="canvas-form" label-width="110px">
             <div class="canvas-dropzone">
               <draggable v-model="items" :group="{ name: 'formfields' }" item-key="fieldCode"
-                         class="canvas-grid" :class="{ empty: !items.length }">
+                         class="canvas-grid" :class="{ empty: !items.length }" @remove="onFormItemRemoved">
                 <template #item="{ element }">
                   <div class="canvas-cell" :class="{ active: selected?.fieldCode === element.fieldCode }"
                        :style="{ width: (Math.min(element.span, columns) / columns * 100) + '%' }"
@@ -110,9 +114,6 @@
               </el-form-item>
               <el-form-item label="禁用">
                 <el-switch v-model="selected.disabled" />
-              </el-form-item>
-              <el-form-item>
-                <el-button size="small" type="danger" plain @click="removeItem(selected)">从表单移除</el-button>
               </el-form-item>
               <el-divider content-position="left">显示条件</el-divider>
               <el-form-item label="依赖字段">
@@ -271,9 +272,8 @@ function cloneField(f: any) {
   return buildItem(f)
 }
 
-function removeItem(item: any) {
-  items.value = items.value.filter(i => i.fieldCode !== item.fieldCode)
-  if (selected.value?.fieldCode === item.fieldCode) selected.value = null
+function onFormItemRemoved(event: any) {
+  if (selected.value?.fieldCode === event.element.fieldCode) selected.value = null
 }
 
 async function save() {
@@ -303,6 +303,9 @@ onMounted(load)
 .toolbar-left { flex: 1; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .toolbar-right { display: flex; gap: 8px; margin-left: auto; flex-shrink: 0; }
 .pane { min-height: 420px; }
+.field-dropzone { position: relative; }
+.field-palette.empty { min-height: 100px; }
+.field-palette-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .avail-field { display: flex; align-items: center; gap: 6px; padding: 7px 8px; border: 1px dashed #dcdfe6; border-radius: 4px; margin-bottom: 6px; cursor: grab; font-size: 13px; }
 .avail-field:hover { border-color: #409eff; color: #409eff; }
 .canvas-dropzone { position: relative; }
