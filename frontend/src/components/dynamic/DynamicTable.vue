@@ -43,11 +43,11 @@
           <el-input v-model="keyword" placeholder="全文关键词" clearable style="width: 180px" @keyup.enter="doQuery" />
         </el-form-item>
         <el-form-item>
-          <el-button type="primary" @click="doQuery">
+          <el-button type="primary" size="small" @click="doQuery">
             <el-icon><Search /></el-icon>&nbsp;查询
           </el-button>
-          <el-button @click="doReset">重置</el-button>
-          <el-button v-if="queryItems.length > 3" link type="primary" @click="expanded = !expanded">
+          <el-button size="small" @click="doReset">重置</el-button>
+          <el-button v-if="queryItems.length > 3" link type="primary" size="small" @click="expanded = !expanded">
             {{ expanded ? '收起' : '展开' }}
           </el-button>
         </el-form-item>
@@ -304,5 +304,7 @@ defineExpose({ reload: load, buildRequest })
 
 <style scoped>
 .toolbar { display: flex; justify-content: space-between; align-items: center; }
-.query-card :deep(.el-form-item) { margin-bottom: 8px; }
+.query-card :deep(.el-card__body) { padding: 12px 12px 0; }
+.query-card :deep(.el-form-item) { margin-bottom: 12px; margin-right: 12px; }
+.query-card :deep(.el-input__wrapper), .query-card :deep(.el-select__wrapper) { height: 28px; min-height: 28px; }
 </style>

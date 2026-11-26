@@ -102,6 +102,7 @@ export const fileApi = {
   downloadUrl: (id: string) => `/api/files/${id}/download`,
   previewUrl: (id: string) => `/api/files/${id}/preview`,
   remove: (id: string) => del<void>(`/api/files/${id}`),
+  byTable: (code: string) => get<any[]>(`/api/files/by-table/${code}`),
   list: (keyword: string | undefined, page = 1, size = 20) => get<any>('/api/files', { keyword, page, size })
 }
 

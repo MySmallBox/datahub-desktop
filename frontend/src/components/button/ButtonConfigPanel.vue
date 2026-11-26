@@ -4,7 +4,7 @@
       <span style="font-weight: 600">按钮配置</span>
       <span style="color: #909399; font-size: 12px">从待选区拖入左右两区启用；点击已启用按钮配置样式/颜色/条件</span>
       <el-button size="small" type="primary" plain @click="openCustom">新建自定义按钮</el-button>
-      <el-button size="small" type="primary" :loading="saving" @click="save">保存按钮配置</el-button>
+      <el-button v-if="!hideSave" size="small" type="primary" :loading="saving" @click="save">保存按钮配置</el-button>
     </div>
 
     <el-tabs v-model="btnTab">
@@ -148,7 +148,7 @@ import { ElMessage } from 'element-plus'
 import draggable from 'vuedraggable'
 import { tableApi, layoutApi } from '@/api/meta'
 
-const props = defineProps<{ tableCode: string }>()
+const props = defineProps<{ tableCode: string; hideSave?: boolean }>()
 
 const STYLES = [
   { value: 'solid', label: '实心' },
@@ -258,7 +258,7 @@ function addCustom() {
   customVisible.value = false
 }
 
-async function save() {
+async function save(silent = false) {
   saving.value = true
   try {
     const all = [
@@ -269,11 +269,13 @@ async function save() {
       enableWhen: enableWhen?.fieldCode ? enableWhen : null
     }))
     await layoutApi.saveButtons(props.tableCode, all)
-    ElMessage.success('按钮配置已保存')
+    if (!silent) ElMessage.success('按钮配置已保存')
   } finally {
     saving.value = false
   }
 }
+
+defineExpose({ saveButtons: save })
 
 watch(() => props.tableCode, load)
 onMounted(load)

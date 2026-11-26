@@ -86,6 +86,23 @@
           </el-table>
         </el-card>
       </el-tab-pane>
+      <el-tab-pane label="文件" name="files" lazy>
+        <el-table :data="tableFiles" border stripe size="small">
+          <el-table-column prop="fileName" label="原始名称" min-width="220" show-overflow-tooltip />
+          <el-table-column prop="extension" label="类型" width="80" />
+          <el-table-column label="大小" width="100">
+            <template #default="{ row }">{{ formatSize(row.fileSize) }}</template>
+          </el-table-column>
+          <el-table-column prop="uploadTime" label="上传时间" width="170" />
+          <el-table-column label="操作" width="120">
+            <template #default="{ row }">
+              <el-button size="small" type="primary" link @click="openFile(row, 'preview')">预览</el-button>
+              <el-button size="small" link @click="openFile(row, 'download')">下载</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <el-empty v-if="!tableFiles.length" description="该表暂无上传文件" :image-size="50" />
+      </el-tab-pane>
     </el-tabs>
 
     <el-dialog v-model="fieldVisible" :title="editingField ? '编辑字段' : '新增字段'" width="680px">
@@ -310,7 +327,8 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { tableApi, dictApi, FIELD_TYPES, fieldTypeLabel } from '@/api/meta'
+import { tableApi, dictApi, fileApi, FIELD_TYPES, fieldTypeLabel } from '@/api/meta'
+import { getApiBase, getToken } from '@/api/http'
 import ButtonConfigPanel from '@/components/button/ButtonConfigPanel.vue'
 import FormDesignerView from '@/views/form-designer/FormDesignerView.vue'
 import ListDesignerView from '@/views/list-designer/ListDesignerView.vue'
@@ -339,6 +357,18 @@ const config = ref<any>({})
 const relation = ref<any>({})
 const serial = ref<any>({})
 const targetFields = ref<any[]>([])
+const tableFiles = ref<any[]>([])
+
+function formatSize(n: number): string {
+  if (n > 1024 * 1024) return (n / 1024 / 1024).toFixed(2) + ' MB'
+  if (n > 1024) return (n / 1024).toFixed(1) + ' KB'
+  return n + ' B'
+}
+
+function openFile(row: any, kind: 'preview' | 'download') {
+  const url = getApiBase() + (kind === 'preview' ? fileApi.previewUrl(row.id) : fileApi.downloadUrl(row.id))
+  window.open(url + '?X-Auth-Token=' + getToken(), '_blank')
+}
 
 const indexVisible = ref(false)
 const indexForm = ref<any>({ fieldCodes: [], unique: false })
@@ -349,6 +379,7 @@ async function load() {
     detail.value = await tableApi.detail(code.value)
     dicts.value = await dictApi.list()
     allTables.value = await tableApi.list()
+    tableFiles.value = await fileApi.byTable(code.value)
   } finally {
     loading.value = false
   }

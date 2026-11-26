@@ -21,6 +21,7 @@ import java.security.MessageDigest;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.HexFormat;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -153,6 +154,34 @@ public class FileService {
             total += n == null ? 0 : n;
         }
         return total;
+    }
+
+    public List<SysFile> listByTable(String tableCode) {
+        List<Map<String, Object>> fields = jdbc.queryForList(
+                "SELECT f.field_code, t.physical_name FROM sys_data_field f " +
+                        "JOIN sys_data_table t ON f.table_id = t.id " +
+                        "WHERE t.table_code = ? AND f.field_type IN ('IMAGE','FILE')", tableCode);
+        Set<String> ids = new LinkedHashSet<>();
+        for (Map<String, Object> field : fields) {
+            List<String> values = jdbc.queryForList("SELECT " + com.datahub.engine.SqlNames.quote((String) field.get("field_code"))
+                    + " FROM " + com.datahub.engine.SqlNames.quote((String) field.get("physical_name"))
+                    + " WHERE is_deleted = 0 AND " + com.datahub.engine.SqlNames.quote((String) field.get("field_code"))
+                    + " IS NOT NULL", String.class);
+            for (String v : values) {
+                if (v == null || v.isBlank()) {
+                    continue;
+                }
+                if (v.startsWith("[")) {
+                    ids.addAll(com.datahub.common.JsonUtil.toStringList(v));
+                } else {
+                    ids.add(v);
+                }
+            }
+        }
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return mapper.selectList(new QueryWrapper<SysFile>().in("id", ids).orderByDesc("upload_time"));
     }
 
     public PageResult<SysFile> list(String keyword, long page, long size) {

@@ -121,7 +121,7 @@
     </el-card>
 
     <el-card style="margin-top: 12px">
-      <ButtonConfigPanel :table-code="code" />
+      <ButtonConfigPanel ref="buttonPanelRef" :table-code="code" hide-save />
     </el-card>
   </div>
 </template>
@@ -147,6 +147,7 @@ const layout = ref<any>({ pageSize: 20, keywordFields: [] })
 const columnItems = ref<any[]>([])
 const queryItems = ref<any[]>([])
 const addQueryCode = ref('')
+const buttonPanelRef = ref<any>(null)
 const sortField = ref('create_time')
 const sortDir = ref('DESC')
 
@@ -243,7 +244,8 @@ async function save() {
       defaultSort: [{ fieldCode: sortField.value, dir: sortDir.value }],
       items
     })
-    ElMessage.success('列表布局已保存')
+    await buttonPanelRef.value?.saveButtons(true)
+    ElMessage.success('布局与按钮配置已保存')
   } finally {
     saving.value = false
   }

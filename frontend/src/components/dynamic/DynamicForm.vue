@@ -1,5 +1,5 @@
 <template>
-  <el-form ref="formRef" :model="values" :label-width="labelWidth" :rules="rules">
+  <el-form ref="formRef" :model="values" :label-width="labelWidth || '110px'" :rules="rules">
     <el-row :gutter="16">
       <template v-for="item in layout.items" :key="item.fieldCode">
         <el-col v-if="isVisible(item)" :span="colSpan(item)">

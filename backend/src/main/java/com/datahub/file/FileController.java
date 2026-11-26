@@ -13,6 +13,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/files")
@@ -60,6 +61,11 @@ public class FileController {
     public ApiResponse<Void> delete(@PathVariable String id) {
         service.delete(id);
         return ApiResponse.ok();
+    }
+
+    @GetMapping("/by-table/{tableCode}")
+    public ApiResponse<List<SysFile>> byTable(@PathVariable String tableCode) {
+        return ApiResponse.ok(service.listByTable(tableCode));
     }
 
     @GetMapping

@@ -41,7 +41,7 @@
             <el-descriptions-item v-for="fc in group.fields" :key="fc" :label="fieldLabel(fc)">
               <template v-if="fileField(fc)">
                 <div v-for="fid in fileIds(detailRecord[fc])" :key="fid">
-                  <el-link type="primary" :href="fileUrl(fid)" target="_blank">{{ fid.substring(0, 8) }}…</el-link>
+                  <el-link type="primary" :href="fileUrl(fid)" target="_blank">{{ detailFileNames[fid] || fid }}</el-link>
                 </div>
                 <span v-if="!fileIds(detailRecord[fc]).length">-</span>
               </template>
@@ -157,6 +157,7 @@ const editingRecord = ref<any>(null)
 const editingDisplay = ref<any>(null)
 const detailVisible = ref(false)
 const detailRecord = ref<any>(null)
+const detailFileNames = ref<Record<string, string>>({})
 
 const detailGroups = computed(() => detailLayout.value?.groups || [])
 
@@ -246,6 +247,19 @@ async function saveRecord() {
 
 async function openDetail(row: any) {
   detailRecord.value = await dataApi.get(code.value, row.id)
+  detailFileNames.value = {}
+  const ids = new Set<string>()
+  for (const g of detailGroups.value) {
+    for (const fc of g.fields || []) {
+      if (fileField(fc)) fileIds(detailRecord.value[fc]).forEach(id => ids.add(id))
+    }
+  }
+  await Promise.all([...ids].map(async id => {
+    try {
+      const info = await fileApi.info(id)
+      detailFileNames.value[id] = info.fileName
+    } catch { /* 文件缺失时回退显示 ID */ }
+  }))
   detailVisible.value = true
 }
 

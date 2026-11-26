@@ -47,7 +47,7 @@
       <el-col :span="13">
         <el-card class="pane">
           <template #header>设计画布（默认空；拖入字段即按实际表单样式展示）</template>
-          <el-form class="canvas-form">
+          <el-form class="canvas-form" label-width="110px">
             <draggable v-model="items" :group="{ name: 'formfields' }" item-key="fieldCode" class="canvas-grid">
               <template #item="{ element }">
                 <div class="canvas-cell" :class="{ active: selected?.fieldCode === element.fieldCode }"
