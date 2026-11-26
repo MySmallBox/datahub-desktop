@@ -48,29 +48,33 @@
         <el-card class="pane">
           <template #header>设计画布（默认空；拖入字段即按实际表单样式展示）</template>
           <el-form class="canvas-form" label-width="110px">
-            <draggable v-model="items" :group="{ name: 'formfields' }" item-key="fieldCode" class="canvas-grid">
-              <template #item="{ element }">
-                <div class="canvas-cell" :class="{ active: selected?.fieldCode === element.fieldCode }"
-                     :style="{ width: (Math.min(element.span, columns) / columns * 100) + '%' }"
-                     @click="selected = element">
-                  <el-icon class="cell-handle drag-handle"><Rank /></el-icon>
-                  <div class="cell-field">
-                    <el-form-item :label="element.label || element.field.fieldName" :required="element.required">
-                      <DynamicField
-                        :type="element.field.fieldType"
-                        :field-code="element.fieldCode"
-                        :table-code="code"
-                        :config="parseConfig(element.field.config)"
-                        :model-value="undefined"
-                        :placeholder="element.placeholder"
-                      />
-                    </el-form-item>
+            <div class="canvas-dropzone">
+              <draggable v-model="items" :group="{ name: 'formfields' }" item-key="fieldCode"
+                         class="canvas-grid" :class="{ empty: !items.length }">
+                <template #item="{ element }">
+                  <div class="canvas-cell" :class="{ active: selected?.fieldCode === element.fieldCode }"
+                       :style="{ width: (Math.min(element.span, columns) / columns * 100) + '%' }"
+                       @click="selected = element">
+                    <el-icon class="cell-handle drag-handle"><Rank /></el-icon>
+                    <div class="cell-field">
+                      <el-form-item :label="element.label || element.field.fieldName" :required="element.required">
+                        <DynamicField
+                          :type="element.field.fieldType"
+                          :field-code="element.fieldCode"
+                          :table-code="code"
+                          :config="parseConfig(element.field.config)"
+                          :model-value="undefined"
+                          :placeholder="element.placeholder"
+                        />
+                      </el-form-item>
+                    </div>
                   </div>
-                </div>
-              </template>
-            </draggable>
+                </template>
+              </draggable>
+              <el-empty v-if="!items.length" class="canvas-empty"
+                       description="从左侧拖入字段开始设计" :image-size="60" />
+            </div>
           </el-form>
-          <el-empty v-if="!items.length" description="从左侧拖入字段开始设计" :image-size="60" />
         </el-card>
       </el-col>
       <el-col :span="6">
@@ -301,7 +305,10 @@ onMounted(load)
 .pane { min-height: 420px; }
 .avail-field { display: flex; align-items: center; gap: 6px; padding: 7px 8px; border: 1px dashed #dcdfe6; border-radius: 4px; margin-bottom: 6px; cursor: grab; font-size: 13px; }
 .avail-field:hover { border-color: #409eff; color: #409eff; }
+.canvas-dropzone { position: relative; }
 .canvas-grid { display: flex; flex-wrap: wrap; align-items: flex-start; }
+.canvas-grid.empty { min-height: 140px; }
+.canvas-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .canvas-cell { padding: 4px; box-sizing: border-box; position: relative; }
 .cell-handle { position: absolute; top: 0; left: 0; z-index: 5; opacity: 0; cursor: move; color: #909399; background: #fff; border-radius: 3px; padding: 2px; }
 .canvas-cell:hover .cell-handle, .canvas-cell.active .cell-handle { opacity: 1; }
