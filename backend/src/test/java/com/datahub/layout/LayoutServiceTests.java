@@ -67,8 +67,13 @@ class LayoutServiceTests {
         Map<String, Object> form = layoutService.getForm("LAYTEST");
         assertEquals(2, form.get("columns"));
         assertTrue(((List<?>) form.get("items")).isEmpty(), "默认表单不应预置字段");
+        jdbc.update("UPDATE sys_list_layout SET default_sort = NULL WHERE table_id = (SELECT id FROM sys_data_table WHERE table_code = 'LAYTEST')");
         Map<String, Object> list = layoutService.getList("LAYTEST");
         assertEquals(20, list.get("pageSize"));
+        List<?> defaultSort = (List<?>) list.get("defaultSort");
+        assertEquals(1, defaultSort.size());
+        assertEquals("update_time", ((Map<?, ?>) defaultSort.get(0)).get("fieldCode"));
+        assertEquals("DESC", ((Map<?, ?>) defaultSort.get(0)).get("dir"));
         Map<?, ?> btn = (Map<?, ?>) list.get("buttonConfig");
         assertTrue(((List<?>) btn.get("top")).isEmpty(), "默认顶部按钮应为空");
         assertTrue(((List<?>) btn.get("row")).isEmpty(), "默认行按钮应为空");
@@ -133,6 +138,7 @@ class LayoutServiceTests {
         Map<String, Object> list = layoutService.getList("LAYTEST");
         assertEquals(50, list.get("pageSize"));
         assertEquals(List.of("name"), list.get("keywordFields"));
+        assertEquals(List.of(Map.of("fieldCode", "name", "dir", "ASC")), list.get("defaultSort"));
 
         layoutService.saveDetail("LAYTEST", Map.of("columns", 1,
                 "groups", List.of(Map.of("title", "全部", "fields", List.of("name", "memo")))));

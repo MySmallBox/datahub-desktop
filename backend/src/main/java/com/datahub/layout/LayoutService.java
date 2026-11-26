@@ -272,7 +272,7 @@ public class LayoutService {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("pageSize", layout == null ? 20 : layout.pageSize);
         result.put("defaultSort", layout == null || layout.defaultSort == null
-                ? List.of(Map.of("fieldCode", "create_time", "dir", "DESC")) : JsonUtil.fromJson(layout.defaultSort, List.class));
+                ? List.of(Map.of("fieldCode", "update_time", "dir", "DESC")) : JsonUtil.fromJson(layout.defaultSort, List.class));
         result.put("keywordFields", layout == null || layout.keywordFields == null ? List.of() : JsonUtil.toStringList(layout.keywordFields));
         result.put("buttonConfig", buttonService.toConfig(tableCode));
         result.put("items", items);

@@ -148,7 +148,7 @@ const columnItems = ref<any[]>([])
 const queryItems = ref<any[]>([])
 const addQueryCode = ref('')
 const buttonPanelRef = ref<any>(null)
-const sortField = ref('create_time')
+const sortField = ref('update_time')
 const sortDir = ref('DESC')
 
 const textFields = computed(() => allFields.value.filter(f => ['TEXT', 'TEXTAREA', 'SERIAL'].includes(f.fieldType)))
