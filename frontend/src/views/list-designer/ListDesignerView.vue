@@ -213,7 +213,7 @@ onMounted(load)
 </script>
 
 <style scoped>
-.designer-toolbar { position: sticky; top: -16px; z-index: 20; display: flex; align-items: center; gap: 12px; background: #f5f7fa; padding: 10px 0; margin: -16px 0 0; }
+.designer-toolbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; background: #f5f7fa; padding: 10px 0; margin: 0; }
 .card-header { display: flex; justify-content: space-between; align-items: center; }
 .col-header, .col-row { display: flex; align-items: center; gap: 8px; padding: 6px 4px; font-size: 13px; }
 .col-header { font-weight: 600; border-bottom: 1px solid #ebeef5; color: #606266; }

@@ -291,8 +291,8 @@ onMounted(load)
 </script>
 
 <style scoped>
-.designer-toolbar { position: sticky; top: -16px; z-index: 20; display: flex; align-items: center; gap: 12px; background: #f5f7fa; padding: 10px 0; margin: -16px 0 0; }
-.pane { height: calc(100vh - 170px); overflow: auto; }
+.designer-toolbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; background: #f5f7fa; padding: 10px 0; flex-wrap: wrap; }
+.pane { min-height: 420px; }
 .avail-field { display: flex; align-items: center; gap: 6px; padding: 7px 8px; border: 1px dashed #dcdfe6; border-radius: 4px; margin-bottom: 6px; cursor: grab; font-size: 13px; }
 .avail-field:hover { border-color: #409eff; color: #409eff; }
 .canvas-grid { display: flex; flex-wrap: wrap; align-items: flex-start; }

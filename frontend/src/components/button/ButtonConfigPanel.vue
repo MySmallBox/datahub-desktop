@@ -7,20 +7,19 @@
       <el-button size="small" type="primary" :loading="saving" @click="save">保存按钮配置</el-button>
     </div>
 
-    <div class="zone-title">待选按钮</div>
-    <draggable :list="palette" :group="{ name: 'btnpanel', pull: 'clone', put: false }" :clone="cloneItem"
-               item-key="uid" class="palette-row">
-      <template #item="{ element }">
-        <div class="pool-chip">
-          <el-icon><Rank /></el-icon>{{ element.label }}
-        </div>
-      </template>
-    </draggable>
-
-    <el-row :gutter="12" style="margin-top: 12px">
-      <el-col :span="12">
-        <div class="zone-title">列表头按钮</div>
-        <draggable v-model="topButtons" :group="{ name: 'btnpanel' }" item-key="uid" class="zone-list">
+    <el-tabs v-model="btnTab">
+      <el-tab-pane label="列表头按钮" name="TOP">
+        <div class="zone-title">待选按钮</div>
+        <draggable :list="paletteTop" :group="{ name: 'btnpanel-top', pull: 'clone', put: false }" :clone="cloneItem"
+                   item-key="uid" class="palette-row">
+          <template #item="{ element }">
+            <div class="pool-chip">
+              <el-icon><Rank /></el-icon>{{ element.label }}
+            </div>
+          </template>
+        </draggable>
+        <div class="zone-title" style="margin-top: 12px">已启用（列表头）</div>
+        <draggable v-model="topButtons" :group="{ name: 'btnpanel-top' }" item-key="uid" class="zone-list">
           <template #item="{ element, index }">
             <div class="btn-chip">
               <el-icon class="drag-handle"><Rank /></el-icon>
@@ -31,11 +30,20 @@
             </div>
           </template>
         </draggable>
-        <div v-if="!topButtons.length" class="zone-empty">拖入按钮启用</div>
-      </el-col>
-      <el-col :span="12">
-        <div class="zone-title">列表行按钮</div>
-        <draggable v-model="rowButtons" :group="{ name: 'btnpanel' }" item-key="uid" class="zone-list">
+        <div v-if="!topButtons.length" class="zone-empty">从上方拖入按钮启用</div>
+      </el-tab-pane>
+      <el-tab-pane label="列表行按钮" name="ROW">
+        <div class="zone-title">待选按钮</div>
+        <draggable :list="paletteRow" :group="{ name: 'btnpanel-row', pull: 'clone', put: false }" :clone="cloneItem"
+                   item-key="uid" class="palette-row">
+          <template #item="{ element }">
+            <div class="pool-chip">
+              <el-icon><Rank /></el-icon>{{ element.label }}
+            </div>
+          </template>
+        </draggable>
+        <div class="zone-title" style="margin-top: 12px">已启用（列表行）</div>
+        <draggable v-model="rowButtons" :group="{ name: 'btnpanel-row' }" item-key="uid" class="zone-list">
           <template #item="{ element, index }">
             <div class="btn-chip">
               <el-icon class="drag-handle"><Rank /></el-icon>
@@ -46,9 +54,9 @@
             </div>
           </template>
         </draggable>
-        <div v-if="!rowButtons.length" class="zone-empty">拖入按钮启用</div>
-      </el-col>
-    </el-row>
+        <div v-if="!rowButtons.length" class="zone-empty">从上方拖入按钮启用</div>
+      </el-tab-pane>
+    </el-tabs>
 
     <el-dialog v-model="configVisible" title="按钮配置" width="460px" append-to-body>
       <el-form label-width="90px" v-if="configItem">
@@ -167,15 +175,19 @@ const OPS = [
   { value: 'IS_NULL', label: '为空' },
   { value: 'IS_NOT_NULL', label: '不为空' }
 ]
-const palette = [
+const paletteTop = [
   { key: 'create', label: '新增' },
   { key: 'update', label: '修改' },
   { key: 'delete', label: '删除' },
   { key: 'import', label: '导入' },
-  { key: 'export', label: '导出' },
+  { key: 'export', label: '导出' }
+].map((p, i) => ({ ...p, uid: 'pt-' + i }))
+const paletteRow = [
   { key: 'detail', label: '详情' },
-  { key: 'edit', label: '修改' }
-].map((p, i) => ({ ...p, uid: 'pool-' + i }))
+  { key: 'edit', label: '修改' },
+  { key: 'delete', label: '删除' }
+].map((p, i) => ({ ...p, uid: 'pr-' + i }))
+const btnTab = ref('TOP')
 
 const loading = ref(false)
 const saving = ref(false)
