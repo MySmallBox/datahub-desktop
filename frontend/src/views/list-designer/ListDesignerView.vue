@@ -92,7 +92,6 @@
         <span style="width: 30px"></span>
         <span style="width: 180px">字段</span>
         <span style="width: 130px">操作符</span>
-        <span style="width: 110px">宽度</span>
         <span style="flex: 1">默认值</span>
         <span style="width: 60px">移除</span>
       </div>
@@ -104,8 +103,16 @@
             <el-select v-model="element.queryOperator" size="small" style="width: 130px">
               <el-option v-for="op in opsForType(element.field.fieldType)" :key="op" :label="opLabel(op)" :value="op" />
             </el-select>
-            <el-input-number v-model="element.queryWidth" :min="80" :max="500" :step="20" size="small" style="width: 110px" controls-position="right" />
-            <el-input v-model="element.defaultQueryValue" size="small" placeholder="JSON 值" style="flex: 1" />
+            <template v-if="['IS_NULL', 'IS_NOT_NULL'].includes(element.queryOperator)">
+              <span style="flex: 1; color: #909399; font-size: 12px">无需值</span>
+            </template>
+            <template v-else-if="element.queryOperator === 'BETWEEN'">
+              <el-input v-model="element.defaultRange[0]" size="small" placeholder="起" style="flex: 1" />
+              <span style="margin: 0 4px">~</span>
+              <el-input v-model="element.defaultRange[1]" size="small" placeholder="止" style="flex: 1" />
+            </template>
+            <el-input v-else v-model="element.defaultRaw" size="small"
+                      :placeholder="element.queryOperator === 'IN' ? '多值用逗号分隔' : '默认值（留空不预设）'" style="flex: 1" />
             <el-button size="small" type="danger" link style="width: 60px" @click="queryItems.splice(index, 1)">移除</el-button>
           </div>
         </template>
@@ -164,7 +171,24 @@ async function load() {
     columnItems.value = [...l.items].sort((a: any, b: any) => a.sortNo - b.sortNo)
     queryItems.value = l.items.filter((i: any) => i.isQuery)
       .sort((a: any, b: any) => a.querySortNo - b.querySortNo)
-      .map((i: any) => ({ ...i }))
+      .map((i: any) => {
+        let range = ['', '']
+        let raw = ''
+        if (i.defaultQueryValue) {
+          try {
+            const parsed = JSON.parse(i.defaultQueryValue)
+            if (Array.isArray(parsed)) {
+              if (i.queryOperator === 'BETWEEN') range = [String(parsed[0] ?? ''), String(parsed[1] ?? '')]
+              else raw = parsed.join(',')
+            } else {
+              raw = String(parsed)
+            }
+          } catch {
+            raw = String(i.defaultQueryValue)
+          }
+        }
+        return { ...i, defaultRange: range, defaultRaw: raw }
+      })
     if (l.defaultSort?.length) {
       sortField.value = l.defaultSort[0].fieldCode
       sortDir.value = l.defaultSort[0].dir
@@ -180,7 +204,7 @@ function addQuery() {
   queryItems.value.push({
     fieldCode: f.fieldCode, field: f,
     queryOperator: opsForType(f.fieldType)[0] || 'EQ',
-    queryWidth: null, defaultQueryValue: ''
+    defaultRaw: '', defaultRange: ['', '']
   })
   addQueryCode.value = ''
 }
@@ -191,14 +215,26 @@ async function save() {
     const queryMap = new Map(queryItems.value.map((q, idx) => [q.fieldCode, { ...q, querySortNo: idx * 10 }]))
     const items = columnItems.value.map((c, idx) => {
       const q = queryMap.get(c.fieldCode)
+      let defaultValue: string | null = null
+      if (q) {
+        if (q.queryOperator === 'BETWEEN') {
+          defaultValue = (q.defaultRange[0] || q.defaultRange[1])
+            ? JSON.stringify([q.defaultRange[0] || '', q.defaultRange[1] || '']) : null
+        } else if (q.queryOperator === 'IN') {
+          const arr = String(q.defaultRaw || '').split(/[,，]/).map(s => s.trim()).filter(Boolean)
+          defaultValue = arr.length ? JSON.stringify(arr) : null
+        } else if (!['IS_NULL', 'IS_NOT_NULL'].includes(q.queryOperator)) {
+          defaultValue = q.defaultRaw === '' ? null : q.defaultRaw
+        }
+      }
       return {
         ...c,
         sortNo: idx * 10,
         isQuery: !!q,
         queryOperator: q?.queryOperator || null,
         querySortNo: q?.querySortNo ?? idx * 10,
-        queryWidth: q?.queryWidth ?? null,
-        defaultQueryValue: q?.defaultQueryValue ?? null
+        queryWidth: null,
+        defaultQueryValue: defaultValue
       }
     })
     await layoutApi.saveList(code.value, {
