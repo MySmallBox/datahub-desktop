@@ -20,8 +20,9 @@
             :table-code="tableCode"
             :config="parseConfig(item.field.config)"
             :model-value="row.values[item.fieldCode]"
-            :readonly="item.readonly"
-            :disabled="item.disabled"
+            :readonly="item.readonly || lockedFields?.includes(item.fieldCode)"
+            :disabled="item.disabled || lockedFields?.includes(item.fieldCode)"
+            :initial-display="initialDisplay?.[item.fieldCode]"
             @update:model-value="(v: any) => (row.values[item.fieldCode] = v)"
           />
         </template>
@@ -51,7 +52,14 @@ import DynamicField from './DynamicField.vue'
 import { dataApi } from '@/api/meta'
 import { resolveCreateDefault } from '@/utils/fieldDefaults'
 
-const props = defineProps<{ tableCode: string; layout: any }>()
+const props = defineProps<{
+  tableCode: string
+  layout: any
+  initial?: Record<string, any>
+  initialDisplay?: Record<string, any>
+  lockedFields?: string[]
+  createRow?: (values: Record<string, any>) => Promise<any>
+}>()
 const emit = defineEmits(['cancel', 'saved'])
 
 interface BatchRow {
@@ -60,15 +68,18 @@ interface BatchRow {
 }
 
 const columns = computed(() =>
-  (props.layout.items || []).filter((i: any) => i.visible && !i.readonly))
+  (props.layout.items || []).filter((i: any) => i.visible && !i.readonly && !props.lockedFields?.includes(i.fieldCode)))
 const saving = ref(false)
 const hasErrors = computed(() => rows.value.some(r => r.error))
 
 function newRow(): BatchRow {
-  const values: Record<string, any> = {}
+  const values: Record<string, any> = { ...(props.initial || {}) }
   for (const item of columns.value) {
     const dv = resolveCreateDefault(item)
     values[item.fieldCode] = dv === undefined ? null : dv
+  }
+  for (const fieldCode of props.lockedFields || []) {
+    values[fieldCode] = props.initial?.[fieldCode] ?? null
   }
   return { values, error: '' }
 }
@@ -92,7 +103,8 @@ function parseConfig(json?: string) {
 }
 
 function isEmptyRow(r: BatchRow): boolean {
-  return Object.values(r.values).every(v => v === null || v === undefined || v === '')
+  return Object.entries(r.values).every(([key, v]) =>
+    props.lockedFields?.includes(key) || v === null || v === undefined || v === '')
 }
 
 async function submit() {
@@ -104,6 +116,26 @@ async function submit() {
   submitted.forEach(r => (r.error = ''))
   saving.value = true
   try {
+    if (props.createRow) {
+      let success = 0
+      for (let i = 0; i < submitted.length; i++) {
+        try {
+          await props.createRow({ ...submitted[i].values })
+          success++
+        } catch (error: any) {
+          submitted[i].error = error?.response?.data?.message || error?.message || '保存失败'
+        }
+      }
+      const failedSet = new Set(submitted.filter(r => r.error))
+      rows.value = rows.value.filter(r => isEmptyRow(r) || failedSet.has(r))
+      if (failedSet.size) {
+        ElMessage.warning(`成功 ${success} 条，失败 ${failedSet.size} 条，失败行已保留并标注原因`)
+      } else {
+        ElMessage.success(`已保存 ${success} 条`)
+        emit('saved')
+      }
+      return
+    }
     const res = await dataApi.batchCreate(props.tableCode, submitted.map(r => r.values))
     for (const err of res.errors || []) {
       const target = submitted[err.row - 1]

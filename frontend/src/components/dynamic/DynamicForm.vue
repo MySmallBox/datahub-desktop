@@ -37,6 +37,7 @@ const props = defineProps<{
   scene: 'create' | 'edit'
   initial?: Record<string, any>
   initialDisplay?: Record<string, any>
+  lockedFields?: string[]
   readonly?: boolean
   labelWidth?: string
 }>()
@@ -44,15 +45,17 @@ const props = defineProps<{
 const formRef = ref<FormInstance>()
 const values = reactive<Record<string, any>>({})
 
-watch(() => props.initial, (v) => {
+watch([() => props.initial, () => props.lockedFields], ([v]) => {
   Object.keys(values).forEach(k => delete values[k])
-  if (v) {
-    Object.assign(values, JSON.parse(JSON.stringify(v)))
-  } else if (props.scene === 'create') {
+  if (props.scene === 'create') {
     for (const item of props.layout.items || []) {
       const dv = resolveCreateDefault(item)
       if (dv !== undefined) values[item.fieldCode] = dv
     }
+  }
+  if (v) Object.assign(values, JSON.parse(JSON.stringify(v)))
+  for (const fieldCode of props.lockedFields || []) {
+    values[fieldCode] = v?.[fieldCode] ?? null
   }
 }, { immediate: true, deep: false })
 
@@ -90,6 +93,7 @@ function isReadonly(item: any): boolean {
 }
 
 function isDisabled(item: any): boolean {
+  if (props.lockedFields?.includes(item.fieldCode)) return true
   const ov = sceneOverride(item, 'disabled')
   return ov !== undefined ? !!ov : !!item.disabled
 }
@@ -159,6 +163,9 @@ function getValues(): Record<string, any> {
     if (isVisible(item)) {
       out[item.fieldCode] = values[item.fieldCode] ?? null
     }
+  }
+  for (const fieldCode of props.lockedFields || []) {
+    out[fieldCode] = values[fieldCode] ?? null
   }
   return out
 }

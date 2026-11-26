@@ -44,12 +44,34 @@ export const tableApi = {
   removeField: (code: string, fieldCode: string, confirm = false) => del<any>(`/api/tables/${code}/fields/${fieldCode}`, { confirm }),
   indexes: (code: string) => get<any[]>(`/api/tables/${code}/indexes`),
   createIndex: (code: string, data: any) => post<any>(`/api/tables/${code}/indexes`, data),
-  removeIndex: (code: string, indexId: string) => del<void>(`/api/tables/${code}/indexes/${indexId}`)
+  removeIndex: (code: string, indexId: string) => del<void>(`/api/tables/${code}/indexes/${indexId}`),
+  relations: (code: string) => get<any[]>(`/api/tables/${code}/relations`),
+  createRelation: (code: string, data: any) => post<any>(`/api/tables/${code}/relations`, data),
+  updateRelation: (code: string, relationId: string, data: any) =>
+    put<any>(`/api/tables/${code}/relations/${relationId}`, data),
+  updateRelationOwnerField: (code: string, relationId: string, data: any) =>
+    put<any>(`/api/tables/${code}/relations/${relationId}/owner-field`, data),
+  removeRelation: (code: string, relationId: string) => del<void>(`/api/tables/${code}/relations/${relationId}`)
 }
 
 export const dataApi = {
   query: (code: string, req: any) => post<any>(`/api/data/${code}/query`, req),
   get: (code: string, id: string) => get<any>(`/api/data/${code}/${id}`),
+  relations: (code: string, id: string, detailCode = 'DEFAULT') =>
+    get<any>(`/api/data/${code}/${id}/relations`, { detailCode }),
+  queryRelation: (code: string, id: string, relationId: string, req: any) =>
+    post<any>(`/api/data/${code}/${id}/relations/${relationId}/query`, req),
+  relationCreateContext: (code: string, id: string, relationId: string) =>
+    get<any>(`/api/data/${code}/${id}/relations/${relationId}/create-context`),
+  createRelationRecord: (code: string, id: string, relationId: string, values: any) =>
+    post<any>(`/api/data/${code}/${id}/relations/${relationId}/create`, values),
+  importRelationRecord: (code: string, id: string, relationId: string, file: File, strategy: string) => {
+    const form = new FormData()
+    form.append('file', file)
+    return http.post(`/api/data/${code}/${id}/relations/${relationId}/import?strategy=${strategy}`, form, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    }) as Promise<any>
+  },
   create: (code: string, values: any) => post<any>(`/api/data/${code}`, values),
   update: (code: string, id: string, values: any) => put<void>(`/api/data/${code}/${id}`, values),
   remove: (code: string, id: string) => del<void>(`/api/data/${code}/${id}`),
@@ -82,8 +104,12 @@ export const layoutApi = {
   deleteForm: (code: string, formCode: string) => del<void>(`/api/layouts/${code}/forms/${formCode}`),
   getList: (code: string) => get<any>(`/api/layouts/${code}/list`),
   saveList: (code: string, data: any) => put<void>(`/api/layouts/${code}/list`, data),
-  getDetail: (code: string) => get<any>(`/api/layouts/${code}/detail`),
-  saveDetail: (code: string, data: any) => put<void>(`/api/layouts/${code}/detail`, data),
+  getDetail: (code: string, detailCode = 'DEFAULT') => get<any>(`/api/layouts/${code}/details/${detailCode}`),
+  saveDetail: (code: string, data: any, detailCode = 'DEFAULT') =>
+    put<void>(`/api/layouts/${code}/details/${detailCode}`, data),
+  listDetails: (code: string) => get<any[]>(`/api/layouts/${code}/details`),
+  createDetail: (code: string, data: any) => post<void>(`/api/layouts/${code}/details`, data),
+  deleteDetail: (code: string, detailCode: string) => del<void>(`/api/layouts/${code}/details/${detailCode}`),
   buttons: (code: string) => get<any[]>(`/api/layouts/${code}/buttons`),
   saveButtons: (code: string, buttons: any[]) => put<void>(`/api/layouts/${code}/buttons`, buttons)
 }
@@ -114,7 +140,7 @@ export const excelApi = {
     form.append('file', file)
     return http.post(`/api/excel/${code}/import?strategy=${strategy}`, form, {
       headers: { 'Content-Type': 'multipart/form-data' }
-    })
+    }) as Promise<any>
   },
   errorFile: (body: any) => http.post('/api/excel/error-file', body, { responseType: 'blob' })
 }

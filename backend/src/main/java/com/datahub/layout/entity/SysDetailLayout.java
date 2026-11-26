@@ -9,6 +9,8 @@ public class SysDetailLayout {
     @TableId(type = IdType.INPUT)
     public String id;
     public String tableId;
+    public String detailCode;
+    public String detailName;
     public String config;
     public String createTime;
     public String updateTime;

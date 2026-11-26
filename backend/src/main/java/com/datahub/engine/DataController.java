@@ -13,9 +13,14 @@ import java.util.Map;
 public class DataController {
 
     private final DynamicDataService service;
+    private final TableRelationDataService tableRelationDataService;
+    private final com.datahub.excel.ExcelService excelService;
 
-    public DataController(DynamicDataService service) {
+    public DataController(DynamicDataService service, TableRelationDataService tableRelationDataService,
+                          com.datahub.excel.ExcelService excelService) {
         this.service = service;
+        this.tableRelationDataService = tableRelationDataService;
+        this.excelService = excelService;
     }
 
     @PostMapping("/query")
@@ -39,6 +44,54 @@ public class DataController {
     @GetMapping("/{id}")
     public ApiResponse<Map<String, Object>> get(@PathVariable String tableCode, @PathVariable String id) {
         return ApiResponse.ok(service.get(tableCode, id));
+    }
+
+    @GetMapping("/{id}/relations")
+    public ApiResponse<Map<String, Object>> relations(@PathVariable String tableCode, @PathVariable String id,
+                                                       @RequestParam(defaultValue = "DEFAULT") String detailCode) {
+        return ApiResponse.ok(tableRelationDataService.detail(tableCode, id, detailCode));
+    }
+
+    @PostMapping("/{id}/relations/{relationId}/query")
+    public ApiResponse<PageResult<Map<String, Object>>> queryRelation(@PathVariable String tableCode,
+                                                                      @PathVariable String id,
+                                                                      @PathVariable String relationId,
+                                                                      @RequestBody QueryRequest req) {
+        return ApiResponse.ok(tableRelationDataService.queryList(tableCode, id, relationId, req));
+    }
+
+    @GetMapping("/{id}/relations/{relationId}/create-context")
+    public ApiResponse<Map<String, Object>> relationCreateContext(@PathVariable String tableCode,
+                                                                   @PathVariable String id,
+                                                                   @PathVariable String relationId) {
+        return ApiResponse.ok(tableRelationDataService.createContext(tableCode, id, relationId));
+    }
+
+    @PostMapping("/{id}/relations/{relationId}/create")
+    public ApiResponse<Map<String, Object>> createRelationRecord(@PathVariable String tableCode,
+                                                                  @PathVariable String id,
+                                                                  @PathVariable String relationId,
+                                                                  @RequestBody Map<String, Object> values) {
+        return ApiResponse.ok(tableRelationDataService.createRelated(tableCode, id, relationId, values));
+    }
+
+    @PostMapping("/{id}/relations/{relationId}/import")
+    public ApiResponse<Map<String, Object>> importRelationRecord(@PathVariable String tableCode,
+                                                                   @PathVariable String id,
+                                                                   @PathVariable String relationId,
+                                                                   @RequestParam("file") org.springframework.web.multipart.MultipartFile file,
+                                                                   @RequestParam(defaultValue = "ALL") String strategy) {
+        Map<String, Object> context = tableRelationDataService.createContext(tableCode, id, relationId);
+        if (!Boolean.TRUE.equals(context.get("canCreate"))) {
+            throw com.datahub.common.BizException.conflict(
+                    java.util.Objects.toString(context.get("reason"), "当前关联上下文不允许新增"));
+        }
+        @SuppressWarnings("unchecked")
+        Map<String, Object> initial = (Map<String, Object>) context.get("initial");
+        if (initial.isEmpty()) {
+            throw com.datahub.common.BizException.badRequest("该关联方向不支持从当前记录直接导入");
+        }
+        return ApiResponse.ok(excelService.importData((String) context.get("tableCode"), file, strategy, initial));
     }
 
     @PostMapping

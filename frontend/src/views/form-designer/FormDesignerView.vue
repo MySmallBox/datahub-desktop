@@ -27,8 +27,8 @@
       </div>
     </div>
 
-    <el-row :gutter="12" style="margin-top: 12px">
-      <el-col :span="5">
+    <DesignerWorkspace>
+      <template #left>
         <el-card class="pane">
           <template #header>可用字段（点击添加，拖回此处移除）</template>
           <div class="field-dropzone">
@@ -47,10 +47,10 @@
                       description="全部字段已加入，可拖回此处移除" :image-size="50" />
           </div>
         </el-card>
-      </el-col>
-      <el-col :span="13">
-        <el-card class="pane">
-          <template #header>设计画布（默认空；拖入字段即按实际表单样式展示）</template>
+      </template>
+
+      <el-card class="pane">
+        <template #header>设计画布（默认空；拖入字段即按实际表单样式展示）</template>
           <el-form class="canvas-form" label-width="110px">
             <div class="canvas-dropzone">
               <draggable v-model="items" :group="{ name: 'formfields' }" item-key="fieldCode"
@@ -60,6 +60,7 @@
                        :style="{ width: (Math.min(element.span, columns) / columns * 100) + '%' }"
                        @click="selected = element">
                     <el-icon class="cell-handle drag-handle"><Rank /></el-icon>
+                    <el-icon class="cell-remove" title="移除字段" @click.stop="removeItem(element)"><Close /></el-icon>
                     <div class="cell-field">
                       <el-form-item :label="element.label || element.field.fieldName" :required="element.required">
                         <DynamicField
@@ -80,8 +81,8 @@
             </div>
           </el-form>
         </el-card>
-      </el-col>
-      <el-col :span="6">
+
+      <template #right>
         <el-card class="pane">
           <template #header>字段属性</template>
           <template v-if="selected">
@@ -152,8 +153,8 @@
           </template>
           <el-empty v-else description="点击画布中的字段" :image-size="50" />
         </el-card>
-      </el-col>
-    </el-row>
+      </template>
+    </DesignerWorkspace>
 
     <el-dialog v-model="previewVisible" title="表单预览（与新增弹框一致）" width="760px">
       <DynamicForm :table-code="code" :layout="previewLayout" scene="create" />
@@ -184,6 +185,7 @@ import draggable from 'vuedraggable'
 import { tableApi, layoutApi, fieldTypeLabel } from '@/api/meta'
 import DynamicField from '@/components/dynamic/DynamicField.vue'
 import DynamicForm from '@/components/dynamic/DynamicForm.vue'
+import DesignerWorkspace from '@/components/designer/DesignerWorkspace.vue'
 
 const route = useRoute()
 const code = computed(() => route.params.code as string)
@@ -272,6 +274,12 @@ function cloneField(f: any) {
   return buildItem(f)
 }
 
+function removeItem(item: any) {
+  const index = items.value.findIndex((field: any) => field === item)
+  if (index >= 0) items.value.splice(index, 1)
+  if (selected.value === item) selected.value = null
+}
+
 function onFormItemRemoved(event: any) {
   if (selected.value?.fieldCode === event.element.fieldCode) selected.value = null
 }
@@ -310,17 +318,18 @@ onMounted(load)
 .toolbar-left { flex: 1; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .toolbar-right { display: flex; gap: 8px; margin-left: auto; flex-shrink: 0; }
 .pane { min-height: 420px; }
-.field-dropzone { position: relative; }
+.field-dropzone { position: relative; max-height: 560px; overflow-y: auto; }
 .field-palette.empty { min-height: 100px; }
 .field-palette-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .avail-field { display: flex; align-items: center; gap: 6px; padding: 7px 8px; border: 1px dashed #dcdfe6; border-radius: 4px; margin-bottom: 6px; cursor: grab; font-size: 13px; }
 .avail-field:hover { border-color: #409eff; color: #409eff; }
-.canvas-dropzone { position: relative; }
+.canvas-dropzone { position: relative; max-height: 560px; overflow-y: auto; }
 .canvas-grid { display: flex; flex-wrap: wrap; align-items: flex-start; }
 .canvas-grid.empty { min-height: 140px; }
 .canvas-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .canvas-cell { padding: 4px; box-sizing: border-box; position: relative; }
-.cell-handle { position: absolute; top: 0; left: 0; z-index: 5; opacity: 0; cursor: move; color: #909399; background: #fff; border-radius: 3px; padding: 2px; }
+.cell-handle { position: absolute; top: 2px; left: 2px; z-index: 5; padding: 2px; color: #909399; background: #fff; border-radius: 3px; cursor: move; opacity: 0; }
+.cell-remove { position: absolute; top: 3px; right: 5px; z-index: 7; padding: 3px; border-radius: 50%; background: #fff; color: #f56c6c; cursor: pointer; }
 .canvas-cell:hover .cell-handle, .canvas-cell.active .cell-handle { opacity: 1; }
 .canvas-cell.active .cell-field { outline: 2px solid #409eff; border-radius: 4px; }
 .cell-field { pointer-events: none; padding: 0 4px; }

@@ -1,6 +1,6 @@
 <template>
   <div>
-    <el-card v-if="queryItems.length" class="query-card">
+    <el-card v-if="queryItems.length && !preview" class="query-card">
       <el-form inline>
         <template v-for="item in shownQueryItems" :key="item.fieldCode">
           <el-form-item :label="item.field.fieldName">
@@ -60,9 +60,12 @@
           <el-button v-for="b in topButtons" :key="b.key"
                      :type="btnType(b)" :plain="b.style === 'plain'" :link="b.style === 'link'"
                      :text="b.style === 'text'" :round="b.style === 'round'"
-                     :disabled="(readonly && ['create', 'update', 'delete', 'import'].includes(b.key))
+                     :disabled="preview || (readonly && ['create', 'update', 'delete', 'import'].includes(b.key))
+                       || (createDisabled && (b.key === 'create' || b.action === 'CREATE'))
                        || (b.key === 'update' && selection.length !== 1)
+                       || (b.action === 'EDIT' && selection.length !== 1)
                        || (b.key === 'delete' && !selection.length)"
+                     :title="createDisabled && (b.key === 'create' || b.action === 'CREATE') ? createDisabledReason : undefined"
                      @click="onTopClick(b)">
             <el-icon v-if="b.key === 'create'"><Plus /></el-icon>&nbsp;{{ b.label }}
           </el-button>
@@ -76,6 +79,7 @@
       </div>
 
       <el-table
+        class="data-table"
         :data="records"
         v-loading="loading"
         border
@@ -84,7 +88,7 @@
         @selection-change="(v: any[]) => (selection = v)"
         @sort-change="onSortChange"
       >
-        <el-table-column type="selection" width="45" />
+        <el-table-column v-if="!preview" type="selection" width="45" />
         <el-table-column
           v-for="item in visibleColumns"
           :key="item.fieldCode"
@@ -98,7 +102,14 @@
           show-overflow-tooltip
         >
           <template #default="{ row }">
-            <span>{{ displayValue(row, item) }}</span>
+            <FileValue
+              v-if="item.field.fieldType === 'IMAGE' || item.field.fieldType === 'FILE'"
+              :value="row[item.fieldCode]"
+              :type="item.field.fieldType"
+              :names="fileNames"
+              compact
+            />
+            <span v-else class="text-cell" :title="displayValue(row, item)">{{ displayValue(row, item) }}</span>
           </template>
         </el-table-column>
         <el-table-column v-if="rowButtons.length && !hideActions" label="操作" :width="rowButtons.length * 70 + 20" fixed="right">
@@ -106,13 +117,15 @@
             <el-button v-for="b in rowButtons" :key="b.key" size="small"
                        :type="btnType(b)" :plain="b.style === 'plain'" :link="b.style === 'link'"
                        :text="b.style === 'text'" :round="b.style === 'round'"
-                       :disabled="(readonly && b.key !== 'detail') || !condEnabled(row, b)"
+                       :disabled="preview || (readonly && b.key !== 'detail')
+                         || (createDisabled && b.action === 'CREATE') || !condEnabled(row, b)"
                        @click="onRowClick(b, row)">{{ b.label }}</el-button>
           </template>
         </el-table-column>
       </el-table>
 
       <el-pagination
+        v-if="!preview"
         style="margin-top: 12px; justify-content: flex-end"
         v-model:current-page="page"
         v-model:page-size="size"
@@ -129,7 +142,8 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue'
 import DynamicField from './DynamicField.vue'
-import { dataApi } from '@/api/meta'
+import FileValue from './FileValue.vue'
+import { dataApi, fileApi } from '@/api/meta'
 
 const props = defineProps<{
   tableCode: string
@@ -137,6 +151,11 @@ const props = defineProps<{
   readonly?: boolean
   hideActions?: boolean
   extraConditions?: any[]
+  queryLoader?: (request: any) => Promise<any>
+  createDisabled?: boolean
+  createDisabledReason?: string
+  preview?: boolean
+  previewRecords?: any[]
 }>()
 const emit = defineEmits(['create', 'edit', 'detail', 'delete', 'import', 'export', 'custom'])
 
@@ -150,6 +169,8 @@ const keyword = ref('')
 const expanded = ref(false)
 const queryValues = reactive<Record<string, any>>({})
 const sorts = ref<any[]>([])
+const fileNames = reactive<Record<string, string>>({})
+let fileRequestVersion = 0
 
 const queryItems = computed(() =>
   (props.layout.items || []).filter((i: any) => i.isQuery)
@@ -183,7 +204,11 @@ function condEnabled(row: any, b: any): boolean {
 }
 
 function onTopClick(b: any) {
-  if (b.key.startsWith('c:')) { emit('custom', { button: b }); return }
+  if (props.preview || (props.createDisabled && (b.key === 'create' || b.action === 'CREATE'))) return
+  if (b.key.startsWith('c:')) {
+    emit('custom', { button: b, row: b.action === 'EDIT' ? selection.value[0] : undefined })
+    return
+  }
   if (b.key === 'create') emit('create')
   else if (b.key === 'update') { if (selection.value.length === 1) emit('edit', selection.value[0]) }
   else if (b.key === 'delete') { if (selection.value.length) emit('delete', selection.value) }
@@ -192,6 +217,7 @@ function onTopClick(b: any) {
 }
 
 function onRowClick(b: any, row: any) {
+  if (props.preview || (props.createDisabled && b.action === 'CREATE')) return
   if (b.key.startsWith('c:')) { emit('custom', { button: b, row }); return }
   if (b.key === 'detail') emit('detail', row)
   else if (b.key === 'edit') emit('edit', row)
@@ -218,6 +244,33 @@ function displayValue(row: any, item: any): string {
     try { return JSON.parse(v).length + ' 个文件' } catch { return '1 个文件' }
   }
   return v ?? ''
+}
+
+function fileIds(value: any): string[] {
+  if (!value) return []
+  try {
+    const parsed = JSON.parse(String(value))
+    return Array.isArray(parsed) ? parsed.filter(Boolean).map(String) : [String(parsed)]
+  } catch {
+    return [String(value)]
+  }
+}
+
+async function loadFileNames(rows: any[]) {
+  const version = ++fileRequestVersion
+  const fields: any[] = visibleColumns.value
+    .map((item: any) => item.field)
+    .filter((field: any) => ['IMAGE', 'FILE'].includes(field.fieldType))
+  const ids = new Set<string>(rows.flatMap((row: any) =>
+    fields.flatMap((field: any) => fileIds(row[field.fieldCode]))))
+  await Promise.all([...ids].filter(id => !(id in fileNames)).map(async id => {
+    try {
+      const info = await fileApi.info(id)
+      if (version === fileRequestVersion) fileNames[id] = info.fileName
+    } catch {
+      if (version === fileRequestVersion) fileNames[id] = ''
+    }
+  }))
 }
 
 function buildRequest(): any {
@@ -256,9 +309,12 @@ function buildRequest(): any {
 async function load() {
   loading.value = true
   try {
-    const res = await dataApi.query(props.tableCode, buildRequest())
+    const res = props.queryLoader
+      ? await props.queryLoader(buildRequest())
+      : await dataApi.query(props.tableCode, buildRequest())
     records.value = res.records
     total.value = res.total
+    void loadFileNames(records.value)
   } finally {
     loading.value = false
   }
@@ -295,6 +351,11 @@ function applyDefaultQueryValues() {
 
 onMounted(() => {
   size.value = props.layout.pageSize || 20
+  if (props.preview) {
+    records.value = props.previewRecords || []
+    total.value = records.value.length
+    return
+  }
   applyDefaultQueryValues()
   load()
 })
@@ -307,4 +368,7 @@ defineExpose({ reload: load, buildRequest })
 .query-card :deep(.el-card__body) { padding: 12px 12px 0; }
 .query-card :deep(.el-form-item) { margin-bottom: 12px; margin-right: 12px; }
 .query-card :deep(.el-input__wrapper), .query-card :deep(.el-select__wrapper) { height: 28px; min-height: 28px; }
+.data-table :deep(.cell) { white-space: nowrap; }
+.data-table :deep(.el-table__cell) { padding-top: 4px; padding-bottom: 4px; }
+.text-cell { display: block; width: 100%; overflow: hidden; line-height: 30px; text-overflow: ellipsis; white-space: nowrap; }
 </style>

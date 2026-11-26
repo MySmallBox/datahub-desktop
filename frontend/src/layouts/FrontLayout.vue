@@ -31,7 +31,7 @@
     </el-aside>
     <el-container>
       <el-header class="header">
-        <span class="title">{{ route.meta.title || '展示前台' }}</span>
+        <span class="title">{{ pageTitle }}</span>
         <el-button type="primary" plain size="small" @click="$router.push('/admin')">
           <el-icon><Setting /></el-icon>&nbsp;配置后台
         </el-button>
@@ -44,7 +44,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { get, getApiBase, getToken } from '@/api/http'
 import { fileApi } from '@/api/meta'
@@ -61,6 +61,18 @@ interface MenuNode {
 
 const route = useRoute()
 const menus = ref<MenuNode[]>([])
+const pageTitle = computed(() => {
+  if (route.path === '/front') return '首页'
+  const findMenu = (items: MenuNode[]): MenuNode | undefined => {
+    for (const item of items) {
+      if (menuPath(item) === route.path) return item
+      const child = item.children ? findMenu(item.children) : undefined
+      if (child) return child
+    }
+    return undefined
+  }
+  return findMenu(menus.value)?.menuName || route.meta.title || '展示前台'
+})
 
 function menuPath(m: MenuNode): string {
   if (m.menuType === 'REPORT') return '/front/report/' + m.targetCode

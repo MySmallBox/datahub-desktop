@@ -109,6 +109,12 @@ public class ExcelService {
     }
 
     public Map<String, Object> importData(String tableCode, MultipartFile file, String strategy) {
+        return importData(tableCode, file, strategy, Map.of());
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> importData(String tableCode, MultipartFile file, String strategy,
+                                          Map<String, Object> fixedValues) {
         SysDataTable t = tableService.requireTable(tableCode);
         if (!Integer.valueOf(1).equals(t.status)) {
             throw BizException.forbidden("数据表已禁用，禁止导入");
@@ -157,7 +163,9 @@ public class ExcelService {
             for (Map.Entry<Integer, SysDataField> e : colField.entrySet()) {
                 String cell = rows.get(i).get(e.getKey());
                 SysDataField f = e.getValue();
-                if (FieldType.of(f.fieldType) == FieldType.RELATION && cell != null && !cell.isBlank()) {
+                if (fixedValues.containsKey(f.fieldCode)) {
+                    values.put(f.fieldCode, fixedValues.get(f.fieldCode));
+                } else if (FieldType.of(f.fieldType) == FieldType.RELATION && cell != null && !cell.isBlank()) {
                     String resolved = resolveRelation(f, cell.trim());
                     if (resolved == null) {
                         errors.add(error(rowNo, f.fieldName + " 关联值不存在: " + cell));
@@ -168,6 +176,7 @@ public class ExcelService {
                     values.put(f.fieldCode, cell == null || cell.isBlank() ? null : cell.trim());
                 }
             }
+            values.putAll(fixedValues);
             boolean rowHasError = errors.stream().anyMatch(er -> Objects.equals(er.get("row"), rowNo));
             if (rowHasError) {
                 continue;

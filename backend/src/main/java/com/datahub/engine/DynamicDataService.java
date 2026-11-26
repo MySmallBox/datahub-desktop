@@ -5,6 +5,7 @@ import com.datahub.common.Ids;
 import com.datahub.common.PageResult;
 import com.datahub.engine.dto.QueryRequest;
 import com.datahub.metadata.DataTableService;
+import com.datahub.metadata.TableRelationService;
 import com.datahub.metadata.entity.SysDataField;
 import com.datahub.metadata.entity.SysDataTable;
 import com.datahub.system.OperationLogService;
@@ -60,6 +61,7 @@ public class DynamicDataService {
             if (kwFields == null || kwFields.isEmpty()) {
                 kwFields = fields.stream()
                         .filter(f -> FieldType.of(f.fieldType).isTextLike() && Integer.valueOf(0).equals(f.isSystem))
+                        .filter(f -> !TableRelationService.isManagedField(f))
                         .map(f -> f.fieldCode).toList();
             }
             if (!kwFields.isEmpty()) {

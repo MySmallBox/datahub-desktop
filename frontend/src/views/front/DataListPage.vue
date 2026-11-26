@@ -33,27 +33,16 @@
       </template>
     </el-dialog>
 
-    <el-drawer v-model="detailVisible" :title="'数据详情：' + (table?.tableName || '')" size="560px">
-      <template v-if="detailRecord">
-        <div v-for="group in detailGroups" :key="group.title" style="margin-bottom: 20px">
-          <h4 style="margin: 0 0 10px">{{ group.title }}</h4>
-          <el-descriptions :column="detailLayout?.columns || 2" border>
-            <el-descriptions-item v-for="fc in group.fields" :key="fc" :label="fieldLabel(fc)">
-              <template v-if="fileField(fc)">
-                <div v-for="fid in fileIds(detailRecord[fc])" :key="fid">
-                  <el-link type="primary" :href="fileUrl(fid)" target="_blank">{{ detailFileNames[fid] || fid }}</el-link>
-                </div>
-                <span v-if="!fileIds(detailRecord[fc]).length">-</span>
-              </template>
-              <template v-else>{{ detailDisplay(detailRecord, fc) }}</template>
-            </el-descriptions-item>
-          </el-descriptions>
-        </div>
-        <el-descriptions :column="2" border title="系统信息">
-          <el-descriptions-item label="创建时间">{{ detailRecord.create_time }}</el-descriptions-item>
-          <el-descriptions-item label="修改时间">{{ detailRecord.update_time }}</el-descriptions-item>
-        </el-descriptions>
-      </template>
+    <el-drawer v-model="detailVisible" :title="'数据详情：' + (table?.tableName || '')" size="1040px" destroy-on-close>
+      <DataDetailContent
+        v-if="detailRecord"
+        :fields="fields"
+        :table-code="code"
+        :layout="detailLayout"
+        :record="detailRecord"
+        :sections="detailRelations"
+        :file-names="detailFileNames"
+      />
     </el-drawer>
     <el-dialog v-model="batchVisible" title="批量新增" width="960px">
       <BatchForm
@@ -134,6 +123,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import DynamicTable from '@/components/dynamic/DynamicTable.vue'
 import DynamicForm from '@/components/dynamic/DynamicForm.vue'
 import BatchForm from '@/components/dynamic/BatchForm.vue'
+import DataDetailContent from '@/components/dynamic/DataDetailContent.vue'
 import { tableApi, layoutApi, dataApi, fileApi, excelApi, downloadBlob } from '@/api/meta'
 import { getApiBase, getToken } from '@/api/http'
 
@@ -157,9 +147,8 @@ const editingRecord = ref<any>(null)
 const editingDisplay = ref<any>(null)
 const detailVisible = ref(false)
 const detailRecord = ref<any>(null)
+const detailRelations = ref<any[]>([])
 const detailFileNames = ref<Record<string, string>>({})
-
-const detailGroups = computed(() => detailLayout.value?.groups || [])
 
 async function load() {
   loading.value = true
@@ -174,30 +163,9 @@ async function load() {
   }
 }
 
-function fieldLabel(fc: string): string {
-  return fields.value.find(f => f.fieldCode === fc)?.fieldName || fc
-}
-
-function fileField(fc: string): boolean {
-  const t = fields.value.find(f => f.fieldCode === fc)?.fieldType
-  return t === 'IMAGE' || t === 'FILE'
-}
-
 function fileIds(v: any): string[] {
   if (!v) return []
   try { const p = JSON.parse(v); return Array.isArray(p) ? p : [v] } catch { return [v] }
-}
-
-function fileUrl(fid: string): string {
-  return getApiBase() + fileApi.downloadUrl(fid) + '?X-Auth-Token=' + getToken()
-}
-
-function detailDisplay(record: any, fc: string): string {
-  const f = fields.value.find(x => x.fieldCode === fc)
-  if (f && (f.fieldType === 'RELATION' || f.fieldType === 'ENUM')) {
-    return record._display?.[fc] ?? record[fc] ?? '-'
-  }
-  return record[fc] ?? '-'
 }
 
 async function openForm(row?: any, formCode = 'DEFAULT', title?: string) {
@@ -217,7 +185,8 @@ async function openForm(row?: any, formCode = 'DEFAULT', title?: string) {
 
 function onCustom(payload: { button: any; row?: any }) {
   const b = payload.button
-  openForm(payload.row, b.formCode || 'DEFAULT', b.label)
+  const row = b.action === 'CREATE' ? undefined : payload.row
+  openForm(row, b.formCode || 'DEFAULT', b.label)
 }
 
 function onBatchSaved() {
@@ -246,12 +215,30 @@ async function saveRecord() {
 }
 
 async function openDetail(row: any) {
-  detailRecord.value = await dataApi.get(code.value, row.id)
+  const [record, relationDetail] = await Promise.all([
+    dataApi.get(code.value, row.id),
+    dataApi.relations(code.value, row.id)
+  ])
+  detailRecord.value = record
+  detailRelations.value = relationDetail.sections || []
   detailFileNames.value = {}
   const ids = new Set<string>()
-  for (const g of detailGroups.value) {
+  const fieldTypes = new Map(fields.value.map(field => [field.fieldCode, field.fieldType]))
+  for (const g of detailLayout.value?.groups || []) {
     for (const fc of g.fields || []) {
-      if (fileField(fc)) fileIds(detailRecord.value[fc]).forEach(id => ids.add(id))
+      if (['IMAGE', 'FILE'].includes(fieldTypes.get(fc))) fileIds(detailRecord.value[fc]).forEach(id => ids.add(id))
+    }
+  }
+  for (const section of detailRelations.value) {
+    for (const item of section.displayItems || []) {
+      if (['IMAGE', 'FILE'].includes(item.fieldType)) fileIds(item.value).forEach(id => ids.add(id))
+    }
+    for (const relationRow of section.rows || []) {
+      for (const column of section.columns || []) {
+        if (['IMAGE', 'FILE'].includes(column.fieldType)) {
+          fileIds(relationRow.values?.[column.key]).forEach(id => ids.add(id))
+        }
+      }
     }
   }
   await Promise.all([...ids].map(async id => {

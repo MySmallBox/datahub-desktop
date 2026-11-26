@@ -8,6 +8,7 @@ import com.datahub.engine.FieldType;
 import com.datahub.layout.entity.*;
 import com.datahub.layout.mapper.*;
 import com.datahub.metadata.DataTableService;
+import com.datahub.metadata.TableRelationService;
 import com.datahub.metadata.entity.SysDataField;
 import com.datahub.metadata.entity.SysDataTable;
 import com.datahub.system.OperationLogService;
@@ -25,19 +26,21 @@ public class LayoutService {
     private final ListLayoutMapper listMapper;
     private final ListLayoutItemMapper listItemMapper;
     private final DetailLayoutMapper detailMapper;
+    private final TableRelationService relationService;
     private final OperationLogService opLog;
     private final ButtonService buttonService;
 
     public LayoutService(DataTableService tableService, FormLayoutMapper formMapper,
                          FormLayoutItemMapper formItemMapper, ListLayoutMapper listMapper,
                          ListLayoutItemMapper listItemMapper, DetailLayoutMapper detailMapper,
-                         OperationLogService opLog, ButtonService buttonService) {
+                         TableRelationService relationService, OperationLogService opLog, ButtonService buttonService) {
         this.tableService = tableService;
         this.formMapper = formMapper;
         this.formItemMapper = formItemMapper;
         this.listMapper = listMapper;
         this.listItemMapper = listItemMapper;
         this.detailMapper = detailMapper;
+        this.relationService = relationService;
         this.opLog = opLog;
         this.buttonService = buttonService;
     }
@@ -342,39 +345,312 @@ public class LayoutService {
         opLog.log("LIST_ALTER", "TABLE", tableCode, t.id, "保存列表布局");
     }
 
-    public Map<String, Object> getDetail(String tableCode) {
-        SysDataTable t = tableService.requireTable(tableCode);
-        SysDetailLayout layout = detailMapper.selectOne(new QueryWrapper<SysDetailLayout>().eq("table_id", t.id));
-        if (layout != null) {
-            return JsonUtil.toMap(layout.config);
+    public List<Map<String, Object>> listDetails(String tableCode) {
+        SysDataTable table = tableService.requireTable(tableCode);
+        List<SysDetailLayout> layouts = detailMapper.selectList(new QueryWrapper<SysDetailLayout>()
+                .eq("table_id", table.id).orderByAsc("create_time"));
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (SysDetailLayout layout : layouts) {
+            Map<String, Object> config = JsonUtil.toMap(layout.config);
+            result.add(Map.of("detailCode", layout.detailCode, "detailName", layout.detailName,
+                    "columns", config.getOrDefault("columns", 2)));
         }
-        List<String> codes = userFields(t).stream().map(f -> f.fieldCode).toList();
-        Map<String, Object> def = new LinkedHashMap<>();
-        def.put("columns", 2);
-        def.put("groups", List.of(Map.of("title", "基本信息", "fields", codes)));
-        return def;
+        if (result.stream().noneMatch(item -> "DEFAULT".equals(item.get("detailCode")))) {
+            result.add(0, Map.of("detailCode", "DEFAULT", "detailName", "默认详情", "columns", 2));
+        }
+        return result;
+    }
+
+    @Transactional
+    public void createDetail(String tableCode, String detailCode, String detailName) {
+        validateDetailCode(detailCode);
+        if ("DEFAULT".equals(detailCode)) {
+            throw BizException.conflict("默认详情已存在");
+        }
+        SysDataTable table = tableService.requireTable(tableCode);
+        if (detailMapper.selectCount(new QueryWrapper<SysDetailLayout>()
+                .eq("table_id", table.id).eq("detail_code", detailCode)) > 0) {
+            throw BizException.conflict("详情编码已存在: " + detailCode);
+        }
+        String now = Ids.now();
+        SysDetailLayout layout = new SysDetailLayout();
+        layout.id = Ids.uuid();
+        layout.tableId = table.id;
+        layout.detailCode = detailCode;
+        layout.detailName = detailName == null || detailName.isBlank() ? detailCode : detailName.trim();
+        layout.config = JsonUtil.toJson(defaultDetailConfig());
+        layout.createTime = now;
+        layout.updateTime = now;
+        detailMapper.insert(layout);
+        opLog.log("FORM_ALTER", "TABLE", tableCode, table.id, "新建详情 " + detailCode);
+    }
+
+    @Transactional
+    public void deleteDetail(String tableCode, String detailCode) {
+        if ("DEFAULT".equals(detailCode)) {
+            throw BizException.forbidden("默认详情不可删除");
+        }
+        SysDataTable table = tableService.requireTable(tableCode);
+        SysDetailLayout layout = findDetailLayout(table.id, detailCode);
+        if (layout == null) {
+            throw BizException.notFound("详情不存在: " + detailCode);
+        }
+        detailMapper.deleteById(layout.id);
+        opLog.log("FORM_ALTER", "TABLE", tableCode, table.id, "删除详情 " + detailCode);
+    }
+
+    public Map<String, Object> getDetail(String tableCode) {
+        return getDetail(tableCode, "DEFAULT");
+    }
+
+    public Map<String, Object> getDetail(String tableCode, String detailCode) {
+        validateDetailCode(detailCode);
+        SysDataTable table = tableService.requireTable(tableCode);
+        SysDetailLayout layout = findDetailLayout(table.id, detailCode);
+        if (layout == null) {
+            if (!"DEFAULT".equals(detailCode)) {
+                throw BizException.notFound("详情不存在: " + detailCode);
+            }
+            return defaultDetailConfig();
+        }
+        Map<String, Object> result = new LinkedHashMap<>(JsonUtil.toMap(layout.config));
+        result.put("detailCode", layout.detailCode);
+        result.put("detailName", layout.detailName);
+        return result;
     }
 
     @Transactional
     public void saveDetail(String tableCode, Map<String, Object> config) {
-        SysDataTable t = tableService.requireTable(tableCode);
+        saveDetail(tableCode, "DEFAULT", config);
+    }
+
+    @Transactional
+    public void saveDetail(String tableCode, String detailCode, Map<String, Object> config) {
+        validateDetailCode(detailCode);
+        SysDataTable table = tableService.requireTable(tableCode);
+        Map<String, Object> normalized = normalizeDetailConfig(table, config);
         String now = Ids.now();
-        SysDetailLayout layout = detailMapper.selectOne(new QueryWrapper<SysDetailLayout>().eq("table_id", t.id));
+        SysDetailLayout layout = findDetailLayout(table.id, detailCode);
+        if (layout == null && !"DEFAULT".equals(detailCode)) {
+            throw BizException.notFound("详情不存在: " + detailCode);
+        }
         boolean isNew = layout == null;
         if (isNew) {
             layout = new SysDetailLayout();
             layout.id = Ids.uuid();
-            layout.tableId = t.id;
+            layout.tableId = table.id;
+            layout.detailCode = detailCode;
+            layout.detailName = "默认详情";
             layout.createTime = now;
         }
-        layout.config = JsonUtil.toJson(config);
+        if (config.get("detailName") instanceof String name && !name.isBlank()) {
+            layout.detailName = name.trim();
+        }
+        layout.config = JsonUtil.toJson(normalized);
         layout.updateTime = now;
         if (isNew) {
             detailMapper.insert(layout);
         } else {
             detailMapper.updateById(layout);
         }
-        opLog.log("FORM_ALTER", "TABLE", tableCode, t.id, "保存详情布局");
+        opLog.log("FORM_ALTER", "TABLE", tableCode, table.id, "保存详情布局 " + detailCode);
+    }
+
+    private SysDetailLayout findDetailLayout(String tableId, String detailCode) {
+        return detailMapper.selectOne(new QueryWrapper<SysDetailLayout>()
+                .eq("table_id", tableId).eq("detail_code", detailCode));
+    }
+
+    private void validateDetailCode(String detailCode) {
+        if (!"DEFAULT".equals(detailCode)
+                && (detailCode == null || !detailCode.matches("^[a-z][a-z0-9_]{0,30}$"))) {
+            throw BizException.badRequest("详情编码必须为小写字母开头，仅含小写字母/数字/下划线");
+        }
+    }
+
+    private Map<String, Object> defaultDetailConfig() {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("detailCode", "DEFAULT");
+        result.put("detailName", "默认详情");
+        result.put("columns", 2);
+        result.put("groups", List.of(Map.of(
+                "title", "基本信息", "items", List.of(), "fields", List.of(), "fieldSpans", Map.of())));
+        result.put("relations", Map.of());
+        result.put("relationLists", List.of());
+        return result;
+    }
+
+    private Map<String, Object> normalizeDetailConfig(SysDataTable table, Map<String, Object> config) {
+        int columns = config.get("columns") instanceof Number n ? n.intValue() : 2;
+        if (columns < 1 || columns > 7) {
+            throw BizException.badRequest("详情布局列数必须为 1-7");
+        }
+        if (!(config.get("groups") instanceof List<?> rawGroups) || rawGroups.isEmpty()) {
+            throw BizException.badRequest("详情布局至少需要一个分组");
+        }
+        Map<String, SysDataField> available = new HashMap<>();
+        for (SysDataField field : userFields(table)) {
+            if (!TableRelationService.isManagedField(field)) {
+                available.put(field.fieldCode, field);
+            }
+        }
+        Set<String> relationIds = relationService.relationsOf(table.tableCode).stream()
+                .map(relation -> relation.id).collect(java.util.stream.Collectors.toSet());
+        Set<String> usedFields = new HashSet<>();
+        Map<String, List<Map<String, Object>>> derivedRelationItems = new LinkedHashMap<>();
+        List<Map<String, Object>> groups = new ArrayList<>();
+        for (Object rawGroup : rawGroups) {
+            if (!(rawGroup instanceof Map<?, ?> group)) {
+                throw BizException.badRequest("详情分组格式不正确");
+            }
+            String title = group.get("title") instanceof String s && !s.isBlank() ? s : "基本信息";
+            List<?> rawItems;
+            if (group.get("items") != null) {
+                if (!(group.get("items") instanceof List<?> items)) {
+                    throw BizException.badRequest("详情字段配置格式不正确: " + title);
+                }
+                rawItems = items;
+            } else {
+                if (!(group.get("fields") instanceof List<?> fields)) {
+                    throw BizException.badRequest("详情分组字段格式不正确: " + title);
+                }
+                Object rawSpans = group.get("fieldSpans");
+                if (rawSpans != null && !(rawSpans instanceof Map<?, ?>)) {
+                    throw BizException.badRequest("详情字段占用列数格式不正确: " + title);
+                }
+                Map<?, ?> spans = rawSpans instanceof Map<?, ?> m ? m : Map.of();
+                rawItems = fields.stream().map(fieldCode -> {
+                    String code = Objects.toString(fieldCode, "");
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("kind", "FIELD");
+                    item.put("fieldCode", code);
+                    item.put("span", spans.get(code));
+                    return item;
+                }).toList();
+            }
+            List<Map<String, Object>> items = new ArrayList<>();
+            List<String> fieldCodes = new ArrayList<>();
+            Map<String, Object> fieldSpans = new LinkedHashMap<>();
+            for (Object rawItem : rawItems) {
+                if (!(rawItem instanceof Map<?, ?> item)) {
+                    throw BizException.badRequest("详情字段配置格式不正确: " + title);
+                }
+                String kind = Objects.toString(item.get("kind"), "FIELD");
+                int span = item.get("span") instanceof Number n ? n.intValue() : 1;
+                if (span < 1 || span > columns) {
+                    throw BizException.badRequest("详情字段占用列数必须为 1-" + columns + ": " + title);
+                }
+                Map<String, Object> normalized = new LinkedHashMap<>();
+                normalized.put("kind", kind);
+                normalized.put("span", span);
+                String label = Objects.toString(item.get("label"), "").trim();
+                if (!label.isEmpty()) normalized.put("label", label);
+                if ("FIELD".equals(kind)) {
+                    String fieldCode = Objects.toString(item.get("fieldCode"), "");
+                    if (!available.containsKey(fieldCode)) {
+                        throw BizException.badRequest("详情字段不存在或不可用: " + fieldCode);
+                    }
+                    if (!usedFields.add(fieldCode)) {
+                        throw BizException.badRequest("详情字段不能重复: " + fieldCode);
+                    }
+                    normalized.put("fieldCode", fieldCode);
+                    fieldCodes.add(fieldCode);
+                    fieldSpans.put(fieldCode, span);
+                } else if ("RELATION_FIELD".equals(kind)) {
+                    String relationId = Objects.toString(item.get("relationId"), "");
+                    if (!relationIds.contains(relationId)) {
+                        throw BizException.badRequest("详情字段包含无关表关联: " + relationId);
+                    }
+                    String tableCode = Objects.toString(item.get("tableCode"), "");
+                    String fieldCode = Objects.toString(item.get("fieldCode"), "");
+                    if (tableCode.isBlank() || fieldCode.isBlank()) {
+                        throw BizException.badRequest("关联详情字段格式不正确: " + relationId);
+                    }
+                    normalized.put("relationId", relationId);
+                    normalized.put("tableCode", tableCode);
+                    normalized.put("fieldCode", fieldCode);
+                    Map<String, Object> relationItem = new LinkedHashMap<>();
+                    relationItem.put("tableCode", tableCode);
+                    relationItem.put("fieldCode", fieldCode);
+                    if (!label.isEmpty()) relationItem.put("label", label);
+                    derivedRelationItems.computeIfAbsent(relationId, key -> new ArrayList<>()).add(relationItem);
+                } else {
+                    throw BizException.badRequest("未知详情字段类型: " + kind);
+                }
+                items.add(normalized);
+            }
+            Map<String, Object> normalizedGroup = new LinkedHashMap<>();
+            normalizedGroup.put("title", title);
+            normalizedGroup.put("items", items);
+            normalizedGroup.put("fields", fieldCodes);
+            normalizedGroup.put("fieldSpans", fieldSpans);
+            groups.add(normalizedGroup);
+        }
+
+        Object rawRelations = config.get("relations");
+        if (rawRelations != null && !(rawRelations instanceof Map<?, ?>)) {
+            throw BizException.badRequest("关联详情配置格式不正确");
+        }
+        Map<?, ?> relationConfigs = rawRelations instanceof Map<?, ?> m ? m : Map.of();
+        Set<String> configuredRelationIds = new LinkedHashSet<>(relationConfigs.keySet().stream()
+                .map(Objects::toString).toList());
+        configuredRelationIds.addAll(derivedRelationItems.keySet());
+        Map<String, Object> normalizedRelations = new LinkedHashMap<>();
+        for (String relationId : configuredRelationIds) {
+            if (!relationIds.contains(relationId)) {
+                throw BizException.badRequest("关联详情配置包含无关表关联: " + relationId);
+            }
+            Object rawConfig = relationConfigs.get(relationId);
+            if (rawConfig != null && !(rawConfig instanceof Map<?, ?>)) {
+                throw BizException.badRequest("关联详情配置格式不正确: " + relationId);
+            }
+            Map<?, ?> relationConfig = rawConfig instanceof Map<?, ?> m ? m : Map.of();
+            Object displayItems = derivedRelationItems.containsKey(relationId)
+                    ? derivedRelationItems.get(relationId) : relationConfig.get("displayItems");
+            normalizedRelations.put(relationId, relationService.normalizeDetailRelationConfig(
+                    relationId, displayItems, relationConfig.get("childItems")));
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("columns", columns);
+        result.put("groups", groups);
+        result.put("relations", normalizedRelations);
+        result.put("relationLists", normalizeRelationLists(config.get("relationLists"), relationIds));
+        return result;
+    }
+
+    private List<Map<String, Object>> normalizeRelationLists(Object raw, Set<String> relationIds) {
+        if (raw == null) return List.of();
+        if (!(raw instanceof List<?> list)) {
+            throw BizException.badRequest("关联列表配置格式不正确");
+        }
+        List<Map<String, Object>> result = new ArrayList<>();
+        Set<String> used = new HashSet<>();
+        for (Object value : list) {
+            if (!(value instanceof Map<?, ?> item)) {
+                throw BizException.badRequest("关联列表配置格式不正确");
+            }
+            String relationId = Objects.toString(item.get("relationId"), "");
+            if (!relationIds.contains(relationId)) {
+                throw BizException.badRequest("关联列表包含无关表关联: " + relationId);
+            }
+            if (!used.add(relationId)) {
+                throw BizException.badRequest("同一表关联不能重复配置列表: " + relationId);
+            }
+            String title = Objects.toString(item.get("title"), "").trim();
+            if (title.length() > 50) {
+                throw BizException.badRequest("关联列表标题不能超过 50 个字符");
+            }
+            Map<String, Object> normalized = new LinkedHashMap<>();
+            normalized.put("relationId", relationId);
+            normalized.put("title", title);
+            normalized.put("visible", boolValue(item.get("visible"), true));
+            result.add(normalized);
+        }
+        return result;
+    }
+
+    private boolean boolValue(Object v, boolean def) {
+        return v == null ? def : boolInt(v, def) == 1;
     }
 
     private Integer boolInt(Object v, boolean def) {

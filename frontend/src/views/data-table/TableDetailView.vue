@@ -13,7 +13,7 @@
       <div class="detail-tab-list" role="tablist" aria-label="表结构配置">
         <button v-for="item in tabs" :key="item.value" type="button" role="tab"
                 class="detail-tab" :class="{ active: tab === item.value }"
-                :aria-selected="tab === item.value" @click="tab = item.value">
+                :aria-selected="tab === item.value" @click="selectTab(item.value)">
           {{ item.label }}
         </button>
       </div>
@@ -23,6 +23,9 @@
             <el-icon><Plus /></el-icon>&nbsp;新增字段
           </el-button>
         </template>
+        <template v-else-if="tab === 'relations'">
+          <el-button size="small" type="primary" plain @click="relationPanelRef?.openCreate()">新增关联</el-button>
+        </template>
         <template v-else-if="tab === 'form'">
           <el-button size="small" @click="formDesignerRef?.preview()">预览</el-button>
           <el-button size="small" type="primary" :loading="formDesignerRef?.saving"
@@ -31,6 +34,11 @@
         <template v-else-if="tab === 'list'">
           <el-button size="small" type="primary" :loading="listDesignerRef?.saving"
                      @click="listDesignerRef?.save()">保存布局</el-button>
+        </template>
+        <template v-else-if="tab === 'detail'">
+          <el-button size="small" @click="detailDesignerRef?.preview()">预览</el-button>
+          <el-button size="small" type="primary" :loading="detailDesignerRef?.saving"
+                     @click="detailDesignerRef?.save()">保存详情布局</el-button>
         </template>
         <template v-else-if="tab === 'buttons'">
           <el-button size="small" type="primary" plain @click="buttonPanelRef?.openCustom()">新建自定义按钮</el-button>
@@ -68,9 +76,12 @@
             </template>
           </el-table-column>
           <el-table-column prop="description" label="描述" min-width="140" show-overflow-tooltip />
-          <el-table-column label="操作" width="140" fixed="right">
+          <el-table-column label="操作" width="160" fixed="right">
             <template #default="{ row }">
-              <template v-if="!row.isSystem">
+              <template v-if="row.tableRelationManaged">
+                <el-button size="small" type="primary" link @click="tab = 'relations'">关联管理</el-button>
+              </template>
+              <template v-else-if="!row.isSystem">
                 <el-button size="small" type="primary" link @click="openField(row)">编辑</el-button>
                 <el-button size="small" type="danger" link @click="removeField(row)">删除</el-button>
               </template>
@@ -81,11 +92,17 @@
       </el-card>
     </section>
 
+    <section v-if="mountedTabs.includes('relations')" v-show="tab === 'relations'" class="detail-tab-content">
+      <TableRelationConfigView ref="relationPanelRef" :table-code="code" />
+    </section>
     <section v-if="mountedTabs.includes('form')" v-show="tab === 'form'" class="detail-tab-content">
       <FormDesignerView ref="formDesignerRef" embedded hide-actions />
     </section>
     <section v-if="mountedTabs.includes('list')" v-show="tab === 'list'" class="detail-tab-content">
       <ListDesignerView ref="listDesignerRef" embedded />
+    </section>
+    <section v-if="mountedTabs.includes('detail')" v-show="tab === 'detail'" class="detail-tab-content">
+      <DetailDesignerView ref="detailDesignerRef" :table-code="code" embedded hide-actions />
     </section>
     <section v-if="mountedTabs.includes('buttons')" v-show="tab === 'buttons'" class="detail-tab-content">
       <ButtonConfigPanel ref="buttonPanelRef" :table-code="code" hide-save hide-custom />
@@ -350,23 +367,28 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { tableApi, dictApi, fileApi, FIELD_TYPES, fieldTypeLabel } from '@/api/meta'
 import { getApiBase, getToken } from '@/api/http'
 import ButtonConfigPanel from '@/components/button/ButtonConfigPanel.vue'
+import DetailDesignerView from '@/views/data-table/DetailDesignerView.vue'
 import FormDesignerView from '@/views/form-designer/FormDesignerView.vue'
 import ListDesignerView from '@/views/list-designer/ListDesignerView.vue'
+import TableRelationConfigView from '@/views/data-table/TableRelationConfigView.vue'
 
 const route = useRoute()
+const router = useRouter()
 const code = computed(() => route.params.code as string)
 const loading = ref(false)
 const saving = ref(false)
 const tab = ref('fields')
 const tabs = [
   { label: '字段管理', value: 'fields' },
+  { label: '表关联', value: 'relations' },
   { label: '表单设计', value: 'form' },
   { label: '列表设计', value: 'list' },
+  { label: '详情设计', value: 'detail' },
   { label: '按钮管理', value: 'buttons' },
   { label: '索引设置', value: 'indexes' },
   { label: '文件', value: 'files' }
@@ -374,17 +396,31 @@ const tabs = [
 const mountedTabs = ref(['fields'])
 const formDesignerRef = ref<any>(null)
 const listDesignerRef = ref<any>(null)
+const detailDesignerRef = ref<any>(null)
 const buttonPanelRef = ref<any>(null)
+const relationPanelRef = ref<any>(null)
+watch(() => route.query.tab, value => {
+  if (typeof value === 'string' && tabs.some(item => item.value === value)) tab.value = value
+}, { immediate: true })
 watch(tab, value => {
   if (!mountedTabs.value.includes(value)) mountedTabs.value.push(value)
 }, { immediate: true })
+
+function selectTab(value: string) {
+  tab.value = value
+  if (route.query.tab !== value) {
+    router.replace({ query: { ...route.query, tab: value } })
+  }
+}
 const detail = ref<any>(null)
 const dicts = ref<any[]>([])
 const allTables = ref<any[]>([])
 
 const table = computed(() => detail.value?.table)
-const fields = computed<any[]>(() => (detail.value?.fields || []).map((f: any) => ({ ...f.field, relation: f.relation, serial: f.serial })))
-const userFields = computed(() => fields.value.filter(f => !f.isSystem))
+const fields = computed<any[]>(() => (detail.value?.fields || []).map((f: any) => ({
+  ...f.field, relation: f.relation, serial: f.serial, tableRelationManaged: f.tableRelationManaged
+})))
+const userFields = computed(() => fields.value.filter(f => !f.isSystem && !f.tableRelationManaged))
 const indexes = computed(() => detail.value?.indexes || [])
 const otherTables = computed(() => allTables.value.filter(t => t.tableCode !== code.value))
 const relationTargetFields = computed(() =>
@@ -430,6 +466,10 @@ function parseCodes(json: string): string[] {
 }
 
 function openField(row?: any) {
+  if (row?.tableRelationManaged) {
+    ElMessage.warning('表关联维护字段请在表关联中管理')
+    return
+  }
   editingField.value = row || null
   if (row) {
     fieldForm.value = {

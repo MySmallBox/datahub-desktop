@@ -13,11 +13,14 @@ public class TableController {
     private final DataTableService tableService;
     private final DataFieldService fieldService;
     private final DataIndexService indexService;
+    private final TableRelationService tableRelationService;
 
-    public TableController(DataTableService tableService, DataFieldService fieldService, DataIndexService indexService) {
+    public TableController(DataTableService tableService, DataFieldService fieldService,
+                           DataIndexService indexService, TableRelationService tableRelationService) {
         this.tableService = tableService;
         this.fieldService = fieldService;
         this.indexService = indexService;
+        this.tableRelationService = tableRelationService;
     }
 
     @GetMapping
@@ -67,6 +70,37 @@ public class TableController {
     public ApiResponse<Object> deleteField(@PathVariable String code, @PathVariable String fieldCode,
                                            @RequestParam(defaultValue = "false") boolean confirm) {
         return ApiResponse.ok(fieldService.delete(code, fieldCode, confirm));
+    }
+
+    @GetMapping("/{code}/relations")
+    public ApiResponse<Object> relations(@PathVariable String code) {
+        return ApiResponse.ok(tableRelationService.list(code));
+    }
+
+    @PostMapping("/{code}/relations")
+    public ApiResponse<Map<String, Object>> createRelation(@PathVariable String code,
+                                                           @RequestBody Map<String, Object> payload) {
+        return ApiResponse.ok(tableRelationService.create(code, payload));
+    }
+
+    @PutMapping("/{code}/relations/{relationId}")
+    public ApiResponse<Map<String, Object>> updateRelation(@PathVariable String code,
+                                                           @PathVariable String relationId,
+                                                           @RequestBody Map<String, Object> payload) {
+        return ApiResponse.ok(tableRelationService.update(code, relationId, payload));
+    }
+
+    @PutMapping("/{code}/relations/{relationId}/owner-field")
+    public ApiResponse<Map<String, Object>> updateRelationOwnerField(@PathVariable String code,
+                                                                     @PathVariable String relationId,
+                                                                     @RequestBody Map<String, Object> payload) {
+        return ApiResponse.ok(tableRelationService.updateOwnerField(code, relationId, payload));
+    }
+
+    @DeleteMapping("/{code}/relations/{relationId}")
+    public ApiResponse<Void> deleteRelation(@PathVariable String code, @PathVariable String relationId) {
+        tableRelationService.delete(code, relationId);
+        return ApiResponse.ok();
     }
 
     @GetMapping("/{code}/indexes")

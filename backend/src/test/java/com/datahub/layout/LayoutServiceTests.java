@@ -2,6 +2,7 @@ package com.datahub.layout;
 
 import com.datahub.common.BizException;
 import com.datahub.metadata.DataTableService;
+import com.datahub.metadata.TableRelationService;
 import com.datahub.metadata.dto.TableDtos.CreateTableRequest;
 import com.datahub.metadata.dto.TableDtos.FieldRequest;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,6 +41,8 @@ class LayoutServiceTests {
     @Autowired
     DataTableService tableService;
     @Autowired
+    TableRelationService relationService;
+    @Autowired
     JdbcTemplate jdbc;
 
     @BeforeEach
@@ -77,7 +80,16 @@ class LayoutServiceTests {
         Map<?, ?> btn = (Map<?, ?>) list.get("buttonConfig");
         assertTrue(((List<?>) btn.get("top")).isEmpty(), "默认顶部按钮应为空");
         assertTrue(((List<?>) btn.get("row")).isEmpty(), "默认行按钮应为空");
-        assertNotNull(layoutService.getDetail("LAYTEST").get("groups"));
+        jdbc.update("DELETE FROM sys_detail_layout WHERE table_id = (SELECT id FROM sys_data_table WHERE table_code = 'LAYTEST')");
+        Map<String, Object> detailLayout = layoutService.getDetail("LAYTEST");
+        assertEquals(2, detailLayout.get("columns"));
+        List<?> groups = (List<?>) detailLayout.get("groups");
+        assertFalse(groups.isEmpty());
+        Map<?, ?> group = (Map<?, ?>) groups.get(0);
+        assertEquals(List.of(), group.get("fields"));
+        assertEquals(Map.of(), group.get("fieldSpans"));
+        assertEquals(Map.of(), detailLayout.get("relations"));
+        assertEquals(List.of(), detailLayout.get("relationLists"));
     }
 
     @Test
@@ -140,8 +152,145 @@ class LayoutServiceTests {
         assertEquals(List.of("name"), list.get("keywordFields"));
         assertEquals(List.of(Map.of("fieldCode", "name", "dir", "ASC")), list.get("defaultSort"));
 
-        layoutService.saveDetail("LAYTEST", Map.of("columns", 1,
-                "groups", List.of(Map.of("title", "全部", "fields", List.of("name", "memo")))));
-        assertEquals(1, layoutService.getDetail("LAYTEST").get("columns"));
+        layoutService.saveDetail("LAYTEST", Map.of("columns", 3,
+                "groups", List.of(Map.of(
+                        "title", "全部",
+                        "fields", List.of("name", "memo"),
+                        "fieldSpans", Map.of("name", 2, "memo", 3)))));
+        Map<String, Object> savedDetail = layoutService.getDetail("LAYTEST");
+        assertEquals(3, savedDetail.get("columns"));
+        Map<?, ?> savedGroup = (Map<?, ?>) ((List<?>) savedDetail.get("groups")).get(0);
+        assertEquals(List.of("name", "memo"), savedGroup.get("fields"));
+        assertEquals(Map.of("name", 2, "memo", 3), savedGroup.get("fieldSpans"));
+    }
+
+    @Test
+    void multipleDetailsAreIndependentAndDefaultIsProtected() {
+        layoutService.createDetail("LAYTEST", "compact", "精简详情");
+        assertThrows(BizException.class, () -> layoutService.createDetail("LAYTEST", "compact", "重复详情"));
+        assertThrows(BizException.class, () -> layoutService.createDetail("LAYTEST", "Invalid", "无效编码"));
+        assertThrows(BizException.class, () -> layoutService.createDetail("LAYTEST", "DEFAULT", "默认详情"));
+        try {
+            layoutService.saveDetail("LAYTEST", "compact", Map.of(
+                    "detailName", "精简详情", "columns", 4,
+                    "groups", List.of(Map.of("title", "摘要", "items", List.of(
+                            Map.of("kind", "FIELD", "fieldCode", "name", "span", 3))))));
+            Map<String, Object> compact = layoutService.getDetail("LAYTEST", "compact");
+            assertEquals("compact", compact.get("detailCode"));
+            assertEquals("精简详情", compact.get("detailName"));
+            assertEquals(4, compact.get("columns"));
+            assertEquals("DEFAULT", layoutService.getDetail("LAYTEST").get("detailCode"));
+            assertEquals(2, layoutService.getDetail("LAYTEST").get("columns"));
+            assertTrue(layoutService.listDetails("LAYTEST").stream()
+                    .anyMatch(item -> "compact".equals(item.get("detailCode"))));
+            assertThrows(BizException.class, () -> layoutService.saveDetail("LAYTEST", "missing", Map.of(
+                    "columns", 2, "groups", List.of(Map.of("items", List.of())))));
+        } finally {
+            layoutService.deleteDetail("LAYTEST", "compact");
+        }
+        assertThrows(BizException.class, () -> layoutService.getDetail("LAYTEST", "compact"));
+        assertThrows(BizException.class, () -> layoutService.deleteDetail("LAYTEST", "DEFAULT"));
+    }
+
+    @Test
+    void unifiedDetailItemsKeepOrderAndLegacyFieldsCompatible() {
+        layoutService.saveDetail("LAYTEST", Map.of("columns", 3,
+                "groups", List.of(Map.of("title", "混合顺序", "items", List.of(
+                        Map.of("kind", "FIELD", "fieldCode", "memo", "label", "详细备注", "span", 2),
+                        Map.of("kind", "FIELD", "fieldCode", "name", "span", 1))))));
+        Map<?, ?> group = (Map<?, ?>) ((List<?>) layoutService.getDetail("LAYTEST").get("groups")).get(0);
+        List<?> items = (List<?>) group.get("items");
+        assertEquals("memo", ((Map<?, ?>) items.get(0)).get("fieldCode"));
+        assertEquals("name", ((Map<?, ?>) items.get(1)).get("fieldCode"));
+        assertEquals("详细备注", ((Map<?, ?>) items.get(0)).get("label"));
+        assertEquals(List.of("memo", "name"), group.get("fields"));
+        assertEquals(Map.of("name", 1, "memo", 2), group.get("fieldSpans"));
+        assertThrows(BizException.class, () -> layoutService.saveDetail("LAYTEST", Map.of("columns", 2,
+                "groups", List.of(Map.of("items", List.of(
+                        Map.of("kind", "FIELD", "fieldCode", "name"),
+                        Map.of("kind", "FIELD", "fieldCode", "name")))))));
+        assertThrows(BizException.class, () -> layoutService.saveDetail("LAYTEST", Map.of("columns", 2,
+                "groups", List.of(Map.of("items", List.of(
+                        Map.of("kind", "UNKNOWN", "fieldCode", "name")))))));
+    }
+
+    @Test
+    void detailLayoutValidatesFieldsAndSpans() {
+        layoutService.saveDetail("LAYTEST", Map.of("columns", 2,
+                "groups", List.of(Map.of("title", "基本信息", "fields", List.of("name", "memo")))));
+        Map<?, ?> legacyGroup = (Map<?, ?>) ((List<?>) layoutService.getDetail("LAYTEST").get("groups")).get(0);
+        assertEquals(Map.of("name", 1, "memo", 1), legacyGroup.get("fieldSpans"));
+
+        assertThrows(BizException.class, () -> layoutService.saveDetail("LAYTEST", Map.of("columns", 0,
+                "groups", List.of(Map.of("fields", List.of("name"))))));
+        assertThrows(BizException.class, () -> layoutService.saveDetail("LAYTEST", Map.of("columns", 8,
+                "groups", List.of(Map.of("fields", List.of("name"))))));
+        layoutService.saveDetail("LAYTEST", Map.of("columns", 7,
+                "groups", List.of(Map.of("fields", List.of("name"), "fieldSpans", Map.of("name", 7)))));
+        assertEquals(7, layoutService.getDetail("LAYTEST").get("columns"));
+        layoutService.saveDetail("LAYTEST", Map.of("columns", 2,
+                "groups", List.of(Map.of("fields", List.of("name")))));
+        assertThrows(BizException.class, () -> layoutService.saveDetail("LAYTEST", Map.of("columns", 2,
+                "groups", List.of(Map.of("fields", List.of("missing"))))));
+        assertThrows(BizException.class, () -> layoutService.saveDetail("LAYTEST", Map.of("columns", 2,
+                "groups", List.of(Map.of("fields", List.of("name"), "fieldSpans", Map.of("name", 3))))));
+        assertThrows(BizException.class, () -> layoutService.saveDetail("LAYTEST", Map.of("columns", 2,
+                "groups", List.of(
+                        Map.of("title", "第一组", "fields", List.of("name")),
+                        Map.of("title", "第二组", "fields", List.of("name"))))));
+        assertEquals(2, layoutService.getDetail("LAYTEST").get("columns"));
+    }
+
+    @Test
+    void relationListsValidateOwnershipOrderAndVisibility() {
+        if (tableService.list().stream().noneMatch(table -> "LAYRELATED".equals(table.tableCode))) {
+            CreateTableRequest related = new CreateTableRequest();
+            related.tableName = "关联列表测试";
+            related.tableCode = "LAYRELATED";
+            FieldRequest title = new FieldRequest();
+            title.fieldName = "标题";
+            title.fieldCode = "title";
+            title.fieldType = "TEXT";
+            related.fields = List.of(title);
+            tableService.create(related);
+        }
+        Map<String, Object> relation = relationService.create("LAYTEST", Map.of(
+                "targetTableCode", "LAYRELATED", "relationType", "ONE_TO_MANY"));
+        String relationId = (String) relation.get("id");
+        try {
+            layoutService.saveDetail("LAYTEST", Map.of("columns", 2,
+                    "groups", List.of(Map.of("items", List.of())),
+                    "relationLists", List.of(Map.of(
+                            "relationId", relationId, "title", "  子表数据  ", "visible", 0))));
+            List<?> saved = (List<?>) layoutService.getDetail("LAYTEST").get("relationLists");
+            assertEquals(1, saved.size());
+            Map<?, ?> item = (Map<?, ?>) saved.get(0);
+            assertEquals(relationId, item.get("relationId"));
+            assertEquals("子表数据", item.get("title"));
+            assertEquals(false, item.get("visible"));
+
+            layoutService.saveDetail("LAYTEST", Map.of("columns", 2,
+                    "groups", List.of(Map.of("items", List.of())),
+                    "relationLists", List.of(Map.of("relationId", relationId, "visible", true))));
+            assertEquals(true, ((Map<?, ?>) ((List<?>) layoutService.getDetail("LAYTEST").get("relationLists")).get(0)).get("visible"));
+
+            assertThrows(BizException.class, () -> layoutService.saveDetail("LAYTEST", Map.of("columns", 2,
+                    "groups", List.of(Map.of("items", List.of())),
+                    "relationLists", List.of(
+                            Map.of("relationId", relationId),
+                            Map.of("relationId", relationId)))));
+            assertThrows(BizException.class, () -> layoutService.saveDetail("LAYTEST", Map.of("columns", 2,
+                    "groups", List.of(Map.of("items", List.of())),
+                    "relationLists", List.of(Map.of("relationId", "missing")))));
+            assertThrows(BizException.class, () -> layoutService.saveDetail("LAYTEST", Map.of("columns", 2,
+                    "groups", List.of(Map.of("items", List.of())),
+                    "relationLists", List.of(Map.of("relationId", relationId, "title", "x".repeat(51))))));
+            assertThrows(BizException.class, () -> layoutService.saveDetail("LAYTEST", Map.of("columns", 2,
+                    "groups", List.of(Map.of("items", List.of())),
+                    "relationLists", Map.of("relationId", relationId))));
+        } finally {
+            relationService.delete("LAYRELATED", relationId);
+            tableService.delete("LAYRELATED", true);
+        }
     }
 }

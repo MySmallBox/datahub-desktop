@@ -75,6 +75,9 @@ public class DataFieldService {
         if (Integer.valueOf(1).equals(f.isSystem)) {
             throw BizException.forbidden("系统字段不允许修改: " + fieldCode);
         }
+        if (isTableRelationOwner(f.id)) {
+            throw BizException.forbidden("表关联维护字段不允许直接修改，请在表关联管理中操作: " + fieldCode);
+        }
         String newCode = req.newFieldCode == null || req.newFieldCode.isBlank()
                 ? f.fieldCode : SqlNames.normalizeFieldCode(req.newFieldCode);
         boolean codeChanged = !newCode.equals(f.fieldCode);
@@ -229,6 +232,9 @@ public class DataFieldService {
         if (Integer.valueOf(1).equals(f.isSystem)) {
             throw BizException.forbidden("系统字段不允许删除: " + fieldCode);
         }
+        if (isTableRelationOwner(f.id)) {
+            throw BizException.forbidden("表关联维护字段不允许直接删除，请先删除对应表关联: " + fieldCode);
+        }
         Integer refs = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM sys_data_relation WHERE target_field_id=? OR display_field_ids LIKE ?",
                 Integer.class, f.id, "%\"" + fieldCode + "\"%");
@@ -257,6 +263,12 @@ public class DataFieldService {
         fieldMapper.deleteById(f.id);
         opLog.log("TABLE_ALTER", "TABLE", tableCode, t.id, "删除字段 " + fieldCode);
         return tableService.detail(tableCode);
+    }
+
+    private boolean isTableRelationOwner(String fieldId) {
+        Integer count = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM sys_table_relation WHERE owner_field_id=?", Integer.class, fieldId);
+        return count != null && count > 0;
     }
 
     private SysDataField copy(SysDataField src) {

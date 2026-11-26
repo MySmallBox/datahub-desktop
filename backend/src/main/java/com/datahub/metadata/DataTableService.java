@@ -50,6 +50,14 @@ public class DataTableService {
         return t;
     }
 
+    public SysDataTable requireTableById(String id) {
+        SysDataTable t = tableMapper.selectById(id);
+        if (t == null) {
+            throw BizException.notFound("数据表不存在: " + id);
+        }
+        return t;
+    }
+
     public List<SysDataField> fieldsOf(String tableId) {
         return fieldMapper.selectList(new QueryWrapper<SysDataField>()
                 .eq("table_id", tableId).orderByAsc("sort_no"));
@@ -74,6 +82,7 @@ public class DataTableService {
         for (SysDataField f : fieldsOf(t.id)) {
             Map<String, Object> fm = new LinkedHashMap<>();
             fm.put("field", f);
+            fm.put("tableRelationManaged", TableRelationService.isManagedField(f));
             if (FieldType.of(f.fieldType) == FieldType.RELATION) {
                 fm.put("relation", relationDetail(f.id));
             }
@@ -315,6 +324,15 @@ public class DataTableService {
                         "WHERE r.target_table_id = ?", t.id);
         for (Map<String, Object> ref : refs) {
             deps.add("数据表 " + ref.get("table_code") + " 的关联字段 " + ref.get("field_code"));
+        }
+        List<Map<String, Object>> tableRelations = jdbc.queryForList(
+                "SELECT r.id, s.table_code AS source_code, t.table_code AS target_code " +
+                        "FROM sys_table_relation r " +
+                        "JOIN sys_data_table s ON r.source_table_id=s.id " +
+                        "JOIN sys_data_table t ON r.target_table_id=t.id " +
+                        "WHERE r.source_table_id=? OR r.target_table_id=?", t.id, t.id);
+        for (Map<String, Object> relation : tableRelations) {
+            deps.add("表关联 " + relation.get("source_code") + " → " + relation.get("target_code"));
         }
         Integer menus = jdbc.queryForObject("SELECT COUNT(*) FROM sys_menu WHERE target_type='TABLE' AND target_id=?",
                 Integer.class, t.id);

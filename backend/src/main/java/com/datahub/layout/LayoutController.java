@@ -47,6 +47,36 @@ public class LayoutController {
         return ApiResponse.ok();
     }
 
+    @GetMapping("/details")
+    public ApiResponse<Object> listDetails(@PathVariable String tableCode) {
+        return ApiResponse.ok(service.listDetails(tableCode));
+    }
+
+    @PostMapping("/details")
+    public ApiResponse<Void> createDetail(@PathVariable String tableCode, @RequestBody Map<String, String> body) {
+        service.createDetail(tableCode, body.get("detailCode"), body.get("detailName"));
+        return ApiResponse.ok();
+    }
+
+    @GetMapping("/details/{detailCode}")
+    public ApiResponse<Map<String, Object>> getDetailByCode(@PathVariable String tableCode,
+                                                            @PathVariable String detailCode) {
+        return ApiResponse.ok(service.getDetail(tableCode, detailCode));
+    }
+
+    @PutMapping("/details/{detailCode}")
+    public ApiResponse<Void> saveDetailByCode(@PathVariable String tableCode, @PathVariable String detailCode,
+                                              @RequestBody Map<String, Object> payload) {
+        service.saveDetail(tableCode, detailCode, payload);
+        return ApiResponse.ok();
+    }
+
+    @DeleteMapping("/details/{detailCode}")
+    public ApiResponse<Void> deleteDetail(@PathVariable String tableCode, @PathVariable String detailCode) {
+        service.deleteDetail(tableCode, detailCode);
+        return ApiResponse.ok();
+    }
+
     @GetMapping("/buttons")
     public ApiResponse<Object> buttons(@PathVariable String tableCode) {
         return ApiResponse.ok(buttonService.list(tableCode));
