@@ -1,6 +1,6 @@
 <template>
   <div v-loading="loading">
-    <div class="designer-toolbar">
+    <div class="designer-toolbar" :class="{ embedded: embedded }">
       <div class="toolbar-left">
         <el-page-header v-if="!embedded" @back="$router.push('/admin/tables')">
           <template #content>表单设计：{{ tableName }}</template>
@@ -21,7 +21,7 @@
           <el-radio-button :value="4">四列</el-radio-button>
         </el-radio-group>
       </div>
-      <div class="toolbar-right">
+      <div v-if="!props.hideActions" class="toolbar-right">
         <el-button size="small" @click="previewVisible = true">预览</el-button>
         <el-button size="small" type="primary" :loading="saving" @click="save">保存布局</el-button>
       </div>
@@ -187,7 +187,7 @@ import DynamicForm from '@/components/dynamic/DynamicForm.vue'
 
 const route = useRoute()
 const code = computed(() => route.params.code as string)
-const props = defineProps<{ embedded?: boolean }>()
+const props = defineProps<{ embedded?: boolean; hideActions?: boolean }>()
 const embedded = computed(() => !!props.embedded)
 const loading = ref(false)
 const saving = ref(false)
@@ -295,11 +295,18 @@ async function save() {
   }
 }
 
+function preview() {
+  previewVisible.value = true
+}
+
+defineExpose({ save, preview, saving })
+
 onMounted(load)
 </script>
 
 <style scoped>
 .designer-toolbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: flex-start; gap: 12px; background: #f5f7fa; padding: 10px 0; }
+.designer-toolbar.embedded { position: static; }
 .toolbar-left { flex: 1; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .toolbar-right { display: flex; gap: 8px; margin-left: auto; flex-shrink: 0; }
 .pane { min-height: 420px; }

@@ -1,6 +1,6 @@
 <template>
   <div v-loading="loading">
-    <div class="designer-toolbar">
+    <div v-if="!embedded" class="designer-toolbar">
       <div class="toolbar-left">
         <el-page-header v-if="!embedded" @back="$router.push('/admin/tables')">
           <template #content>列表设计：{{ tableName }}</template>
@@ -250,6 +250,8 @@ async function save() {
     saving.value = false
   }
 }
+
+defineExpose({ save, saving })
 
 onMounted(load)
 </script>

@@ -3,7 +3,7 @@
     <div class="panel-bar">
       <span style="font-weight: 600">按钮配置</span>
       <span style="color: #909399; font-size: 12px">从待选区拖入左右两区启用；点击已启用按钮配置样式/颜色/条件</span>
-      <el-button size="small" type="primary" plain @click="openCustom">新建自定义按钮</el-button>
+      <el-button v-if="!props.hideCustom" size="small" type="primary" plain @click="openCustom">新建自定义按钮</el-button>
       <el-button v-if="!hideSave" size="small" type="primary" :loading="saving" @click="save">保存按钮配置</el-button>
     </div>
 
@@ -148,7 +148,7 @@ import { ElMessage } from 'element-plus'
 import draggable from 'vuedraggable'
 import { tableApi, layoutApi } from '@/api/meta'
 
-const props = defineProps<{ tableCode: string; hideSave?: boolean }>()
+const props = defineProps<{ tableCode: string; hideSave?: boolean; hideCustom?: boolean }>()
 
 const STYLES = [
   { value: 'solid', label: '实心' },
@@ -275,7 +275,7 @@ async function save(silent = false) {
   }
 }
 
-defineExpose({ saveButtons: save })
+defineExpose({ saveButtons: save, openCustom, saving })
 
 watch(() => props.tableCode, load)
 onMounted(load)

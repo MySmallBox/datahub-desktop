@@ -9,101 +9,125 @@
       </template>
     </el-page-header>
 
-    <el-tabs v-model="tab" style="margin-top: 16px">
-      <el-tab-pane label="字段管理" name="fields">
-        <el-card>
-          <template #header>
-            <div class="card-header">
-              <span>物理表：{{ table?.physicalName }} · 数据 {{ detail?.dataRows ?? 0 }} 条</span>
-              <el-button type="primary" size="small" @click="openField()">
-                <el-icon><Plus /></el-icon>&nbsp;新增字段
-              </el-button>
-            </div>
-          </template>
-          <el-table :data="fields" border stripe>
-            <el-table-column prop="fieldName" label="字段名称" width="140" />
-            <el-table-column prop="fieldCode" label="字段编码" width="150" />
-            <el-table-column label="类型" width="110">
-              <template #default="{ row }">{{ fieldTypeLabel(row.fieldType) }}</template>
-            </el-table-column>
-            <el-table-column label="必填" width="70">
-              <template #default="{ row }">{{ row.isRequired ? '是' : '否' }}</template>
-            </el-table-column>
-            <el-table-column label="唯一" width="70">
-              <template #default="{ row }">{{ row.isUnique ? '是' : '否' }}</template>
-            </el-table-column>
-            <el-table-column label="系统字段" width="90">
-              <template #default="{ row }">
-                <el-tag v-if="row.isSystem" size="small" type="info">系统</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column prop="description" label="描述" min-width="140" show-overflow-tooltip />
-            <el-table-column label="操作" width="140" fixed="right">
-              <template #default="{ row }">
-                <template v-if="!row.isSystem">
-                  <el-button size="small" type="primary" link @click="openField(row)">编辑</el-button>
-                  <el-button size="small" type="danger" link @click="removeField(row)">删除</el-button>
-                </template>
-                <span v-else style="color: #909399; font-size: 12px">不可修改</span>
-              </template>
-            </el-table-column>
-          </el-table>
-        </el-card>
-      </el-tab-pane>
+    <div class="detail-tabbar">
+      <div class="detail-tab-list" role="tablist" aria-label="表结构配置">
+        <button v-for="item in tabs" :key="item.value" type="button" role="tab"
+                class="detail-tab" :class="{ active: tab === item.value }"
+                :aria-selected="tab === item.value" @click="tab = item.value">
+          {{ item.label }}
+        </button>
+      </div>
+      <div class="detail-tab-actions">
+        <template v-if="tab === 'fields'">
+          <el-button type="primary" size="small" @click="openField()">
+            <el-icon><Plus /></el-icon>&nbsp;新增字段
+          </el-button>
+        </template>
+        <template v-else-if="tab === 'form'">
+          <el-button size="small" @click="formDesignerRef?.preview()">预览</el-button>
+          <el-button size="small" type="primary" :loading="formDesignerRef?.saving"
+                     @click="formDesignerRef?.save()">保存布局</el-button>
+        </template>
+        <template v-else-if="tab === 'list'">
+          <el-button size="small" type="primary" :loading="listDesignerRef?.saving"
+                     @click="listDesignerRef?.save()">保存布局</el-button>
+        </template>
+        <template v-else-if="tab === 'buttons'">
+          <el-button size="small" type="primary" plain @click="buttonPanelRef?.openCustom()">新建自定义按钮</el-button>
+          <el-button size="small" type="primary" :loading="buttonPanelRef?.saving"
+                     @click="buttonPanelRef?.saveButtons()">保存按钮配置</el-button>
+        </template>
+        <template v-else-if="tab === 'indexes'">
+          <el-button type="primary" size="small" @click="openIndex">
+            <el-icon><Plus /></el-icon>&nbsp;新增索引
+          </el-button>
+        </template>
+      </div>
+    </div>
 
-      <el-tab-pane label="表单设计" name="form" lazy>
-        <FormDesignerView embedded />
-      </el-tab-pane>
-      <el-tab-pane label="列表设计" name="list" lazy>
-        <ListDesignerView embedded />
-      </el-tab-pane>
-      <el-tab-pane label="按钮管理" name="buttons" lazy>
-        <ButtonConfigPanel :table-code="code" />
-      </el-tab-pane>
-      <el-tab-pane label="索引设置" name="indexes">
-        <el-card>
-          <template #header>
-            <div class="card-header">
-              <span>自定义索引（字段唯一性索引由字段配置自动管理）</span>
-              <el-button type="primary" size="small" @click="openIndex">
-                <el-icon><Plus /></el-icon>&nbsp;新增索引
-              </el-button>
-            </div>
-          </template>
-          <el-table :data="indexes" border stripe>
-            <el-table-column prop="indexName" label="索引名" width="240" />
-            <el-table-column label="字段" min-width="200">
-              <template #default="{ row }">{{ parseCodes(row.fieldCodes).join(', ') }}</template>
-            </el-table-column>
-            <el-table-column label="类型" width="100">
-              <template #default="{ row }">{{ row.isUnique ? '唯一索引' : '普通索引' }}</template>
-            </el-table-column>
-            <el-table-column label="操作" width="100">
-              <template #default="{ row }">
-                <el-button size="small" type="danger" link @click="removeIndex(row)">删除</el-button>
-              </template>
-            </el-table-column>
-          </el-table>
-        </el-card>
-      </el-tab-pane>
-      <el-tab-pane label="文件" name="files" lazy>
-        <el-table :data="tableFiles" border stripe size="small">
-          <el-table-column prop="fileName" label="原始名称" min-width="220" show-overflow-tooltip />
-          <el-table-column prop="extension" label="类型" width="80" />
-          <el-table-column label="大小" width="100">
-            <template #default="{ row }">{{ formatSize(row.fileSize) }}</template>
+    <section v-if="mountedTabs.includes('fields')" v-show="tab === 'fields'" class="detail-tab-content">
+      <el-card>
+        <template #header>
+          <span>物理表：{{ table?.physicalName }} · 数据 {{ detail?.dataRows ?? 0 }} 条</span>
+        </template>
+        <el-table :data="fields" border stripe>
+          <el-table-column prop="fieldName" label="字段名称" width="140" />
+          <el-table-column prop="fieldCode" label="字段编码" width="150" />
+          <el-table-column label="类型" width="110">
+            <template #default="{ row }">{{ fieldTypeLabel(row.fieldType) }}</template>
           </el-table-column>
-          <el-table-column prop="uploadTime" label="上传时间" width="170" />
-          <el-table-column label="操作" width="120">
+          <el-table-column label="必填" width="70">
+            <template #default="{ row }">{{ row.isRequired ? '是' : '否' }}</template>
+          </el-table-column>
+          <el-table-column label="唯一" width="70">
+            <template #default="{ row }">{{ row.isUnique ? '是' : '否' }}</template>
+          </el-table-column>
+          <el-table-column label="系统字段" width="90">
             <template #default="{ row }">
-              <el-button size="small" type="primary" link @click="openFile(row, 'preview')">预览</el-button>
-              <el-button size="small" link @click="openFile(row, 'download')">下载</el-button>
+              <el-tag v-if="row.isSystem" size="small" type="info">系统</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="description" label="描述" min-width="140" show-overflow-tooltip />
+          <el-table-column label="操作" width="140" fixed="right">
+            <template #default="{ row }">
+              <template v-if="!row.isSystem">
+                <el-button size="small" type="primary" link @click="openField(row)">编辑</el-button>
+                <el-button size="small" type="danger" link @click="removeField(row)">删除</el-button>
+              </template>
+              <span v-else style="color: #909399; font-size: 12px">不可修改</span>
             </template>
           </el-table-column>
         </el-table>
-        <el-empty v-if="!tableFiles.length" description="该表暂无上传文件" :image-size="50" />
-      </el-tab-pane>
-    </el-tabs>
+      </el-card>
+    </section>
+
+    <section v-if="mountedTabs.includes('form')" v-show="tab === 'form'" class="detail-tab-content">
+      <FormDesignerView ref="formDesignerRef" embedded hide-actions />
+    </section>
+    <section v-if="mountedTabs.includes('list')" v-show="tab === 'list'" class="detail-tab-content">
+      <ListDesignerView ref="listDesignerRef" embedded />
+    </section>
+    <section v-if="mountedTabs.includes('buttons')" v-show="tab === 'buttons'" class="detail-tab-content">
+      <ButtonConfigPanel ref="buttonPanelRef" :table-code="code" hide-save hide-custom />
+    </section>
+    <section v-if="mountedTabs.includes('indexes')" v-show="tab === 'indexes'" class="detail-tab-content">
+      <el-card>
+        <template #header>
+          <span>自定义索引（字段唯一性索引由字段配置自动管理）</span>
+        </template>
+        <el-table :data="indexes" border stripe>
+          <el-table-column prop="indexName" label="索引名" width="240" />
+          <el-table-column label="字段" min-width="200">
+            <template #default="{ row }">{{ parseCodes(row.fieldCodes).join(', ') }}</template>
+          </el-table-column>
+          <el-table-column label="类型" width="100">
+            <template #default="{ row }">{{ row.isUnique ? '唯一索引' : '普通索引' }}</template>
+          </el-table-column>
+          <el-table-column label="操作" width="100">
+            <template #default="{ row }">
+              <el-button size="small" type="danger" link @click="removeIndex(row)">删除</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </el-card>
+    </section>
+    <section v-if="mountedTabs.includes('files')" v-show="tab === 'files'" class="detail-tab-content">
+      <el-table :data="tableFiles" border stripe size="small">
+        <el-table-column prop="fileName" label="原始名称" min-width="220" show-overflow-tooltip />
+        <el-table-column prop="extension" label="类型" width="80" />
+        <el-table-column label="大小" width="100">
+          <template #default="{ row }">{{ formatSize(row.fileSize) }}</template>
+        </el-table-column>
+        <el-table-column prop="uploadTime" label="上传时间" width="170" />
+        <el-table-column label="操作" width="120">
+          <template #default="{ row }">
+            <el-button size="small" type="primary" link @click="openFile(row, 'preview')">预览</el-button>
+            <el-button size="small" link @click="openFile(row, 'download')">下载</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <el-empty v-if="!tableFiles.length" description="该表暂无上传文件" :image-size="50" />
+    </section>
 
     <el-dialog v-model="fieldVisible" :title="editingField ? '编辑字段' : '新增字段'" width="680px">
       <el-form :model="fieldForm" label-width="100px">
@@ -325,7 +349,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { tableApi, dictApi, fileApi, FIELD_TYPES, fieldTypeLabel } from '@/api/meta'
@@ -339,6 +363,21 @@ const code = computed(() => route.params.code as string)
 const loading = ref(false)
 const saving = ref(false)
 const tab = ref('fields')
+const tabs = [
+  { label: '字段管理', value: 'fields' },
+  { label: '表单设计', value: 'form' },
+  { label: '列表设计', value: 'list' },
+  { label: '按钮管理', value: 'buttons' },
+  { label: '索引设置', value: 'indexes' },
+  { label: '文件', value: 'files' }
+]
+const mountedTabs = ref(['fields'])
+const formDesignerRef = ref<any>(null)
+const listDesignerRef = ref<any>(null)
+const buttonPanelRef = ref<any>(null)
+watch(tab, value => {
+  if (!mountedTabs.value.includes(value)) mountedTabs.value.push(value)
+}, { immediate: true })
 const detail = ref<any>(null)
 const dicts = ref<any[]>([])
 const allTables = ref<any[]>([])
@@ -502,5 +541,13 @@ onMounted(load)
 </script>
 
 <style scoped>
-.card-header { display: flex; justify-content: space-between; align-items: center; }
+.detail-tabbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: stretch; min-height: 40px; background: #f5f7fa; border-bottom: 1px solid var(--el-border-color-light); }
+.detail-tab-list { display: flex; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.detail-tab-list::-webkit-scrollbar { display: none; }
+.detail-tab { position: relative; flex: none; height: 40px; padding: 0 20px; border: 0; background: transparent; color: var(--el-text-color-primary); font-size: 14px; cursor: pointer; white-space: nowrap; }
+.detail-tab:hover { color: var(--el-color-primary); }
+.detail-tab.active { color: var(--el-color-primary); }
+.detail-tab.active::after { content: ''; position: absolute; right: 20px; bottom: 0; left: 20px; height: 2px; background: var(--el-color-primary); }
+.detail-tab-actions { display: flex; flex: none; align-items: center; gap: 8px; min-height: 40px; padding-left: 12px; background: #f5f7fa; }
+.detail-tab-content { padding-top: 12px; }
 </style>
