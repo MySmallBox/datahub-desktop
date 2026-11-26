@@ -1,26 +1,30 @@
 <template>
   <div v-loading="loading">
     <div class="designer-toolbar">
-      <el-page-header v-if="!embedded" @back="$router.push('/admin/tables')" style="flex: 1">
-        <template #content>表单设计：{{ tableName }}</template>
-      </el-page-header>
-      <el-select v-model="currentForm" style="width: 160px" size="small" @change="load">
-        <el-option v-for="f in forms" :key="f.formCode" :label="f.formName" :value="f.formCode" />
-      </el-select>
-      <el-button size="small" @click="newFormVisible = true">新建表单</el-button>
-      <el-button size="small" type="danger" plain :disabled="currentForm === 'DEFAULT'" @click="removeForm">删除表单</el-button>
-      <el-radio-group v-model="createMode" size="small">
-        <el-radio-button value="SINGLE">单条表单</el-radio-button>
-        <el-radio-button value="BATCH">批量多行</el-radio-button>
-      </el-radio-group>
-      <el-radio-group v-model="columns" size="small">
-        <el-radio-button :value="1">一列</el-radio-button>
-        <el-radio-button :value="2">两列</el-radio-button>
-        <el-radio-button :value="3">三列</el-radio-button>
-        <el-radio-button :value="4">四列</el-radio-button>
-      </el-radio-group>
-      <el-button size="small" @click="previewVisible = true">预览</el-button>
-      <el-button size="small" type="primary" :loading="saving" @click="save">保存布局</el-button>
+      <div class="toolbar-left">
+        <el-page-header v-if="!embedded" @back="$router.push('/admin/tables')">
+          <template #content>表单设计：{{ tableName }}</template>
+        </el-page-header>
+        <el-select v-model="currentForm" style="width: 160px" size="small" @change="load">
+          <el-option v-for="f in forms" :key="f.formCode" :label="f.formName" :value="f.formCode" />
+        </el-select>
+        <el-button size="small" @click="newFormVisible = true">新建表单</el-button>
+        <el-button size="small" type="danger" plain :disabled="currentForm === 'DEFAULT'" @click="removeForm">删除表单</el-button>
+        <el-radio-group v-model="createMode" size="small">
+          <el-radio-button value="SINGLE">单条表单</el-radio-button>
+          <el-radio-button value="BATCH">批量多行</el-radio-button>
+        </el-radio-group>
+        <el-radio-group v-model="columns" size="small">
+          <el-radio-button :value="1">一列</el-radio-button>
+          <el-radio-button :value="2">两列</el-radio-button>
+          <el-radio-button :value="3">三列</el-radio-button>
+          <el-radio-button :value="4">四列</el-radio-button>
+        </el-radio-group>
+      </div>
+      <div class="toolbar-right">
+        <el-button size="small" @click="previewVisible = true">预览</el-button>
+        <el-button size="small" type="primary" :loading="saving" @click="save">保存布局</el-button>
+      </div>
     </div>
 
     <el-row :gutter="12" style="margin-top: 12px">
@@ -291,7 +295,9 @@ onMounted(load)
 </script>
 
 <style scoped>
-.designer-toolbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; background: #f5f7fa; padding: 10px 0; flex-wrap: wrap; }
+.designer-toolbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: flex-start; gap: 12px; background: #f5f7fa; padding: 10px 0; }
+.toolbar-left { flex: 1; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.toolbar-right { display: flex; gap: 8px; margin-left: auto; flex-shrink: 0; }
 .pane { min-height: 420px; }
 .avail-field { display: flex; align-items: center; gap: 6px; padding: 7px 8px; border: 1px dashed #dcdfe6; border-radius: 4px; margin-bottom: 6px; cursor: grab; font-size: 13px; }
 .avail-field:hover { border-color: #409eff; color: #409eff; }

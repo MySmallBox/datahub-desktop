@@ -1,10 +1,14 @@
 <template>
   <div v-loading="loading">
     <div class="designer-toolbar">
-      <el-page-header v-if="!embedded" @back="$router.push('/admin/tables')" style="flex: 1">
-        <template #content>列表设计：{{ tableName }}</template>
-      </el-page-header>
-      <el-button size="small" type="primary" :loading="saving" @click="save">保存布局</el-button>
+      <div class="toolbar-left">
+        <el-page-header v-if="!embedded" @back="$router.push('/admin/tables')">
+          <template #content>列表设计：{{ tableName }}</template>
+        </el-page-header>
+      </div>
+      <div class="toolbar-right">
+        <el-button size="small" type="primary" :loading="saving" @click="save">保存布局</el-button>
+      </div>
     </div>
 
     <el-card style="margin-top: 12px">
@@ -213,7 +217,9 @@ onMounted(load)
 </script>
 
 <style scoped>
-.designer-toolbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; background: #f5f7fa; padding: 10px 0; margin: 0; }
+.designer-toolbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: flex-start; gap: 12px; background: #f5f7fa; padding: 10px 0; margin: 0; }
+.toolbar-left { flex: 1; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.toolbar-right { display: flex; gap: 8px; margin-left: auto; flex-shrink: 0; }
 .card-header { display: flex; justify-content: space-between; align-items: center; }
 .col-header, .col-row { display: flex; align-items: center; gap: 8px; padding: 6px 4px; font-size: 13px; }
 .col-header { font-weight: 600; border-bottom: 1px solid #ebeef5; color: #606266; }
