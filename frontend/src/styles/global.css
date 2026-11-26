@@ -1,0 +1,5 @@
+/* Element Plus 的 .el-tabs__content 默认 overflow:hidden 会破坏内嵌页的 position:sticky，
+   这里放开以便设计器保存条在标签页内吸顶 */
+.el-tabs__content {
+  overflow: visible;
+}
