@@ -88,14 +88,6 @@
         />
       </div>
     </el-card>
-
-    <section v-if="showSystem" class="detail-group system-group">
-      <h4 class="group-title">系统信息</h4>
-      <div class="detail-grid" :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }">
-        <DetailField :field="{ fieldName: '创建时间', fieldType: 'TEXT' }" :value="record?.create_time" :columns="columns" />
-        <DetailField :field="{ fieldName: '修改时间', fieldType: 'TEXT' }" :value="record?.update_time" :columns="columns" />
-      </div>
-    </section>
   </div>
 </template>
 
@@ -112,7 +104,6 @@ const props = withDefaults(defineProps<{
   record?: any
   sections?: any[]
   fileNames?: Record<string, string>
-  showSystem?: boolean
   preview?: boolean
 }>(), {
   fields: () => [],
@@ -120,7 +111,6 @@ const props = withDefaults(defineProps<{
   record: () => ({}),
   sections: () => [],
   fileNames: () => ({}),
-  showSystem: true,
   preview: false
 })
 const columns = computed(() => Math.min(7, Math.max(1, Number(props.layout?.columns) || 2)))
@@ -215,5 +205,4 @@ function relationCell(row: any, column: any) {
 .relation-table { width: 100%; }
 .relation-table :deep(.cell) { white-space: nowrap; }
 .relation-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.system-group { margin-top: 18px; }
 </style>

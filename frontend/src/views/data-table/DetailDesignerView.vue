@@ -162,8 +162,7 @@
 
     <el-dialog v-model="previewVisible" title="详情预览（与数据详情共用组件）" width="1040px">
       <DataDetailContent :fields="allFields" :layout="previewLayout" :record="previewRecord"
-                        :sections="previewSections" :table-code="tableCode" :preview="true"
-                        :show-system="false" />
+                        :sections="previewSections" :table-code="tableCode" :preview="true" />
     </el-dialog>
 
     <el-dialog v-model="newDetailVisible" title="新建详情" width="440px">
