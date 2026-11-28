@@ -8,7 +8,7 @@ public class QueryRequest {
     public List<String> keywordFields;
     public List<Sort> sorts;
     public Integer page = 1;
-    public Integer size = 20;
+    public Integer size = 10;
 
     public static class Condition {
         public String fieldCode;

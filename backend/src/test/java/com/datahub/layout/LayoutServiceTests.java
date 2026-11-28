@@ -73,7 +73,7 @@ class LayoutServiceTests {
         assertTrue(((List<?>) form.get("items")).isEmpty(), "默认表单不应预置字段");
         jdbc.update("UPDATE sys_list_layout SET default_sort = NULL WHERE table_id = (SELECT id FROM sys_data_table WHERE table_code = 'LAYTEST')");
         Map<String, Object> list = layoutService.getList("LAYTEST", "DEFAULT");
-        assertEquals(20, list.get("pageSize"));
+        assertEquals(10, list.get("pageSize"));
         List<?> defaultSort = (List<?>) list.get("defaultSort");
         assertEquals(1, defaultSort.size());
         assertEquals("update_time", ((Map<?, ?>) defaultSort.get(0)).get("fieldCode"));

@@ -129,7 +129,7 @@
         v-model:current-page="page"
         v-model:page-size="size"
         :total="total"
-        :page-sizes="[20, 50, 100]"
+        :page-sizes="[10, 20, 50, 100]"
         layout="total, sizes, prev, pager, next, jumper"
         @current-change="load"
         @size-change="doQuery"
@@ -162,7 +162,7 @@ const emit = defineEmits(['create', 'edit', 'detail', 'delete', 'import', 'expor
 const records = ref<any[]>([])
 const total = ref(0)
 const page = ref(1)
-const size = ref(20)
+const size = ref(10)
 const loading = ref(false)
 const selection = ref<any[]>([])
 const keyword = ref('')
@@ -350,7 +350,7 @@ function applyDefaultQueryValues() {
 }
 
 onMounted(() => {
-  size.value = props.layout.pageSize || 20
+  size.value = props.layout.pageSize || 10
   if (props.preview) {
     records.value = props.previewRecords || []
     total.value = records.value.length

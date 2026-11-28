@@ -178,6 +178,7 @@
       <el-form :inline="true" label-width="90px" class="settings-form">
         <el-form-item label="每页条数">
           <el-select v-model="layout.pageSize" style="width: 140px">
+            <el-option :value="10" label="10 条" />
             <el-option :value="20" label="20 条" />
             <el-option :value="50" label="50 条" />
             <el-option :value="100" label="100 条" />
@@ -259,7 +260,7 @@ const saving = ref(false)
 const tableName = ref('')
 const allFields = ref<any[]>([])
 const sysFields = ref<any[]>([])
-const layout = ref<any>({ pageSize: 20, keywordFields: [] })
+const layout = ref<any>({ pageSize: 10, keywordFields: [] })
 const columnItems = ref<any[]>([])
 const queryItems = ref<any[]>([])
 const selectedQuery = ref<any>(null)

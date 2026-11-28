@@ -256,7 +256,7 @@ public class LayoutService {
         layout.tableId = t.id;
         layout.listCode = listCode;
         layout.listName = listName == null || listName.isBlank() ? listCode : listName.trim();
-        layout.pageSize = source == null ? 20 : source.pageSize;
+        layout.pageSize = source == null ? 10 : source.pageSize;
         layout.defaultSort = source == null ? null : source.defaultSort;
         layout.keywordFields = source == null ? null : source.keywordFields;
         layout.createTime = now;
@@ -363,7 +363,7 @@ public class LayoutService {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("listCode", layout == null ? "DEFAULT" : layout.listCode);
         result.put("listName", layout == null ? "默认列表" : layout.listName);
-        result.put("pageSize", layout == null ? 20 : layout.pageSize);
+        result.put("pageSize", layout == null ? 10 : layout.pageSize);
         result.put("defaultSort", layout == null || layout.defaultSort == null
                 ? List.of(Map.of("fieldCode", "update_time", "dir", "DESC")) : JsonUtil.fromJson(layout.defaultSort, List.class));
         result.put("keywordFields", layout == null || layout.keywordFields == null ? List.of() : JsonUtil.toStringList(layout.keywordFields));
@@ -405,7 +405,7 @@ public class LayoutService {
         if (payload.get("listName") instanceof String name && !name.isBlank()) {
             layout.listName = name.trim();
         }
-        layout.pageSize = payload.get("pageSize") instanceof Number n ? n.intValue() : 20;
+        layout.pageSize = payload.get("pageSize") instanceof Number n ? n.intValue() : 10;
         layout.defaultSort = payload.get("defaultSort") == null ? null : JsonUtil.toJson(payload.get("defaultSort"));
         layout.keywordFields = payload.get("keywordFields") == null ? null : JsonUtil.toJson(payload.get("keywordFields"));
         layout.updateTime = now;
