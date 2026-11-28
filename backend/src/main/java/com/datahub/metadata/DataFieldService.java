@@ -28,20 +28,17 @@ public class DataFieldService {
     private final DataFieldMapper fieldMapper;
     private final DataRelationMapper relationMapper;
     private final DataIndexMapper indexMapper;
-    private final SerialRuleMapper serialRuleMapper;
     private final DdlService ddl;
     private final OperationLogService opLog;
     private final JdbcTemplate jdbc;
 
     public DataFieldService(DataTableService tableService, DataFieldMapper fieldMapper,
                             DataRelationMapper relationMapper, DataIndexMapper indexMapper,
-                            SerialRuleMapper serialRuleMapper, DdlService ddl,
-                            OperationLogService opLog, JdbcTemplate jdbc) {
+                            DdlService ddl, OperationLogService opLog, JdbcTemplate jdbc) {
         this.tableService = tableService;
         this.fieldMapper = fieldMapper;
         this.relationMapper = relationMapper;
         this.indexMapper = indexMapper;
-        this.serialRuleMapper = serialRuleMapper;
         this.ddl = ddl;
         this.opLog = opLog;
         this.jdbc = jdbc;
@@ -216,7 +213,7 @@ public class DataFieldService {
             relationMapper.delete(new QueryWrapper<SysDataRelation>().eq("field_id", f.id));
         }
         if (newType == FieldType.SERIAL && req.serial != null) {
-            serialRuleMapper.delete(new QueryWrapper<SysSerialRule>().eq("field_id", f.id));
+            tableService.deleteSerialRule(f.id);
             FieldRequest fr = new FieldRequest();
             fr.serial = req.serial;
             tableService.saveRelationAndSerial(t, f, fr, now);
@@ -257,7 +254,7 @@ public class DataFieldService {
         ddl.rebuildTable(t.physicalName, remaining, Map.of(), true);
         rebuildIndexes(t, remaining);
         relationMapper.delete(new QueryWrapper<SysDataRelation>().eq("field_id", f.id));
-        serialRuleMapper.delete(new QueryWrapper<SysSerialRule>().eq("field_id", f.id));
+        tableService.deleteSerialRule(f.id);
         jdbc.update("DELETE FROM sys_form_layout_item WHERE field_id=?", f.id);
         jdbc.update("DELETE FROM sys_list_layout_item WHERE field_id=?", f.id);
         fieldMapper.deleteById(f.id);

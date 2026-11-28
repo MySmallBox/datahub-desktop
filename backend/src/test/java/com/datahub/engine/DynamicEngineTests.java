@@ -4,6 +4,7 @@ import com.datahub.common.BizException;
 import com.datahub.common.PageResult;
 import com.datahub.dictionary.DictionaryService;
 import com.datahub.engine.dto.QueryRequest;
+import com.datahub.metadata.DataFieldService;
 import com.datahub.metadata.DataTableService;
 import com.datahub.metadata.dto.TableDtos.*;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,6 +38,8 @@ class DynamicEngineTests {
 
     @Autowired
     DataTableService tableService;
+    @Autowired
+    DataFieldService fieldService;
     @Autowired
     DynamicDataService dataService;
     @Autowired
@@ -115,6 +118,30 @@ class DynamicEngineTests {
                 Map.of("customer_code", code, "customer_name", name, "is_active", "1")).get("id");
     }
 
+    private void createSerialTable(String code) {
+        CreateTableRequest req = new CreateTableRequest();
+        req.tableName = "序列删除测试" + code;
+        req.tableCode = code;
+        FieldRequest serial = new FieldRequest();
+        serial.fieldName = "单号";
+        serial.fieldCode = "serial_no";
+        serial.fieldType = "SERIAL";
+        SerialRequest rule = new SerialRequest();
+        rule.prefix = "SER";
+        rule.seqDigits = 4;
+        rule.resetRule = "DAILY";
+        serial.serial = rule;
+        req.fields = List.of(serial);
+        tableService.create(req);
+    }
+
+    private String serialRuleId(String code) {
+        return jdbc.queryForObject("SELECT r.id FROM sys_serial_rule r " +
+                "JOIN sys_data_field f ON r.field_id=f.id " +
+                "JOIN sys_data_table t ON f.table_id=t.id " +
+                "WHERE t.table_code=? AND f.field_code='serial_no'", String.class, code);
+    }
+
     @Test
     void crudAndValidation() {
         String id = createCustomer("C001", "A公司");
@@ -159,6 +186,46 @@ class DynamicEngineTests {
         assertTrue(no1.endsWith("0001"), "首条流水应为0001: " + no1);
         assertTrue(no2.endsWith("0002"), "次条流水应为0002: " + no2);
         assertNotEquals(no1, no2);
+    }
+
+    @Test
+    void serialRuleLifecycleClearsCounters() {
+        createSerialTable("SERFIELD");
+        dataService.create("SERFIELD", Map.of());
+        String oldRuleId = serialRuleId("SERFIELD");
+        assertTrue(jdbc.queryForObject("SELECT COUNT(*) FROM sys_serial_counter WHERE rule_id=?", Integer.class, oldRuleId) > 0);
+
+        SerialRequest replacement = new SerialRequest();
+        replacement.prefix = "NEW";
+        replacement.seqDigits = 4;
+        replacement.resetRule = "DAILY";
+        FieldUpdateRequest update = new FieldUpdateRequest();
+        update.fieldType = "SERIAL";
+        update.serial = replacement;
+        update.confirm = true;
+        fieldService.update("SERFIELD", "serial_no", update);
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM sys_serial_counter WHERE rule_id=?", Integer.class, oldRuleId));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM sys_serial_rule WHERE id=?", Integer.class, oldRuleId));
+
+        dataService.create("SERFIELD", Map.of());
+        String newRuleId = serialRuleId("SERFIELD");
+        assertTrue(jdbc.queryForObject("SELECT COUNT(*) FROM sys_serial_counter WHERE rule_id=?", Integer.class, newRuleId) > 0);
+        fieldService.delete("SERFIELD", "serial_no", true);
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM sys_serial_counter WHERE rule_id=?", Integer.class, newRuleId));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM sys_serial_rule WHERE id=?", Integer.class, newRuleId));
+    }
+
+    @Test
+    void deleteTableWithSerialCounter() {
+        createSerialTable("SERTABLE");
+        dataService.create("SERTABLE", Map.of());
+        String ruleId = serialRuleId("SERTABLE");
+        assertTrue(jdbc.queryForObject("SELECT COUNT(*) FROM sys_serial_counter WHERE rule_id=?", Integer.class, ruleId) > 0);
+
+        tableService.delete("SERTABLE", true);
+
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM sys_serial_counter WHERE rule_id=?", Integer.class, ruleId));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM sys_serial_rule WHERE id=?", Integer.class, ruleId));
     }
 
     @Test

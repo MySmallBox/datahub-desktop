@@ -311,6 +311,11 @@ public class DataTableService {
         opLog.log("TABLE_ALTER", "TABLE", code, t.id, "修改数据表属性");
     }
 
+    void deleteSerialRule(String fieldId) {
+        jdbc.update("DELETE FROM sys_serial_counter WHERE rule_id IN (SELECT id FROM sys_serial_rule WHERE field_id=?)", fieldId);
+        serialRuleMapper.delete(new QueryWrapper<SysSerialRule>().eq("field_id", fieldId));
+    }
+
     @Transactional
     public Object delete(String code, boolean confirm) {
         SysDataTable t = requireTable(code);
@@ -378,7 +383,7 @@ public class DataTableService {
         jdbc.update("DELETE FROM sys_import_export_template WHERE table_id=?", t.id);
         for (SysDataField f : fieldsOf(t.id)) {
             jdbc.update("DELETE FROM sys_data_relation WHERE field_id=?", f.id);
-            jdbc.update("DELETE FROM sys_serial_rule WHERE field_id=?", f.id);
+            deleteSerialRule(f.id);
         }
         fieldMapper.delete(new QueryWrapper<SysDataField>().eq("table_id", t.id));
         indexMapper.delete(new QueryWrapper<SysDataIndex>().eq("table_id", t.id));
