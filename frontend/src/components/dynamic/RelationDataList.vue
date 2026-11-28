@@ -51,17 +51,15 @@
       />
     </el-dialog>
 
-    <el-drawer v-model="detailVisible" :title="`数据详情：${detailName}`" size="960px">
-      <div v-if="detailRecord" class="detail-grid">
-        <DetailField
-          v-for="field in detailFields"
-          :key="field.fieldCode"
-          :field="field"
-          :value="detailRecord[field.fieldCode]"
-          :display="detailDisplay(field)"
-          :columns="2"
-        />
-      </div>
+    <el-drawer v-model="detailVisible" :title="`数据详情：${detailName}`" size="1040px" destroy-on-close>
+      <DataDetailContent
+        v-if="detailRecord"
+        :fields="detailFields"
+        :table-code="targetCode"
+        :layout="detailLayout"
+        :record="detailRecord"
+        :sections="detailRelations"
+      />
     </el-drawer>
 
     <input ref="importInput" type="file" accept=".xlsx,.xls" hidden @change="onFilePicked" />
@@ -74,7 +72,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import DynamicTable from './DynamicTable.vue'
 import DynamicForm from './DynamicForm.vue'
 import BatchForm from './BatchForm.vue'
-import DetailField from './DetailField.vue'
+import DataDetailContent from './DataDetailContent.vue'
 import { dataApi, layoutApi, tableApi, excelApi, downloadBlob } from '@/api/meta'
 
 const props = defineProps<{
@@ -102,6 +100,8 @@ const formRef = ref()
 const detailVisible = ref(false)
 const detailRecord = ref<any>(null)
 const detailFields = ref<any[]>([])
+const detailLayout = ref<any>(null)
+const detailRelations = ref<any[]>([])
 const detailName = ref('')
 const importInput = ref<HTMLInputElement>()
 
@@ -163,7 +163,8 @@ async function openEdit(row: any, button?: any) {
 }
 
 function onCustom(payload: { button: any; row?: any }) {
-  if (payload.button.action === 'CREATE') openCreate(payload.button)
+  if (payload.button.action === 'DETAIL') openDetail(payload.row, payload.button)
+  else if (payload.button.action === 'CREATE') openCreate(payload.button)
   else openEdit(payload.row, payload.button)
 }
 
@@ -210,23 +211,23 @@ async function onDelete(rows: any[]) {
   afterSaved()
 }
 
-async function openDetail(row: any) {
-  const [detail, record] = await Promise.all([
-    tableApi.detail(targetCode.value), dataApi.get(targetCode.value, row.id)
+async function openDetail(row: any, button?: any) {
+  if (props.preview) return
+  const detailCode = button?.detailCode || 'DEFAULT'
+  const [detail, record, layout, relations] = await Promise.all([
+    tableApi.detail(targetCode.value),
+    dataApi.get(targetCode.value, row.id),
+    layoutApi.getDetail(targetCode.value, detailCode),
+    dataApi.relations(targetCode.value, row.id, detailCode)
   ])
   detailName.value = detail.table.tableName
   detailFields.value = (detail.fields || [])
     .map((entry: any) => entry.field)
     .filter((field: any) => !field.isSystem && field.status === 1)
   detailRecord.value = record
+  detailLayout.value = layout
+  detailRelations.value = relations.sections || []
   detailVisible.value = true
-}
-
-function detailDisplay(field: any) {
-  if (['RELATION', 'ENUM'].includes(field.fieldType)) {
-    return detailRecord.value?._display?.[field.fieldCode] ?? detailRecord.value?.[field.fieldCode]
-  }
-  return detailRecord.value?.[field.fieldCode]
 }
 
 function queryRelation(request: any) {
@@ -271,5 +272,4 @@ onMounted(loadCreateContext)
 <style scoped>
 .relation-data-list { min-width: 0; }
 .relation-data-list.fill-height { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: hidden; border-top: 1px solid var(--el-border-color-lighter); border-left: 1px solid var(--el-border-color-lighter); }
 </style>

@@ -19,6 +19,7 @@ public class SysTableButton {
     public String enableWhen;
     public String action;
     public String formCode;
+    public String detailCode;
     public String createTime;
     public String updateTime;
 }

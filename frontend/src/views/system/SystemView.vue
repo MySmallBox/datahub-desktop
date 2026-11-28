@@ -58,6 +58,71 @@
       </el-card>
     </el-tab-pane>
 
+    <el-tab-pane label="应用包与模板" name="packages">
+      <el-alert type="info" :closable="false" style="margin-bottom: 12px"
+                title="应用包用于迁移表结构、字段、关联、布局、按钮、字典、视图、报表、Excel 模板和菜单，不包含业务数据与附件；完整数据迁移请使用“备份与恢复”。" />
+      <el-card style="margin-bottom: 12px">
+        <template #header>
+          <div class="card-header">
+            <span>导出应用包</span>
+            <el-button type="primary" size="small" :loading="exportingPackage" @click="exportPackage">导出 .dhapp</el-button>
+          </div>
+        </template>
+        <span class="muted">导出当前系统的全部元数据，可在另一套 DataHub Desktop 中导入。</span>
+      </el-card>
+      <el-card>
+        <template #header>
+          <div class="card-header">
+            <span>导入应用包</span>
+            <span class="muted">先预览校验，再执行导入</span>
+          </div>
+        </template>
+        <div class="package-actions">
+          <input ref="packageInput" type="file" accept=".dhapp,.zip" @change="onPackageFile" />
+          <el-button size="small" :disabled="!packageFile" :loading="previewingPackage" @click="previewPackage">预览校验</el-button>
+          <el-select v-model="packageConflict" style="width: 190px">
+            <el-option label="冲突时停止（推荐）" value="FAIL" />
+            <el-option label="冲突时自动重命名" value="RENAME" />
+          </el-select>
+          <el-button type="primary" size="small" :disabled="!packagePreview" :loading="importingPackage" @click="importPackage">
+            确认导入
+          </el-button>
+        </div>
+        <div v-if="packagePreview" class="package-preview">
+          <h4>{{ packagePreview.name }}</h4>
+          <p class="muted">{{ packagePreview.description }}</p>
+          <el-table :data="packagePreview.tables" border stripe size="small" max-height="260">
+            <el-table-column prop="tableName" label="数据表" min-width="160" />
+            <el-table-column prop="tableCode" label="编码" width="180" />
+            <el-table-column prop="fieldCount" label="业务字段数" width="120" />
+          </el-table>
+          <el-alert v-if="packagePreview.conflicts.length" type="warning" :closable="false" style="margin-top: 12px"
+                    :title="`检测到 ${packagePreview.conflicts.length} 个编码冲突。选择自动重命名后可继续导入。`" />
+          <el-alert v-else type="success" :closable="false" style="margin-top: 12px" title="校验通过，未发现编码冲突。" />
+        </div>
+        <el-divider />
+        <h4>业务模板库</h4>
+        <el-table :data="packageTemplates" border stripe size="small">
+          <el-table-column prop="name" label="模板" width="140" />
+          <el-table-column prop="description" label="说明" min-width="320" show-overflow-tooltip />
+          <el-table-column label="包含数据表" min-width="200">
+            <template #default="{ row }">{{ row.tableCodes.join('、') }}</template>
+          </el-table-column>
+          <el-table-column label="状态" width="100">
+            <template #default="{ row }">
+              <el-tag size="small" :type="row.installed ? 'success' : 'info'">{{ row.installed ? '已安装' : '未安装' }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="120">
+            <template #default="{ row }">
+              <el-button size="small" type="primary" :disabled="row.installed" :loading="installingTemplate === row.code"
+                         @click="installTemplate(row)">安装</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </el-card>
+    </el-tab-pane>
+
     <el-tab-pane label="操作日志" name="logs">
       <el-card>
         <el-form inline>
@@ -123,7 +188,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { get, put, post, http } from '@/api/http'
-import { tableApi, dataApi } from '@/api/meta'
+import { tableApi, dataApi, appPackageApi, downloadBlob } from '@/api/meta'
 
 const tab = ref('config')
 const config = ref<Record<string, string>>({})
@@ -131,11 +196,20 @@ const backups = ref<any[]>([])
 const backingUp = ref(false)
 const restoring = ref(false)
 const restoreFile = ref<File | null>(null)
+const exportingPackage = ref(false)
+const packageInput = ref<HTMLInputElement>()
+const packageFile = ref<File | null>(null)
+const packagePreview = ref<any>(null)
+const packageConflict = ref<'FAIL' | 'RENAME'>('FAIL')
+const previewingPackage = ref(false)
+const importingPackage = ref(false)
+const packageTemplates = ref<any[]>([])
+const installingTemplate = ref('')
 const logs = ref<any[]>([])
 const logTotal = ref(0)
 const logPage = ref(1)
 const logFilter = reactive({ operType: '', targetCode: '' })
-const logTypes = ['DATA_CREATE', 'DATA_UPDATE', 'DATA_DELETE', 'DATA_IMPORT', 'DATA_EXPORT', 'TABLE_CREATE', 'TABLE_ALTER', 'TABLE_DELETE', 'FORM_ALTER', 'LIST_ALTER', 'TEMPLATE_ALTER', 'DICT_ALTER', 'MENU_ALTER', 'VIEW_ALTER', 'REPORT_ALTER', 'BACKUP', 'RESTORE']
+const logTypes = ['DATA_CREATE', 'DATA_UPDATE', 'DATA_DELETE', 'DATA_IMPORT', 'DATA_EXPORT', 'TABLE_CREATE', 'TABLE_ALTER', 'TABLE_DELETE', 'FORM_ALTER', 'LIST_ALTER', 'TEMPLATE_ALTER', 'DICT_ALTER', 'MENU_ALTER', 'VIEW_ALTER', 'REPORT_ALTER', 'APP_IMPORT', 'BACKUP', 'RESTORE']
 const logTypeLabels: Record<string, string> = {
   DATA_CREATE: '新增数据',
   DATA_UPDATE: '修改数据',
@@ -152,6 +226,7 @@ const logTypeLabels: Record<string, string> = {
   MENU_ALTER: '修改菜单',
   VIEW_ALTER: '修改视图',
   REPORT_ALTER: '修改报表',
+  APP_IMPORT: '导入应用包',
   BACKUP: '备份系统',
   RESTORE: '恢复系统'
 }
@@ -207,6 +282,75 @@ async function doRestore() {
   }
 }
 
+async function exportPackage() {
+  exportingPackage.value = true
+  try {
+    const response = await appPackageApi.export()
+    const disposition = response.headers?.['content-disposition'] || ''
+    const match = disposition.match(/filename\*?=(?:UTF-8''|")?([^";]+)/i)
+    const filename = match ? decodeURIComponent(match[1]) : 'DataHub-Application.dhapp'
+    downloadBlob(response.data, filename)
+    ElMessage.success('应用包已导出')
+  } finally {
+    exportingPackage.value = false
+  }
+}
+
+function onPackageFile(event: Event) {
+  packageFile.value = (event.target as HTMLInputElement).files?.[0] || null
+  packagePreview.value = null
+}
+
+async function previewPackage() {
+  if (!packageFile.value) return
+  previewingPackage.value = true
+  try {
+    packagePreview.value = await appPackageApi.preview(packageFile.value)
+  } finally {
+    previewingPackage.value = false
+  }
+}
+
+async function importPackage() {
+  if (!packageFile.value || !packagePreview.value) return
+  await ElMessageBox.confirm(
+    '导入只会新增元数据和空数据表，不会覆盖现有业务数据。确认继续？',
+    '导入应用包',
+    { type: 'warning' }
+  )
+  importingPackage.value = true
+  try {
+    const result = await appPackageApi.import(packageFile.value, packageConflict.value)
+    ElMessage.success(`导入完成：${result.tableCount} 张数据表`)
+    packageFile.value = null
+    packagePreview.value = null
+    if (packageInput.value) packageInput.value.value = ''
+    await Promise.all([loadPackageTemplates(), tableApi.list().then(rows => (tables.value = rows))])
+  } finally {
+    importingPackage.value = false
+  }
+}
+
+async function loadPackageTemplates() {
+  packageTemplates.value = await appPackageApi.templates()
+}
+
+async function installTemplate(template: any) {
+  await ElMessageBox.confirm(
+    `安装“${template.name}”将新增 ${template.tableCount} 张数据表及配套配置，确认继续？`,
+    '安装业务模板',
+    { type: 'info' }
+  )
+  installingTemplate.value = template.code
+  try {
+    const result = await appPackageApi.install(template.code)
+    ElMessage.success(`模板安装完成：${result.tableCount} 张数据表`)
+    await Promise.all([loadPackageTemplates(), tableApi.list().then(rows => (tables.value = rows))])
+  } finally {
+    installingTemplate.value = ''
+  }
+}
+
 async function loadLogs() {
   const res = await get('/api/system/logs', { operType: logFilter.operType || undefined, targetCode: logFilter.targetCode || undefined, page: logPage.value, size: 20 })
   logs.value = res.records
@@ -245,6 +389,7 @@ onMounted(async () => {
   await loadConfig()
   await loadBackups()
   await loadLogs()
+  await loadPackageTemplates()
   tables.value = await tableApi.list()
   if (tables.value.length) {
     recycleTable.value = tables.value[0].tableCode
@@ -256,4 +401,7 @@ onMounted(async () => {
 <style scoped>
 .card-header { display: flex; justify-content: space-between; align-items: center; }
 h4 { margin: 0 0 10px; }
+.package-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.package-preview { margin-top: 16px; }
+.muted { color: #909399; font-size: 12px; }
 </style>

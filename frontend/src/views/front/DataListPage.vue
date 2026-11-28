@@ -2,6 +2,20 @@
   <div v-loading="loading" class="data-list-page">
     <el-alert v-if="table && table.status !== 1" type="warning" :closable="false"
               title="该数据表已禁用，仅可查看数据" style="margin-bottom: 12px" />
+    <div v-if="listLayout" class="filter-toolbar">
+      <span class="filter-title">筛选</span>
+      <el-button size="small" @click="filterDialogVisible = true">保存当前筛选</el-button>
+      <el-select
+        v-model="activeFilterId"
+        clearable
+        placeholder="应用已保存筛选"
+        style="width: 220px"
+        @change="applySavedFilter"
+      >
+        <el-option v-for="item in savedFilters" :key="item.id" :label="item.name" :value="item.id" />
+      </el-select>
+      <el-button size="small" type="danger" plain :disabled="!activeFilterId" @click="deleteSavedFilter">删除</el-button>
+    </div>
     <DynamicTable
       v-if="listLayout"
       ref="tableRef"
@@ -17,6 +31,18 @@
       @export="onExport"
       @custom="onCustom"
     />
+
+    <el-dialog v-model="filterDialogVisible" title="保存当前筛选" width="420px">
+      <el-form label-width="80px">
+        <el-form-item label="方案名称" required>
+          <el-input v-model="filterName" maxlength="50" placeholder="例如：本月未完成合同" @keyup.enter="saveCurrentFilter" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="filterDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="savingFilter" @click="saveCurrentFilter">保存</el-button>
+      </template>
+    </el-dialog>
 
     <el-dialog v-model="formVisible" :title="dialogTitle" :width="activeForm?.columns >= 3 ? '960px' : '760px'" destroy-on-close>
       <DynamicForm
@@ -161,18 +187,26 @@ const detailVisible = ref(false)
 const detailRecord = ref<any>(null)
 const detailRelations = ref<any[]>([])
 const detailFileNames = ref<Record<string, string>>({})
+const savedFilters = ref<any[]>([])
+const activeFilterId = ref<string>('')
+const filterDialogVisible = ref(false)
+const filterName = ref('')
+const savingFilter = ref(false)
 
 async function load() {
   loading.value = true
   try {
-    const [detail, list, templates] = await Promise.all([
+    const [detail, list, templates, filters] = await Promise.all([
       tableApi.detail(code.value),
       layoutApi.getList(code.value),
-      excelApi.listTemplates(code.value)
+      excelApi.listTemplates(code.value),
+      dataApi.filters(code.value)
     ])
     table.value = detail.table
     fields.value = (detail.fields || []).map((f: any) => f.field)
     listLayout.value = list
+    savedFilters.value = filters
+    activeFilterId.value = ''
     importTemplates.value = templates.filter((item: any) => item.templateType === 'IMPORT')
     exportTemplates.value = templates.filter((item: any) => item.templateType === 'EXPORT')
     importTemplateCode.value = importTemplates.value.find((item: any) => item.isDefault)?.templateCode || 'DEFAULT'
@@ -225,6 +259,10 @@ async function openForm(row?: any, formCode = 'DEFAULT', title?: string) {
 
 function onCustom(payload: { button: any; row?: any }) {
   const b = payload.button
+  if (b.action === 'DETAIL') {
+    openDetail(payload.row, b.detailCode || 'DEFAULT')
+    return
+  }
   const row = b.action === 'CREATE' ? undefined : payload.row
   openForm(row, b.formCode || 'DEFAULT', b.label)
 }
@@ -254,13 +292,13 @@ async function saveRecord() {
   }
 }
 
-async function openDetail(row: any) {
+async function openDetail(row: any, detailCode = 'DEFAULT') {
   const [record, latestLayout] = await Promise.all([
     dataApi.get(code.value, row.id),
-    layoutApi.getDetail(code.value)
+    layoutApi.getDetail(code.value, detailCode)
   ])
   detailLayout.value = latestLayout
-  const relationDetail = await dataApi.relations(code.value, row.id, latestLayout?.detailCode || 'DEFAULT')
+  const relationDetail = await dataApi.relations(code.value, row.id, latestLayout?.detailCode || detailCode)
   detailRecord.value = record
   detailRelations.value = relationDetail.sections || []
   detailFileNames.value = {}
@@ -372,6 +410,46 @@ async function downloadErrors() {
   downloadBlob(blob, '导入错误数据.xlsx')
 }
 
+async function saveCurrentFilter() {
+  if (!filterName.value.trim()) {
+    ElMessage.warning('请填写方案名称')
+    return
+  }
+  const request = tableRef.value?.buildRequest()
+  if (!request) return
+  const query = {
+    conditions: request.conditions || [],
+    keyword: request.keyword,
+    sorts: request.sorts || []
+  }
+  savingFilter.value = true
+  try {
+    await dataApi.saveFilter(code.value, filterName.value.trim(), query)
+    savedFilters.value = await dataApi.filters(code.value)
+    activeFilterId.value = savedFilters.value.find((item: any) => item.name === filterName.value.trim())?.id || ''
+    filterDialogVisible.value = false
+    filterName.value = ''
+    ElMessage.success('筛选方案已保存')
+  } finally {
+    savingFilter.value = false
+  }
+}
+
+function applySavedFilter(id: string) {
+  if (!id) return
+  const filter = savedFilters.value.find((item: any) => item.id === id)
+  if (filter) tableRef.value?.applyRequest(filter.query)
+}
+
+async function deleteSavedFilter() {
+  if (!activeFilterId.value) return
+  await ElMessageBox.confirm('确认删除当前筛选方案？', '删除筛选', { type: 'warning' })
+  await dataApi.deleteFilter(code.value, activeFilterId.value)
+  savedFilters.value = await dataApi.filters(code.value)
+  activeFilterId.value = ''
+  ElMessage.success('筛选方案已删除')
+}
+
 watch(code, () => {
   listLayout.value = null
   load()
@@ -381,6 +459,8 @@ onMounted(load)
 
 <style scoped>
 .data-list-page { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.filter-toolbar { display: flex; align-items: center; flex: none; gap: 8px; margin-bottom: 10px; }
+.filter-title { color: #606266; font-size: 12px; font-weight: 600; }
 .data-list-page > :deep(.dynamic-table) { flex: 1; min-height: 0; }
 :deep(.el-drawer__header) { padding: 14px 18px; margin-bottom: 0; }
 :deep(.el-drawer__body) { box-sizing: border-box; flex: 1; min-height: 0; padding: 14px 18px; overflow: hidden; }

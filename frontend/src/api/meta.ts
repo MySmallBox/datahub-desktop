@@ -56,6 +56,12 @@ export const dataApi = {
   get: (code: string, id: string) => get<any>(`/api/data/${code}/${id}`),
   relations: (code: string, id: string, detailCode = 'DEFAULT') =>
     get<any>(`/api/data/${code}/${id}/relations`, { detailCode }),
+  filters: (code: string, listCode = 'DEFAULT') =>
+    get<any[]>(`/api/data/${code}/filters`, { listCode }),
+  saveFilter: (code: string, name: string, query: any, listCode = 'DEFAULT') =>
+    post<void>(`/api/data/${code}/filters?listCode=${encodeURIComponent(listCode)}`, { name, ...query }),
+  deleteFilter: (code: string, id: string) =>
+    del<void>(`/api/data/${code}/filters/${id}`),
   queryRelation: (code: string, id: string, relationId: string, req: any) =>
     post<any>(`/api/data/${code}/${id}/relations/${relationId}/query`, req),
   relationCreateContext: (code: string, id: string, relationId: string) =>
@@ -180,6 +186,27 @@ export function downloadBlob(blob: any, filename: string) {
   a.download = filename
   a.click()
   URL.revokeObjectURL(url)
+}
+
+export const appPackageApi = {
+  export: () => http.get('/api/app-packages/export', { responseType: 'blob' }),
+  preview: (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return http.post('/api/app-packages/preview', form, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    }) as Promise<any>
+  },
+  import: (file: File, conflict: 'FAIL' | 'RENAME') => {
+    const form = new FormData()
+    form.append('file', file)
+    return http.post(`/api/app-packages/import?conflict=${conflict}`, form, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    }) as Promise<any>
+  },
+  templates: () => get<any[]>('/api/app-packages/templates'),
+  install: (code: string, conflict: 'FAIL' | 'RENAME' = 'FAIL') =>
+    post<any>(`/api/app-packages/templates/${encodeURIComponent(code)}/install?conflict=${conflict}`)
 }
 
 export const viewApi = {

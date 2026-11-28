@@ -119,9 +119,18 @@
             <template v-if="configItem.key.startsWith('c:')">
               <el-divider content-position="left">自定义动作</el-divider>
               <el-form-item label="动作">
-                <el-tag size="small" type="success">{{ configItem.action === 'CREATE' ? '打开表单新增' : '打开表单修改当前行' }}</el-tag>
+                <el-select v-model="configItem.action" style="width: 100%">
+                  <el-option label="打开表单新增" value="CREATE" />
+                  <el-option label="打开表单修改当前行" value="EDIT" />
+                  <el-option label="打开指定详情" value="DETAIL" />
+                </el-select>
               </el-form-item>
-              <el-form-item label="关联表单">
+              <el-form-item v-if="configItem.action === 'DETAIL'" label="详情布局">
+                <el-select v-model="configItem.detailCode" style="width: 100%">
+                  <el-option v-for="d in details" :key="d.detailCode" :label="d.detailName" :value="d.detailCode" />
+                </el-select>
+              </el-form-item>
+              <el-form-item v-else label="关联表单">
                 <el-select v-model="configItem.formCode" style="width: 100%">
                   <el-option v-for="f in forms" :key="f.formCode" :label="f.formName" :value="f.formCode" />
                 </el-select>
@@ -148,9 +157,15 @@
           <el-radio-group v-model="customForm.action">
             <el-radio value="CREATE">打开表单新增</el-radio>
             <el-radio value="EDIT">打开表单修改当前行</el-radio>
+            <el-radio value="DETAIL">打开指定详情</el-radio>
           </el-radio-group>
         </el-form-item>
-        <el-form-item label="关联表单" required>
+        <el-form-item v-if="customForm.action === 'DETAIL'" label="详情布局" required>
+          <el-select v-model="customForm.detailCode" style="width: 100%">
+            <el-option v-for="d in details" :key="d.detailCode" :label="d.detailName" :value="d.detailCode" />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-else label="关联表单" required>
           <el-select v-model="customForm.formCode" style="width: 100%">
             <el-option v-for="f in forms" :key="f.formCode" :label="f.formName" :value="f.formCode" />
           </el-select>
@@ -218,6 +233,7 @@ const loading = ref(false)
 const saving = ref(false)
 const fields = ref<any[]>([])
 const forms = ref<any[]>([])
+const details = ref<any[]>([])
 const topButtons = ref<any[]>([])
 const rowButtons = ref<any[]>([])
 const paletteTop = computed(() => topPaletteItems.filter(item =>
@@ -262,6 +278,7 @@ async function load() {
     const detail = await tableApi.detail(props.tableCode)
     fields.value = (detail.fields || []).map((f: any) => f.field).filter((f: any) => !f.isSystem)
     forms.value = await layoutApi.listForms(props.tableCode)
+    details.value = await layoutApi.listDetails(props.tableCode)
     const list = await layoutApi.buttons(props.tableCode, props.listCode)
     topButtons.value = list.filter((b: any) => b.zone === 'TOP').map(normalize)
     rowButtons.value = list.filter((b: any) => b.zone === 'ROW').map(normalize)
@@ -305,13 +322,19 @@ function removeButton(zone: 'TOP' | 'ROW', item: any) {
 }
 
 function openCustom() {
-  customForm.value = { label: '', zone: 'ROW', action: 'CREATE', formCode: forms.value[0]?.formCode || 'DEFAULT' }
+  customForm.value = {
+    label: '', zone: 'ROW', action: 'CREATE',
+    formCode: forms.value[0]?.formCode || 'DEFAULT',
+    detailCode: details.value[0]?.detailCode || 'DEFAULT'
+  }
   customVisible.value = true
 }
 
 function addCustom() {
-  if (!customForm.value.label || !customForm.value.formCode) {
-    ElMessage.warning('请填写按钮文字并选择关联表单')
+  const needsForm = customForm.value.action !== 'DETAIL'
+  if (!customForm.value.label || (needsForm && !customForm.value.formCode)
+    || (!needsForm && !customForm.value.detailCode)) {
+    ElMessage.warning(needsForm ? '请填写按钮文字并选择关联表单' : '请填写按钮文字并选择详情布局')
     return
   }
   const item = normalize({
@@ -321,7 +344,8 @@ function addCustom() {
     style: customForm.value.zone === 'ROW' ? 'link' : 'solid',
     color: 'primary',
     action: customForm.value.action,
-    formCode: customForm.value.formCode
+    formCode: needsForm ? customForm.value.formCode : null,
+    detailCode: needsForm ? null : customForm.value.detailCode
   })
   buttonsFor(customForm.value.zone).value.push(item)
   btnTab.value = customForm.value.zone

@@ -2,12 +2,14 @@ package com.datahub.view;
 
 import com.datahub.common.BizException;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
+import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.select.Select;
 import net.sf.jsqlparser.util.TablesNamesFinder;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 @Component
@@ -37,14 +39,22 @@ public class SqlSafetyValidator {
         if (!(stmt instanceof Select)) {
             throw BizException.forbidden("仅允许 SELECT 查询");
         }
-        TablesNamesFinder finder = new TablesNamesFinder();
-        List<String> tables = finder.getTableList(stmt);
-        for (String table : tables) {
-            String name = table.toLowerCase().replace("\"", "");
-            if (BLOCKED_TABLES.contains(name) || name.startsWith("sqlite_") || name.startsWith("sys_")) {
-                throw BizException.forbidden("禁止访问系统表: " + table);
+        new TablesNamesFinder() {
+            @Override
+            public void visit(Table table) {
+                if (isBlocked(table.getName()) || isBlocked(table.getSchemaName())
+                        || table.getDatabase() != null && isBlocked(table.getDatabase().getDatabaseName())) {
+                    throw BizException.forbidden("禁止访问系统表: " + table);
+                }
+                super.visit(table);
             }
-        }
+
+            private boolean isBlocked(String raw) {
+                if (raw == null) return false;
+                String name = raw.replace("\"", "").toLowerCase(Locale.ROOT);
+                return BLOCKED_TABLES.contains(name) || name.startsWith("sqlite_") || name.startsWith("sys_");
+            }
+        }.getTableList(stmt);
         if (lower.contains(" into ")) {
             throw BizException.forbidden("禁止 SELECT INTO");
         }

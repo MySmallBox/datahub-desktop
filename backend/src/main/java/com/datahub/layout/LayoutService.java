@@ -541,6 +541,9 @@ public class LayoutService {
         if (layout == null) {
             throw BizException.notFound("详情不存在: " + detailCode);
         }
+        if (buttonService.countByDetail(table.id, detailCode) > 0) {
+            throw BizException.conflict("该详情已被按钮引用，无法删除");
+        }
         detailMapper.deleteById(layout.id);
         opLog.log("FORM_ALTER", "TABLE", tableCode, table.id, "删除详情 " + detailCode);
     }

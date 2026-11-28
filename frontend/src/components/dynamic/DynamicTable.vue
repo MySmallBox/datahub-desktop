@@ -1,6 +1,6 @@
 <template>
   <div class="dynamic-table" :class="{ 'fill-height': fillHeight }">
-    <el-card v-if="queryItems.length && !preview" class="query-card">
+    <el-card v-if="!preview" class="query-card">
       <el-form inline>
         <template v-for="item in shownQueryItems" :key="item.fieldCode">
           <el-form-item :label="item.field.fieldName">
@@ -64,6 +64,7 @@
                        || (createDisabled && (b.key === 'create' || b.action === 'CREATE'))
                        || (b.key === 'update' && selection.length !== 1)
                        || (b.action === 'EDIT' && selection.length !== 1)
+                       || (b.action === 'DETAIL' && selection.length !== 1)
                        || (b.key === 'delete' && !selection.length)"
                      :title="createDisabled && (b.key === 'create' || b.action === 'CREATE') ? createDisabledReason : undefined"
                      @click="onTopClick(b)">
@@ -116,7 +117,7 @@
             <el-button v-for="b in rowButtons" :key="b.key" size="small"
                        :type="btnType(b)" :plain="b.style === 'plain'" :link="b.style === 'link'"
                        :text="b.style === 'text'" :round="b.style === 'round'"
-                       :disabled="preview || (readonly && b.key !== 'detail')
+                       :disabled="preview || (readonly && b.key !== 'detail' && b.action !== 'DETAIL')
                          || (createDisabled && b.action === 'CREATE') || !condEnabled(row, b)"
                        @click="onRowClick(b, row)">{{ b.label }}</el-button>
           </template>
@@ -206,7 +207,7 @@ function condEnabled(row: any, b: any): boolean {
 function onTopClick(b: any) {
   if (props.preview || (props.createDisabled && (b.key === 'create' || b.action === 'CREATE'))) return
   if (b.key.startsWith('c:')) {
-    emit('custom', { button: b, row: b.action === 'EDIT' ? selection.value[0] : undefined })
+    emit('custom', { button: b, row: ['EDIT', 'DETAIL'].includes(b.action) ? selection.value[0] : undefined })
     return
   }
   if (b.key === 'create') emit('create')
@@ -332,6 +333,22 @@ function doReset() {
   doQuery()
 }
 
+function applyRequest(request: any) {
+  Object.keys(queryValues).forEach(k => delete queryValues[k])
+  for (const condition of request?.conditions || []) {
+    const item = queryItems.value.find((entry: any) => entry.fieldCode === condition.fieldCode)
+    if (!item) continue
+    if (condition.op === 'BETWEEN') queryValues[condition.fieldCode] = [...(condition.value || [])]
+    else if (condition.op === 'IN') queryValues[condition.fieldCode] = (condition.value || []).join(', ')
+    else queryValues[condition.fieldCode] = condition.value ?? true
+  }
+  keyword.value = request?.keyword || ''
+  sorts.value = [...(request?.sorts || [])]
+  expanded.value = (request?.conditions || []).length > 3
+  page.value = 1
+  load()
+}
+
 function onSortChange({ prop, order }: any) {
   sorts.value = order ? [{ fieldCode: prop, dir: order === 'ascending' ? 'ASC' : 'DESC' }] : []
   load()
@@ -360,7 +377,7 @@ onMounted(() => {
   load()
 })
 
-defineExpose({ reload: load, buildRequest })
+defineExpose({ reload: load, buildRequest, applyRequest })
 </script>
 
 <style scoped>

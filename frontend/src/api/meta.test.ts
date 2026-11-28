@@ -1,6 +1,6 @@
 import { File as NodeFile } from 'node:buffer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { excelApi } from './meta'
+import { appPackageApi, dataApi, excelApi } from './meta'
 import { http } from './http'
 
 class TestFormData {
@@ -53,5 +53,64 @@ describe('excelApi', () => {
     await excelApi.importData('EMPLOYEE', file, 'ALL')
 
     expect(post.mock.calls[0][0]).toBe('/api/excel/EMPLOYEE/import?strategy=ALL')
+  })
+})
+
+describe('saved filters', () => {
+  it('scopes filter requests to the selected list layout', async () => {
+    const get = vi.spyOn(http, 'get').mockResolvedValue([] as any)
+    const post = vi.spyOn(http, 'post').mockResolvedValue({} as any)
+    const remove = vi.spyOn(http, 'delete').mockResolvedValue({} as any)
+    const query = { keyword: '张三', conditions: [], sorts: [] }
+
+    await dataApi.filters('EMPLOYEE', 'compact')
+    await dataApi.saveFilter('EMPLOYEE', '在职员工', query, 'compact')
+    await dataApi.deleteFilter('EMPLOYEE', 'filter-1')
+
+    expect(get).toHaveBeenCalledWith('/api/data/EMPLOYEE/filters', {
+      params: { listCode: 'compact' },
+      silent: false
+    })
+    expect(post).toHaveBeenCalledWith('/api/data/EMPLOYEE/filters?listCode=compact', {
+      name: '在职员工',
+      ...query
+    })
+    expect(remove).toHaveBeenCalledWith('/api/data/EMPLOYEE/filters/filter-1', {
+      params: undefined
+    })
+  })
+})
+
+describe('appPackageApi', () => {
+  it('requests application package export as a blob', () => {
+    const get = vi.spyOn(http, 'get').mockResolvedValue({} as any)
+
+    appPackageApi.export()
+
+    expect(get).toHaveBeenCalledWith('/api/app-packages/export', { responseType: 'blob' })
+  })
+
+  it('sends the selected file and conflict policy for import', async () => {
+    const post = vi.spyOn(http, 'post').mockResolvedValue({} as any)
+    const file = new File(['content'], 'application.dhapp')
+
+    await appPackageApi.import(file, 'RENAME')
+
+    expect(post).toHaveBeenCalledTimes(1)
+    const [url, form] = post.mock.calls[0]
+    expect(url).toBe('/api/app-packages/import?conflict=RENAME')
+    expect(form).toBeInstanceOf(FormData)
+    expect((form as FormData).get('file')).toBe(file)
+  })
+
+  it('encodes built-in template codes when installing', async () => {
+    const post = vi.spyOn(http, 'post').mockResolvedValue({} as any)
+
+    await appPackageApi.install('customer/contract')
+
+    expect(post).toHaveBeenCalledWith(
+      '/api/app-packages/templates/customer%2Fcontract/install?conflict=FAIL',
+      undefined
+    )
   })
 })
