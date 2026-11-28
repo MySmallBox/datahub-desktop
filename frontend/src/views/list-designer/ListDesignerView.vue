@@ -76,7 +76,6 @@
             <el-form-item v-else :label="selectedQuery.queryOperator === 'IN' ? '默认多值' : '默认值'">
               <el-input v-model="selectedQuery.defaultRaw" :placeholder="selectedQuery.queryOperator === 'IN' ? '多值用逗号分隔' : '留空不预设'" />
             </el-form-item>
-            <el-button type="danger" link size="small" @click="removeQuery(selectedQuery)">移除搜索项</el-button>
           </el-form>
           <el-empty v-else description="点击画布中的搜索项" :image-size="46" />
         </el-card>
