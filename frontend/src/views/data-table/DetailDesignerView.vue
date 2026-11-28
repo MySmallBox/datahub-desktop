@@ -286,7 +286,7 @@ function collectNodes(nodes: any[]): any[] {
     ...(node.type === 'TABS' ? (node.tabs || []).flatMap((tab: any) => collectNodes(tab.nodes || [])) : [])])
 }
 function serializeNodes(nodes: any[]): any[] {
-  return nodes.map(node => {
+  return nodes.filter(node => node?.id && structurePalette.some(definition => definition.type === node.type)).map(node => {
     const result: any = { id: node.id, type: node.type, title: String(node.title || '').trim() }
     if (node.type === 'CONTAINER') result.children = serializeNodes(node.children || [])
     if (node.type === 'BASIC_DATA') result.items = (node.items || []).map((item: any) => ({
@@ -305,7 +305,8 @@ function serializeNodes(nodes: any[]): any[] {
   })
 }
 function hydrateNodes(nodes: any[]): any[] {
-  return (Array.isArray(nodes) ? nodes : []).filter(node => node && node.id).map(node => {
+  return (Array.isArray(nodes) ? nodes : [])
+    .filter(node => node?.id && structurePalette.some(definition => definition.type === node.type)).map(node => {
     const result: any = { ...node, title: String(node.title || '') }
     if (node.type === 'CONTAINER') result.children = hydrateNodes(node.children)
     if (node.type === 'BASIC_DATA') {
@@ -399,6 +400,10 @@ function structureChanged() {
   const dedupe = (nodes: any[]) => {
     for (let index = nodes.length - 1; index >= 0; index--) {
       const node = nodes[index]
+      if (!node?.id || !structurePalette.some(definition => definition.type === node.type)) {
+        nodes.splice(index, 1)
+        continue
+      }
       if (node.type === 'RELATION_LIST' && node.relationId) {
         if (seen.has(node.relationId)) nodes.splice(index, 1)
         else seen.add(node.relationId)
