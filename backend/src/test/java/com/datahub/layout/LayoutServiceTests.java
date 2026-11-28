@@ -298,6 +298,20 @@ class LayoutServiceTests {
                     "relationLists", List.of(Map.of("relationId", relationId, "visible", true))));
             assertEquals(true, ((Map<?, ?>) ((List<?>) layoutService.getDetail("LAYTEST").get("relationLists")).get(0)).get("visible"));
 
+            layoutService.saveDetail("LAYTEST", Map.of("columns", 2,
+                    "groups", List.of(
+                            Map.of("title", "基本信息", "items", List.of(), "relationLists", List.of()),
+                            Map.of("title", "子表数据", "items", List.of(), "relationLists", List.of(
+                                    Map.of("relationId", relationId, "title", "分组内子表", "visible", true))))));
+            Map<?, ?> groupedDetail = layoutService.getDetail("LAYTEST");
+            assertEquals(1, ((List<?>) groupedDetail.get("relationLists")).size());
+            Map<?, ?> secondGroup = (Map<?, ?>) ((List<?>) groupedDetail.get("groups")).get(1);
+            assertEquals("分组内子表", ((Map<?, ?>) ((List<?>) secondGroup.get("relationLists")).get(0)).get("title"));
+            Map<String, Object> duplicateGroup = Map.of("items", List.of(),
+                    "relationLists", List.of(Map.of("relationId", relationId)));
+            assertThrows(BizException.class, () -> layoutService.saveDetail("LAYTEST", Map.of("columns", 2,
+                    "groups", List.of(duplicateGroup, duplicateGroup))));
+
             assertThrows(BizException.class, () -> layoutService.saveDetail("LAYTEST", Map.of("columns", 2,
                     "groups", List.of(Map.of("items", List.of())),
                     "relationLists", List.of(

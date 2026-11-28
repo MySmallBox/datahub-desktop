@@ -502,6 +502,8 @@ public class LayoutService {
         Set<String> relationIds = relationService.relationsOf(table.tableCode).stream()
                 .map(relation -> relation.id).collect(java.util.stream.Collectors.toSet());
         Set<String> usedFields = new HashSet<>();
+        Set<String> usedRelationLists = new HashSet<>();
+        boolean hasNestedRelationLists = false;
         Map<String, List<Map<String, Object>>> derivedRelationItems = new LinkedHashMap<>();
         List<Map<String, Object>> groups = new ArrayList<>();
         for (Object rawGroup : rawGroups) {
@@ -589,6 +591,9 @@ public class LayoutService {
             normalizedGroup.put("items", items);
             normalizedGroup.put("fields", fieldCodes);
             normalizedGroup.put("fieldSpans", fieldSpans);
+            hasNestedRelationLists |= group.containsKey("relationLists");
+            normalizedGroup.put("relationLists", normalizeRelationLists(
+                    group.get("relationLists"), relationIds, usedRelationLists));
             groups.add(normalizedGroup);
         }
 
@@ -619,17 +624,22 @@ public class LayoutService {
         result.put("columns", columns);
         result.put("groups", groups);
         result.put("relations", normalizedRelations);
-        result.put("relationLists", normalizeRelationLists(config.get("relationLists"), relationIds));
+        result.put("relationLists", hasNestedRelationLists
+                ? groups.stream().flatMap(group -> ((List<Map<String, Object>>) group.get("relationLists")).stream()).toList()
+                : normalizeRelationLists(config.get("relationLists"), relationIds, new HashSet<>()));
         return result;
     }
 
     private List<Map<String, Object>> normalizeRelationLists(Object raw, Set<String> relationIds) {
+        return normalizeRelationLists(raw, relationIds, new HashSet<>());
+    }
+
+    private List<Map<String, Object>> normalizeRelationLists(Object raw, Set<String> relationIds, Set<String> used) {
         if (raw == null) return List.of();
         if (!(raw instanceof List<?> list)) {
             throw BizException.badRequest("关联列表配置格式不正确");
         }
         List<Map<String, Object>> result = new ArrayList<>();
-        Set<String> used = new HashSet<>();
         for (Object value : list) {
             if (!(value instanceof Map<?, ?> item)) {
                 throw BizException.badRequest("关联列表配置格式不正确");

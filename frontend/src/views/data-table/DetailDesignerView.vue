@@ -25,7 +25,7 @@
             <el-tab-pane label="展示字段" name="fields">
               <div v-for="section in fieldPaletteSections" :key="section.key" class="palette-section">
                 <div class="palette-section-title">{{ section.title }}</div>
-                <draggable :list="section.items" :group="{ name: 'detail-fields', pull: 'clone', put: false }"
+                <draggable :list="section.items" :group="{ name: 'detail-fields', pull: 'clone', put: true }"
                            :clone="cloneDisplayField" item-key="itemKey" class="field-palette">
                   <template #item="{ element }">
                     <div class="available-field" @click="addDisplayField(element)">
@@ -61,11 +61,13 @@
       </template>
 
       <div class="designer-main">
-        <el-card v-for="(group, index) in groups" :key="index" class="pane group-pane">
+        <el-card v-for="(group, index) in groups" :key="index" class="pane group-pane"
+                 :class="{ active: activeGroupIndex === index }" @click="activeGroupIndex = index">
           <template #header>
             <div class="group-header">
               <el-input v-model="group.title" size="small" class="group-title-input" placeholder="分组名称" />
               <span class="muted">{{ group.items.length }} 个字段</span>
+              <el-tag size="small" type="success">{{ group.relationLists.length }} 个关联列表</el-tag>
               <el-button size="small" type="danger" link :disabled="groups.length === 1" @click="removeGroup(index)">删除分组</el-button>
             </div>
           </template>
@@ -87,7 +89,6 @@
                     :selected="selectedItem === element"
                     designer
                     @select="selectItem(element)"
-                    @remove="removeItem(group, element)"
                   />
                 </div>
               </template>
@@ -95,23 +96,17 @@
             <el-empty v-if="!group.items.length" class="canvas-empty"
                       description="从左侧拖入当前表或关联展示字段" :image-size="52" />
           </div>
-        </el-card>
-        <el-button class="add-group" size="small" plain @click="addGroup">新增分组</el-button>
-
-        <el-card class="pane relation-list-pane">
-          <template #header>
-            <div class="card-header">
-              <span>关联列表</span>
-              <el-tag size="small" type="success">{{ relationLists.length }} 个</el-tag>
-            </div>
-          </template>
-          <div class="muted relation-list-hint">可展示父表、一对一兄弟表和子表；拖拽调整详情页中的展示顺序。</div>
-          <draggable v-model="relationLists" :group="{ name: 'detail-relation-lists' }" handle=".drag-handle"
+          <div class="group-relation-heading">
+            <strong>关联列表</strong>
+            <span>从左侧拖入；拖回左侧移除。未配置的关联列表不会展示。</span>
+          </div>
+          <draggable v-model="group.relationLists" :group="{ name: 'detail-relation-lists' }" handle=".drag-handle"
                      item-key="relationId" class="relation-list-canvas"
-                     :class="{ empty: !relationLists.length }" @add="onRelationListAdd">
-            <template #item="{ element, index }">
+                     :class="{ empty: !group.relationLists.length }"
+                     @add="onRelationListAdd" @remove="onRelationListRemove">
+            <template #item="{ element }">
               <div class="relation-list-item" :class="{ active: selectedRelationList === element }"
-                   @click="selectRelationList(element)">
+                   @click.stop="selectRelationList(element)">
                 <el-icon class="drag-handle"><Rank /></el-icon>
                 <el-tag size="small" :type="relationListKind(relationById(element.relationId)) === 'CHILD_LIST' ? 'success' : 'primary'">
                   {{ relationListKindLabel(relationById(element.relationId)) }}
@@ -121,13 +116,13 @@
                   <span>{{ relatedTable(relationById(element.relationId))?.tableName }}（{{ relatedTableCode(relationById(element.relationId)) }}）</span>
                 </div>
                 <el-switch v-model="element.visible" size="small" @click.stop />
-                <el-icon class="remove-icon" title="移除关联列表" @click.stop="removeRelationList(index)"><Close /></el-icon>
               </div>
             </template>
           </draggable>
-          <el-empty v-if="!relationLists.length" class="relation-list-empty"
-                    description="从左侧点击或拖入关联列表" :image-size="46" />
+          <el-empty v-if="!group.relationLists.length" class="relation-list-empty"
+                    description="拖入关联列表后才会在此分组展示" :image-size="42" />
         </el-card>
+        <el-button class="add-group" size="small" plain @click="addGroup">新增分组</el-button>
       </div>
 
       <template #right>
@@ -142,7 +137,6 @@
                 <el-option v-for="n in columns" :key="n" :label="`占 ${n} 列`" :value="n" />
               </el-select>
             </el-form-item>
-            <el-button type="danger" link size="small" @click="removeSelectedItem">移除字段</el-button>
           </el-form>
           <el-form v-else-if="selectedRelationList" label-width="90px" size="small">
             <el-form-item label="列表标题">
@@ -160,7 +154,6 @@
             </el-form-item>
             <el-alert type="info" :closable="false" class="property-tip"
                       title="点击会先保存当前详情，再切换；目标表列表和按钮配置会立即用于这里。" />
-            <el-button type="danger" link size="small" @click="removeSelectedRelationList">移除关联列表</el-button>
           </el-form>
           <el-empty v-else description="点击画布中的字段或关联列表" :image-size="46" />
         </el-card>
@@ -212,13 +205,14 @@ const previewVisible = ref(false)
 const tableName = ref('')
 const columns = ref(2)
 const groups = ref<any[]>([])
+const activeGroupIndex = ref(0)
 const allFields = ref<any[]>([])
 const selectedItem = ref<any>(null)
 const selectedRelationList = ref<any>(null)
 const relations = ref<any[]>([])
 const relationFields = ref<any[]>([])
 const relationConfigs = ref<Record<string, any>>({})
-const relationLists = ref<any[]>([])
+const relationLists = computed(() => groups.value.flatMap(group => group.relationLists))
 const relationListLayouts = ref<Record<string, any>>({})
 const fieldPaletteSections = ref<any[]>([])
 const paletteTab = ref('fields')
@@ -264,6 +258,11 @@ const previewLayout = computed(() => ({
         relationId: item.relationId,
         tableCode: item.tableCode
       } : {})
+    })),
+    relationLists: group.relationLists.map((item: any) => ({
+      relationId: item.relationId,
+      title: item.title || '',
+      visible: item.visible !== false
     }))
   }))
 }))
@@ -454,19 +453,23 @@ function addDisplayField(candidate: any) {
 function addRelationList(candidate: any) {
   if (relationLists.value.some(item => item.relationId === candidate.relationId)) return
   const item = cloneRelationList(candidate)
-  relationLists.value.push(item)
+  const group = groups.value[activeGroupIndex.value] || groups.value[groups.value.length - 1]
+  if (!group) return
+  group.relationLists.push(item)
   selectRelationList(item)
 }
 
 function onRelationListAdd(event: any) {
-  if (!relationLists.value.some(item => item === event.element)) return
+  if (!relationLists.value.includes(event.element)) return
   selectRelationList(event.element)
 }
 
 function onRelationCandidateDrop(event: any) {
-  const index = relationLists.value.findIndex(item => item.relationId === event.element?.relationId)
-  if (index >= 0) removeRelationList(index)
   if (selectedRelationList.value?.relationId === event.element?.relationId) selectedRelationList.value = null
+}
+
+function onRelationListRemove(event: any) {
+  if (selectedRelationList.value === event.element) selectedRelationList.value = null
 }
 
 function selectItem(item: any) {
@@ -480,7 +483,8 @@ function selectRelationList(item: any) {
 }
 
 function addGroup() {
-  groups.value.push({ title: `分组${groups.value.length + 1}`, items: [] })
+  activeGroupIndex.value = groups.value.length
+  groups.value.push({ title: `分组${groups.value.length + 1}`, items: [], relationLists: [] })
 }
 
 function removeGroup(index: number) {
@@ -491,32 +495,10 @@ function removeGroup(index: number) {
     .map((item: any) => item.relationId))) {
     syncRelationDisplayItems(relationId)
   }
+  if (removed.relationLists.some((item: any) => item === selectedRelationList.value)) selectedRelationList.value = null
+  activeGroupIndex.value = Math.min(activeGroupIndex.value, groups.value.length - 1)
   selectedItem.value = null
   syncFieldPalette()
-}
-
-function removeItem(group: any, item: any) {
-  const index = group.items.findIndex((field: any) => field === item)
-  if (index >= 0) group.items.splice(index, 1)
-  if (item.kind === 'RELATION_FIELD') syncRelationDisplayItems(item.relationId)
-  if (selectedItem.value === item) selectedItem.value = null
-  syncFieldPalette()
-}
-
-function removeSelectedItem() {
-  if (!selectedItem.value) return
-  const group = groups.value.find((section: any) => section.items.includes(selectedItem.value))
-  if (group) removeItem(group, selectedItem.value)
-}
-
-function removeRelationList(index: number) {
-  const [removed] = relationLists.value.splice(index, 1)
-  if (selectedRelationList.value === removed) selectedRelationList.value = null
-}
-
-function removeSelectedRelationList() {
-  const index = relationLists.value.indexOf(selectedRelationList.value)
-  if (index >= 0) removeRelationList(index)
 }
 
 async function openRelatedDesigner(targetTab: 'list' | 'buttons') {
@@ -566,7 +548,7 @@ async function load() {
         childItems: (relation.childItems || []).map((item: any) => ({ ...item }))
       }]
     }))
-    relationLists.value = (Array.isArray(layout.relationLists) ? layout.relationLists : [])
+    const legacyRelationLists = (Array.isArray(layout.relationLists) ? layout.relationLists : [])
       .filter((item: any) => relationById(item.relationId))
       .map((item: any) => ({
         relationId: item.relationId,
@@ -582,6 +564,13 @@ async function load() {
       }))
       return {
         title: group.title || '基本信息',
+        relationLists: (Array.isArray(group.relationLists) ? group.relationLists : [])
+          .filter((item: any) => relationById(item.relationId))
+          .map((item: any) => ({
+            relationId: item.relationId,
+            title: String(item.title || ''),
+            visible: ![false, 0, 'false', '0'].includes(item.visible)
+          })),
         items: sourceItems.map((item: any) => {
           if (item.kind === 'RELATION_FIELD') {
             const relation = relationById(item.relationId)
@@ -606,8 +595,12 @@ async function load() {
             && candidate.fieldCode === item.fieldCode)
           return field ? { ...relationCandidate(relation, field), label: item.label || '', span: 1 } : null
         }).filter(Boolean)
-      if (legacyItems.length) groups.value.push({ title: '关联展示', items: legacyItems })
+      if (legacyItems.length) groups.value.push({ title: '关联展示', items: legacyItems, relationLists: [] })
     }
+    if (legacyRelationLists.length && !groups.value.some((group: any) => group.relationLists.length)) {
+      groups.value.push({ title: '关联列表', items: [], relationLists: legacyRelationLists })
+    }
+    activeGroupIndex.value = Math.max(0, groups.value.length - 1)
     selectedItem.value = null
     selectedRelationList.value = null
     syncFieldPalette()
@@ -660,6 +653,11 @@ async function save() {
             tableCode: item.tableCode,
             fieldCode: item.fieldCode
           } : { fieldCode: item.fieldCode })
+        })),
+        relationLists: group.relationLists.map((item: any) => ({
+          relationId: item.relationId,
+          title: String(item.title || '').trim(),
+          visible: item.visible !== false
         }))
       })),
       relations: Object.fromEntries(Object.entries(relationConfigs.value).map(([relationId, config]: [string, any]) => [
@@ -705,7 +703,7 @@ onMounted(load)
 .pane { min-height: 420px; }
 .palette-tabs :deep(.el-tabs__header) { margin-bottom: 8px; }
 .palette-tabs :deep(.el-tabs__content) { overflow: visible; }
-.palette-hint, .relation-list-hint { margin-bottom: 10px; color: #909399; font-size: 12px; line-height: 1.6; }
+.palette-hint { margin-bottom: 10px; color: #909399; font-size: 12px; line-height: 1.6; }
 .palette-section { margin-bottom: 12px; }
 .palette-section-title { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; color: #606266; font-size: 12px; font-weight: 600; line-height: 1.5; }
 .field-palette { max-height: calc(100vh - 300px); overflow-y: auto; padding-right: 4px; }
@@ -713,9 +711,13 @@ onMounted(load)
 .available-field:hover { border-color: #409eff; color: #409eff; }
 .field-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .designer-main { width: 100%; }
-.group-pane, .relation-list-pane { margin-bottom: 12px; }
-.group-header, .card-header { display: flex; align-items: center; gap: 10px; }
+.group-pane { margin-bottom: 12px; }
+.group-pane.active { border-color: #c6e2ff; }
+.group-header { display: flex; align-items: center; gap: 10px; }
 .group-title-input { max-width: 280px; }
+.group-relation-heading { display: flex; align-items: baseline; gap: 10px; margin: 14px 0 8px; }
+.group-relation-heading strong { color: #303133; font-size: 13px; }
+.group-relation-heading span { color: #909399; font-size: 12px; }
 .canvas-dropzone { position: relative; min-height: 120px; }
 .designer-grid { display: flex; flex-wrap: wrap; align-items: stretch; overflow: visible; border-top: 1px solid var(--el-border-color-lighter); border-left: 1px solid var(--el-border-color-lighter); }
 .designer-grid.empty { min-height: 120px; border: 1px dashed #dcdfe6; }
@@ -731,7 +733,6 @@ onMounted(load)
 .relation-list-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 3px; }
 .relation-list-copy strong { overflow: hidden; color: #303133; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .relation-list-copy span { overflow: hidden; color: #909399; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.remove-icon { flex: none; padding: 3px; border-radius: 50%; color: #f56c6c; cursor: pointer; }
 .relation-list-empty { min-height: 70px; }
 .drag-handle { flex: none; cursor: move; color: #909399; }
 .property-tip { margin-bottom: 12px; }

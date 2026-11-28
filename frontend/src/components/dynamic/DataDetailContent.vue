@@ -16,6 +16,53 @@
         />
       </div>
       <el-empty v-if="!groupItems(group).length" description="尚未配置展示字段" :image-size="42" />
+      <template v-for="config in groupRelationLists(group)" :key="config.relationId">
+        <el-card v-if="relationSection(config.relationId) && ![false, 0, 'false', '0'].includes(config.visible)"
+                 class="relation-section" shadow="never">
+        <template #header>
+          <div class="relation-header">
+            <span>{{ config.title || relationSection(config.relationId).title }}</span>
+            <el-tag size="small" :type="relationSection(config.relationId).listLayout ? 'success' : relationSection(config.relationId).kind === 'CHILD_LIST' ? 'info' : 'primary'">
+              {{ relationSection(config.relationId).listLayout ? relationListLabel(relationSection(config.relationId)) : relationSection(config.relationId).kind === 'CHILD_LIST' ? '旧版子表列表' : relationSection(config.relationId).kind === 'PARENT' ? '所属主表' : '一对一关联' }}
+            </el-tag>
+          </div>
+        </template>
+        <RelationDataList
+          v-if="relationSection(config.relationId).listLayout"
+          :section="relationSection(config.relationId)"
+          :current-table-code="tableCode"
+          :current-record-id="record?.id"
+          :preview="preview"
+        />
+        <el-alert v-if="!relationSection(config.relationId).listLayout && relationSection(config.relationId).truncated" type="info" :closable="false" class="relation-alert"
+                  :title="`子表共 ${relationSection(config.relationId).total} 条，当前仅展示前 ${relationSection(config.relationId).rows.length} 条`" />
+        <el-table v-if="!relationSection(config.relationId).listLayout && relationSection(config.relationId).kind === 'CHILD_LIST' && relationSection(config.relationId).rows?.length && relationSection(config.relationId).columns?.length"
+                  :data="relationSection(config.relationId).rows" border stripe size="small" class="relation-table">
+          <el-table-column
+            v-for="column in relationSection(config.relationId).columns"
+            :key="column.key"
+            :label="column.label"
+            min-width="120"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">
+              <FileValue
+                v-if="column.fieldType === 'IMAGE' || column.fieldType === 'FILE'"
+                :value="row.values?.[column.key]"
+                :type="column.fieldType"
+                :names="fileNames"
+                compact
+              />
+              <span v-else class="relation-text" :title="relationCell(row, column)">{{ relationCell(row, column) }}</span>
+            </template>
+          </el-table-column>
+        </el-table>
+        <el-empty v-else-if="!relationSection(config.relationId).listLayout && relationSection(config.relationId).kind === 'CHILD_LIST' && relationSection(config.relationId).rows?.length"
+                  description="请配置子表展示字段" :image-size="46" />
+        <el-empty v-else-if="!relationSection(config.relationId).listLayout && relationSection(config.relationId).kind === 'CHILD_LIST'" description="暂无子表数据" :image-size="46" />
+        <el-empty v-else-if="!relationSection(config.relationId).listLayout && relationSection(config.relationId).empty" description="尚未关联数据" :image-size="46" />
+      </el-card>
+      </template>
     </section>
 
     <el-card v-for="section in visibleSections" :key="section.id" class="relation-section" shadow="never">
@@ -40,40 +87,6 @@
           :file-names="fileNames"
         />
       </div>
-      <RelationDataList
-        v-if="section.listLayout"
-        :section="section"
-        :current-table-code="tableCode"
-        :current-record-id="record?.id"
-        :preview="preview"
-      />
-      <el-alert v-if="!section.listLayout && section.truncated" type="info" :closable="false" class="relation-alert"
-                :title="`子表共 ${section.total} 条，当前仅展示前 ${section.rows.length} 条`" />
-      <el-table v-if="!section.listLayout && section.kind === 'CHILD_LIST' && section.rows?.length && section.columns?.length"
-                :data="section.rows" border stripe size="small" class="relation-table">
-        <el-table-column
-          v-for="column in section.columns"
-          :key="column.key"
-          :label="column.label"
-          min-width="120"
-          show-overflow-tooltip
-        >
-          <template #default="{ row }">
-            <FileValue
-              v-if="column.fieldType === 'IMAGE' || column.fieldType === 'FILE'"
-              :value="row.values?.[column.key]"
-              :type="column.fieldType"
-              :names="fileNames"
-              compact
-            />
-            <span v-else class="relation-text" :title="relationCell(row, column)">{{ relationCell(row, column) }}</span>
-          </template>
-        </el-table-column>
-      </el-table>
-      <el-empty v-else-if="!section.listLayout && section.kind === 'CHILD_LIST' && section.rows?.length"
-                description="请配置子表展示字段" :image-size="46" />
-      <el-empty v-else-if="!section.listLayout && section.kind === 'CHILD_LIST'" description="暂无子表数据" :image-size="46" />
-      <el-empty v-else-if="!section.listLayout && section.empty" description="尚未关联数据" :image-size="46" />
     </el-card>
 
     <section v-if="showSystem" class="detail-group system-group">
@@ -118,9 +131,7 @@ const inlineRelationIds = computed(() => new Set<string>(groups.value.flatMap((g
   (Array.isArray(group.items) ? group.items : []).filter((item: any) => item.kind === 'RELATION_FIELD')
     .map((item: any) => item.relationId))))
 const visibleSections = computed(() => props.sections.filter(section => {
-  if ([false, 0, 'false', '0'].includes(section.listConfig?.visible)) return false
-  if (section.listLayout) return true
-  if (section.kind === 'CHILD_LIST') return Boolean(section.columns?.length)
+  if (section.listConfig || section.kind === 'CHILD_LIST') return false
   return Boolean(section.displayItems?.length && !inlineRelationIds.value.has(section.id))
 }))
 const relationItems = computed<Record<string, any>>(() => Object.fromEntries(
@@ -131,6 +142,14 @@ const relationItems = computed<Record<string, any>>(() => Object.fromEntries(
 function groupItems(group: any) {
   if (Array.isArray(group.items)) return group.items
   return (group.fields || []).map((fieldCode: string) => ({ kind: 'FIELD', fieldCode, span: group.fieldSpans?.[fieldCode] || 1 }))
+}
+
+function groupRelationLists(group: any) {
+  return Array.isArray(group.relationLists) ? group.relationLists : []
+}
+
+function relationSection(relationId: string) {
+  return props.sections.find(section => section.id === relationId)
 }
 
 function groupItemKey(item: any) {
