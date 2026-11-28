@@ -19,7 +19,7 @@
       @import="onImport"
     />
 
-    <el-dialog v-model="formVisible" :title="dialogTitle" width="760px" destroy-on-close>
+    <el-dialog v-model="formVisible" :title="dialogTitle" :width="activeForm?.columns >= 3 ? '960px' : '760px'" destroy-on-close>
       <DynamicForm
         v-if="activeForm"
         ref="formRef"

@@ -1,6 +1,7 @@
 <template>
-  <el-form ref="formRef" :model="values" :label-width="labelWidth || '110px'" :rules="rules">
-    <el-row :gutter="16">
+  <el-form ref="formRef" :model="values" :class="{ 'compact-form': compact }"
+           :label-position="compact ? 'top' : 'left'" :label-width="formLabelWidth" :rules="rules">
+    <el-row :gutter="compact ? 12 : 16">
       <template v-for="item in layout.items" :key="item.fieldCode">
         <el-col v-if="isVisible(item)" :span="colSpan(item)">
           <el-form-item :label="item.label || item.field.fieldName" :prop="item.fieldCode">
@@ -44,6 +45,8 @@ const props = defineProps<{
 
 const formRef = ref<FormInstance>()
 const values = reactive<Record<string, any>>({})
+const compact = computed(() => Number(props.layout.columns || 2) >= 3)
+const formLabelWidth = computed(() => compact.value ? undefined : props.labelWidth || '110px')
 
 watch([() => props.initial, () => props.lockedFields], ([v]) => {
   Object.keys(values).forEach(k => delete values[k])
@@ -172,3 +175,9 @@ function getValues(): Record<string, any> {
 
 defineExpose({ validate, getValues })
 </script>
+
+<style scoped>
+.compact-form :deep(.el-form-item) { margin-bottom: 12px; }
+.compact-form :deep(.el-form-item__label) { justify-content: flex-start; padding: 0 0 4px; line-height: 20px; }
+.compact-form :deep(.el-form-item__content) { width: 100%; min-width: 0; }
+</style>

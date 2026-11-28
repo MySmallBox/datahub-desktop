@@ -51,13 +51,16 @@
 
       <el-card class="pane">
         <template #header>设计画布（默认空；拖入字段即按实际表单样式展示）</template>
-          <el-form class="canvas-form" label-width="110px">
+          <el-form class="canvas-form" :class="{ compact: columns >= 3 }"
+                   :label-position="columns >= 3 ? 'top' : 'left'"
+                   :label-width="columns >= 3 ? undefined : '110px'">
             <div class="canvas-dropzone">
               <draggable v-model="items" :group="{ name: 'formfields' }" item-key="fieldCode"
+                         :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }"
                          class="canvas-grid" :class="{ empty: !items.length }" @remove="onFormItemRemoved">
                 <template #item="{ element }">
                   <div class="canvas-cell" :class="{ active: selected?.fieldCode === element.fieldCode }"
-                       :style="{ width: (Math.min(element.span, columns) / columns * 100) + '%' }"
+                       :style="{ gridColumn: `span ${Math.min(element.span || 1, columns)}` }"
                        @click="selected = element">
                     <el-icon class="cell-handle drag-handle"><Rank /></el-icon>
                     <el-icon class="cell-remove" title="移除字段" @click.stop="removeItem(element)"><Close /></el-icon>
@@ -156,7 +159,7 @@
       </template>
     </DesignerWorkspace>
 
-    <el-dialog v-model="previewVisible" title="表单预览（与新增弹框一致）" width="760px">
+    <el-dialog v-model="previewVisible" title="表单预览（与新增弹框一致）" :width="columns >= 3 ? '960px' : '760px'">
       <DynamicForm :table-code="code" :layout="previewLayout" scene="create" />
     </el-dialog>
 
@@ -324,10 +327,13 @@ onMounted(load)
 .avail-field { display: flex; align-items: center; gap: 6px; padding: 7px 8px; border: 1px dashed #dcdfe6; border-radius: 4px; margin-bottom: 6px; cursor: grab; font-size: 13px; }
 .avail-field:hover { border-color: #409eff; color: #409eff; }
 .canvas-dropzone { position: relative; max-height: 560px; overflow-y: auto; }
-.canvas-grid { display: flex; flex-wrap: wrap; align-items: flex-start; }
+.canvas-grid { display: grid; align-items: start; }
 .canvas-grid.empty { min-height: 140px; }
 .canvas-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
-.canvas-cell { padding: 4px; box-sizing: border-box; position: relative; }
+.canvas-cell { min-width: 0; padding: 4px; box-sizing: border-box; position: relative; }
+.canvas-form :deep(.el-form-item) { margin-bottom: 8px; }
+.canvas-form.compact :deep(.el-form-item__label) { justify-content: flex-start; padding: 0 0 4px; line-height: 20px; }
+.canvas-form.compact :deep(.el-form-item__content) { width: 100%; min-width: 0; }
 .cell-handle { position: absolute; top: 2px; left: 2px; z-index: 5; padding: 2px; color: #909399; background: #fff; border-radius: 3px; cursor: move; opacity: 0; }
 .cell-remove { position: absolute; top: 3px; right: 5px; z-index: 7; padding: 3px; border-radius: 50%; background: #fff; color: #f56c6c; cursor: pointer; }
 .canvas-cell:hover .cell-handle, .canvas-cell.active .cell-handle { opacity: 1; }
