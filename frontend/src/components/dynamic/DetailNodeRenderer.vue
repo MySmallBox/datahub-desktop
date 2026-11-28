@@ -1,6 +1,8 @@
 <template>
-  <section v-if="node.type === 'CONTAINER'" class="detail-container">
+  <section v-if="node.type === 'CONTAINER'" class="detail-container"
+           :class="{ 'height-limited': heightLimited }" :style="nodeStyle">
     <h4 v-if="node.title" class="detail-node-title">{{ node.title }}</h4>
+    <div class="detail-container-content">
     <DetailNodeRenderer
       v-for="child in node.children || []"
       :key="child.id"
@@ -13,11 +15,14 @@
       :current-table-code="currentTableCode"
       :current-record-id="currentRecordId"
     />
+    </div>
   </section>
 
-  <section v-else-if="node.type === 'BASIC_DATA'" class="detail-basic">
+  <section v-else-if="node.type === 'BASIC_DATA'" class="detail-basic"
+         :class="{ 'height-limited': heightLimited }" :style="nodeStyle">
     <h4 v-if="node.title" class="detail-node-title">{{ node.title }}</h4>
-    <div class="detail-grid" :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }">
+    <div class="detail-grid" :class="{ 'height-limited': heightLimited }"
+         :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }">
       <DetailField
         v-for="item in node.items || []"
         :key="itemKey(item)"
@@ -32,7 +37,8 @@
     </div>
   </section>
 
-  <el-card v-else-if="node.type === 'RELATION_LIST' && visible" class="relation-section" shadow="never">
+  <el-card v-else-if="node.type === 'RELATION_LIST' && visible" class="relation-section"
+           :class="{ 'height-limited': heightLimited }" :style="nodeStyle" shadow="never">
     <template #header>
       <div class="relation-header">
         <span>{{ node.title || section?.listConfig?.title || section?.title }}</span>
@@ -51,9 +57,10 @@
     <el-empty v-else-if="!section" description="关联配置不可用" :image-size="46" />
   </el-card>
 
-  <section v-else-if="node.type === 'TABS'" class="detail-tabs">
+  <section v-else-if="node.type === 'TABS'" class="detail-tabs"
+           :class="{ 'height-limited': heightLimited }" :style="nodeStyle">
     <h4 v-if="node.title" class="detail-node-title">{{ node.title }}</h4>
-    <el-tabs v-if="node.tabs?.length">
+    <el-tabs v-if="node.tabs?.length" class="detail-tabs-inner">
       <el-tab-pane v-for="tab in node.tabs" :key="tab.id" :label="tab.title || '未命名标签'">
         <DetailNodeRenderer
           v-for="child in tab.nodes || []"
@@ -100,6 +107,12 @@ const props = withDefaults(defineProps<{
 const columns = computed(() => Math.min(7, Math.max(1, Number(props.node.columns) || 2)))
 const section = computed(() => props.sections.find(item => item.id === props.node.relationId))
 const visible = computed(() => ![false, 0, 'false', '0'].includes(props.node.visible))
+const heightLimited = computed(() => ['FULL', 'FIXED'].includes(props.node.height?.mode))
+const nodeStyle = computed(() => {
+  if (props.node.height?.mode === 'FIXED') return { height: `${props.node.height.px}px` }
+  if (props.node.height?.mode === 'FULL') return { height: '100%', minHeight: '100%', flex: '1 1 auto' }
+  return {}
+})
 const fieldMap = computed<Record<string, any>>(() => Object.fromEntries(
   props.fields.map(field => [field.fieldCode, field])))
 const relationItems = computed<Record<string, any>>(() => Object.fromEntries(
@@ -148,13 +161,20 @@ function relationListLabel(item: any) {
 </script>
 
 <style scoped>
-.detail-container { margin-bottom: 14px; }
-.detail-node-title { margin: 0 0 8px; color: #303133; font-size: 14px; font-weight: 600; }
-.detail-basic { margin-bottom: 14px; }
+.detail-container, .detail-basic, .detail-tabs, .relation-section { box-sizing: border-box; min-width: 0; }
+.height-limited { display: flex; flex-direction: column; overflow: hidden; }
+.detail-node-title { flex: none; margin: 0 0 8px; color: #303133; font-size: 14px; font-weight: 600; }
+.detail-container-content { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: auto; }
+.detail-container, .detail-basic { margin-bottom: 14px; }
 .detail-grid { display: grid; overflow: hidden; border-top: 1px solid var(--el-border-color-lighter); border-left: 1px solid var(--el-border-color-lighter); border-radius: 4px; }
+.detail-grid.height-limited { flex: 1; min-height: 0; overflow: auto; }
 .relation-section { margin-bottom: 14px; }
-.relation-section :deep(.el-card__body) { padding: 12px; }
+.relation-section :deep(.el-card__header) { flex: none; }
+.relation-section :deep(.el-card__body) { flex: 1; min-height: 0; padding: 12px; overflow: auto; }
 .relation-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; font-weight: 600; }
 .detail-tabs { margin-bottom: 14px; }
-.detail-tabs :deep(.el-tabs__content) { padding-top: 12px; }
+.detail-tabs-inner { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.detail-tabs-inner :deep(.el-tabs__header) { flex: none; }
+.detail-tabs-inner :deep(.el-tabs__content) { flex: 1; min-height: 0; padding-top: 12px; overflow: auto; }
+.detail-tabs-inner :deep(.el-tab-pane) { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; }
 </style>

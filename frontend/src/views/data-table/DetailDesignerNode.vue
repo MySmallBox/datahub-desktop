@@ -1,6 +1,7 @@
 <template>
   <div v-if="node.type === 'CONTAINER'" class="designer-node container-node"
-       :class="{ active: selectedId === node.id }" @click.stop="selectNode(node)">
+       :class="{ active: selectedId === node.id, 'height-limited': heightLimited }" :style="nodeStyle(node)"
+       @click.stop="selectNode(node)">
     <div class="node-heading">
       <el-icon class="drag-handle"><Rank /></el-icon>
       <el-tag size="small" type="info">布局容器</el-tag>
@@ -12,7 +13,7 @@
                item-key="id" class="node-children" :class="{ empty: !node.children?.length }"
                @change="emit('changed')">
       <template #item="{ element }">
-        <DetailDesignerNode :node="element" :relations="relations" :selected-id="selectedId"
+        <DetailDesignerNode :node="element" :relations="relations" :sections="sections" :selected-id="selectedId"
                             :selected-item="selectedItem" :selected-tab="selectedTab"
                             @select="emit('select', $event)" @remove="emit('remove', $event)"
                             @changed="emit('changed')" @add-tab-content="emit('add-tab-content', $event)" />
@@ -22,7 +23,8 @@
   </div>
 
   <div v-else-if="node.type === 'BASIC_DATA'" class="designer-node basic-node"
-       :class="{ active: selectedId === node.id }" @click.stop="selectNode(node)">
+       :class="{ active: selectedId === node.id, 'height-limited': heightLimited }" :style="nodeStyle(node)"
+       @click.stop="selectNode(node)">
     <div class="node-heading">
       <el-icon class="drag-handle"><Rank /></el-icon>
       <el-tag size="small" type="primary">基础数据</el-tag>
@@ -31,8 +33,7 @@
       <el-icon class="node-remove" title="移除基础数据" @click.stop="removeNode(node)"><Close /></el-icon>
     </div>
     <draggable v-model="node.items" :group="{ name: 'detail-fields', pull: true, put: true }"
-               item-key="itemKey" class="designer-grid" :class="{ empty: !node.items?.length }"
-               :style="gridStyle(node)"
+               item-key="itemKey" :style="gridStyle(node)" class="designer-grid" :class="{ empty: !node.items?.length }"
                @change="emit('changed')">
       <template #item="{ element }">
         <DetailField :field="element" :label="element.label || element.fieldName" value="示例内容"
@@ -45,7 +46,8 @@
   </div>
 
   <div v-else-if="node.type === 'RELATION_LIST'" class="designer-node relation-node"
-       :class="{ active: selectedId === node.id }" @click.stop="selectNode(node)">
+       :class="{ active: selectedId === node.id, 'height-limited': heightLimited }" :style="nodeStyle(node)"
+       @click.stop="selectNode(node)">
     <div class="node-heading">
       <el-icon class="drag-handle"><Rank /></el-icon>
       <el-tag size="small" :type="relationKind(relationById(node.relationId)) === 'CHILD_LIST' ? 'success' : 'warning'">关联列表</el-tag>
@@ -54,10 +56,16 @@
       <el-switch v-model="node.visible" size="small" @click.stop />
       <el-icon class="node-remove" title="移除关联列表" @click.stop="removeNode(node)"><Close /></el-icon>
     </div>
+    <div class="relation-preview" @click.stop>
+      <RelationDataList v-if="node.visible !== false && section?.listLayout" :section="section"
+                        :current-table-code="''" :current-record-id="'preview'" preview />
+      <div v-else class="relation-preview-empty">{{ node.visible === false ? '列表已隐藏，可在右侧重新开启' : '选择表关联后展示对应列表设计' }}</div>
+    </div>
   </div>
 
   <div v-else-if="node.type === 'TABS'" class="designer-node tabs-node"
-       :class="{ active: selectedId === node.id }" @click.stop="selectNode(node)">
+       :class="{ active: selectedId === node.id, 'height-limited': heightLimited }" :style="nodeStyle(node)"
+       @click.stop="selectNode(node)">
     <div class="node-heading">
       <el-icon class="drag-handle"><Rank /></el-icon>
       <el-tag size="small" type="success">多标签栏</el-tag>
@@ -83,7 +91,7 @@
                  item-key="id" class="tab-content" :class="{ empty: !currentTab.nodes?.length }"
                  @change="emit('changed')">
         <template #item="{ element }">
-          <DetailDesignerNode :node="element" :relations="relations" :selected-id="selectedId"
+          <DetailDesignerNode :node="element" :relations="relations" :sections="sections" :selected-id="selectedId"
                               :selected-item="selectedItem" :selected-tab="selectedTab"
                               @select="emit('select', $event)" @remove="emit('remove', $event)"
                               @changed="emit('changed')" @add-tab-content="emit('add-tab-content', $event)" />
@@ -100,11 +108,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import DetailField from '@/components/dynamic/DetailField.vue'
+import RelationDataList from '@/components/dynamic/RelationDataList.vue'
 import draggable from 'vuedraggable'
 
 const props = defineProps<{
   node: any
   relations: any[]
+  sections?: any[]
   selectedId?: string
   selectedItem?: any
   selectedTab?: any
@@ -117,18 +127,25 @@ watch(() => props.selectedTab, tab => {
   if (tab && props.node.tabs?.some((candidate: any) => candidate.id === tab.id)) activeTabId.value = tab.id
 })
 
+const section = computed(() => props.sections?.find(item => item.id === props.node.relationId))
+const heightLimited = computed(() => ['FULL', 'FIXED'].includes(props.node.height?.mode))
+function nodeStyle(node: any) {
+  if (node.height?.mode === 'FIXED') return { height: `${node.height.px}px` }
+  if (node.height?.mode === 'FULL') return { height: '100%', minHeight: '100%', flex: '1 1 auto' }
+  return {}
+}
 function selectNode(node: any) { emit('select', { type: 'node', node }) }
 function selectItem(node: any, item: any) { emit('select', { type: 'item', node, item }) }
 function selectTab(node: any, tab: any) { emit('select', { type: 'tab', node, tab }) }
 function gridStyle(node: any) {
   const columns = Math.max(1, Number(node.columns) || 1)
   const count = node.items?.length || 0
-  const rows = Math.floor(count / columns) + (count % columns === 0 ? 1 : 0)
   const rowHeight = columns >= 4 ? 32 : 38
+  const rows = Math.floor(count / columns) + (count % columns === 0 ? 1 : 0)
   return {
     gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
     gridAutoRows: `minmax(${rowHeight}px, auto)`,
-    minHeight: `${Math.max(58, rows * rowHeight + 1)}px`
+    minHeight: `${Math.max(2, rows) * rowHeight + 1}px`
   }
 }
 function removeNode(node: any) { emit('remove', { type: 'node', node }) }
@@ -162,23 +179,30 @@ function activateTab(tabId: string) {
 </script>
 
 <style scoped>
-.designer-node { margin-bottom: 10px; border: 1px solid #dcdfe6; border-radius: 7px; background: #fff; }
+.designer-node { min-width: 0; margin-bottom: 10px; border: 1px solid #dcdfe6; border-radius: 7px; background: #fff; }
+.designer-node.height-limited { display: flex; flex-direction: column; overflow: hidden; }
 .designer-node.active { border-color: #409eff; box-shadow: 0 0 0 1px #409eff22; }
-.node-heading { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 6px 9px; border-bottom: 1px solid #ebeef5; background: #fafafa; }
+.node-heading { display: flex; flex: none; align-items: center; gap: 8px; min-height: 38px; padding: 6px 9px; border-bottom: 1px solid #ebeef5; background: #fafafa; }
 .node-heading strong { flex: 1; min-width: 0; overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .muted { color: #909399; font-size: 12px; }
 .drag-handle { flex: none; color: #909399; cursor: move; }
 .node-remove { flex: none; padding: 3px; color: #f56c6c; border-radius: 50%; cursor: pointer; }
 .node-remove:hover { background: #fef0f0; }
 .node-children { min-height: 58px; padding: 9px; }
+.height-limited .node-children { flex: 1; min-height: 0; overflow: auto; }
 .node-children.empty, .designer-grid.empty, .tab-content.empty { border: 1px dashed #dcdfe6; border-radius: 5px; }
 .node-children > :last-child, .designer-tab:last-child { margin-bottom: 0; }
 .node-empty { padding: 18px 10px 7px; color: #909399; font-size: 12px; text-align: center; }
 .designer-grid { display: grid; min-height: 58px; align-content: start; overflow: visible; border-top: 1px solid var(--el-border-color-lighter); border-left: 1px solid var(--el-border-color-lighter); }
+.designer-grid::after { grid-column: 1 / -1; min-height: 38px; border-right: 1px solid var(--el-border-color-lighter); border-bottom: 1px solid var(--el-border-color-lighter); content: ''; }
+.height-limited .designer-grid { flex: 1; min-height: 0; overflow: auto; }
 .designer-grid.empty { margin: 9px; }
 .designer-grid > :last-child { margin-bottom: 0; }
+.relation-preview { flex: 1; min-width: 0; padding: 8px; overflow: auto; }
+.relation-preview :deep(.el-card) { margin-top: 0; }
+.relation-preview-empty { display: flex; align-items: center; justify-content: center; min-height: 90px; color: #909399; font-size: 12px; }
 .relation-node { padding-bottom: 2px; }
-.tab-bar { display: flex; align-items: center; gap: 8px; padding: 6px 9px 0; border-bottom: 1px solid var(--el-border-color-lighter); }
+.tab-bar { display: flex; flex: none; align-items: center; gap: 8px; padding: 6px 9px 0; border-bottom: 1px solid var(--el-border-color-lighter); }
 .detail-tabs { flex: 1; min-width: 0; }
 .detail-tabs :deep(.el-tabs__header) { margin: 0; }
 .detail-tabs :deep(.el-tabs__nav-wrap::after) { height: 1px; }
@@ -186,9 +210,10 @@ function activateTab(tabId: string) {
 .tab-label { display: inline-block; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
 .tab-remove { margin-left: 6px; border-radius: 50%; color: #909399; vertical-align: middle; }
 .tab-remove:hover { color: #f56c6c; background: #fef0f0; }
-.designer-tab { margin: 9px; border: 1px solid #ebeef5; border-radius: 6px; }
+.designer-tab { display: flex; flex: 1; flex-direction: column; min-height: 0; margin: 9px; border: 1px solid #ebeef5; border-radius: 6px; }
 .designer-tab.active { border-color: #79bbff; }
 .tab-content { min-height: 55px; padding: 7px; }
+.height-limited .tab-content { flex: 1; min-height: 0; overflow: auto; }
 .tab-content > :last-child { margin-bottom: 0; }
 .tab-empty { display: flex; justify-content: center; gap: 8px; padding: 0 7px 9px; }
 @media (max-width: 1100px) {

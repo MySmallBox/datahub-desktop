@@ -267,6 +267,36 @@ class LayoutServiceTests {
     }
 
     @Test
+    void detailComponentHeightsAreNormalizedAndValidated() {
+        Map<String, Object> outer = new java.util.LinkedHashMap<>();
+        outer.put("id", "outer");
+        outer.put("type", "CONTAINER");
+        outer.put("height", Map.of("mode", "FIXED", "px", 360));
+        Map<String, Object> basic = new java.util.LinkedHashMap<>(basicData("basic", 2, "", List.of()));
+        basic.put("height", Map.of("mode", "FULL"));
+        outer.put("children", List.of(basic));
+        layoutService.saveDetail("LAYTEST", "DEFAULT", Map.of("structure", List.of(outer)));
+        Map<?, ?> savedOuter = (Map<?, ?>) ((List<?>) layoutService.getDetail("LAYTEST", "DEFAULT").get("structure")).get(0);
+        assertEquals(Map.of("mode", "FIXED", "px", 360), savedOuter.get("height"));
+        Map<?, ?> savedBasic = (Map<?, ?>) ((List<?>) savedOuter.get("children")).get(0);
+        assertEquals(Map.of("mode", "FULL"), savedBasic.get("height"));
+
+        layoutService.saveDetail("LAYTEST", "DEFAULT", Map.of("structure", List.of(
+                basicData("default-height", 2, "", List.of()))));
+        assertEquals(Map.of("mode", "AUTO"), ((Map<?, ?>) ((List<?>) layoutService.getDetail("LAYTEST", "DEFAULT")
+                .get("structure")).get(0)).get("height"));
+
+        for (Object invalidHeight : List.of("FIXED", Map.of("mode", "UNKNOWN"),
+                Map.of("mode", "FIXED"), Map.of("mode", "FIXED", "px", 0),
+                Map.of("mode", "FIXED", "px", 10001))) {
+            Map<String, Object> invalid = new java.util.LinkedHashMap<>(basicData("invalid-height", 2, "", List.of()));
+            invalid.put("height", invalidHeight);
+            assertThrows(BizException.class, () -> layoutService.saveDetail("LAYTEST", "DEFAULT",
+                    Map.of("structure", List.of(invalid))));
+        }
+    }
+
+    @Test
     void multipleListDesignsCloneAndRemainIndependent() {
         createMultiListTable("LSMULTI", "列表设计测试", "name");
         createMultiListTable("LSMULTICHILD", "多列表子表", "title");

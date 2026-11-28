@@ -138,6 +138,7 @@ CREATE TABLE sys_list_layout_item (
 CREATE INDEX idx_list_item_layout ON sys_list_layout_item(layout_id);
 
 -- 详情布局（每表可配置多套；JSON 为 structure/relations/relationLists 组件树配置）
+-- 每个组件含 height: {mode: FULL|FIXED|AUTO, px?}；FIXED 的 px 范围为 1-10000
 CREATE TABLE sys_detail_layout (
     id          TEXT PRIMARY KEY,
     table_id    TEXT NOT NULL REFERENCES sys_data_table(id),

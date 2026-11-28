@@ -36,3 +36,7 @@ withDefaults(defineProps<{
   preview: false
 })
 </script>
+
+<style scoped>
+.data-detail-content { display: flex; flex-direction: column; min-height: 100%; }
+</style>

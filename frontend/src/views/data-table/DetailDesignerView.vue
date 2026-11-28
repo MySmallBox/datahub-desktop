@@ -75,7 +75,8 @@
           <draggable v-model="structure" :group="{ name: 'detail-structure', pull: true, put: true }"
                      item-key="id" class="root-canvas" :class="{ empty: !structure.length }" @change="structureChanged">
             <template #item="{ element }">
-              <DetailDesignerNode :node="element" :relations="relations" :selected-id="selection?.node?.id"
+              <DetailDesignerNode :node="element" :relations="relations" :sections="previewSections"
+                                  :selected-id="selection?.node?.id"
                                   :selected-item="selection?.item" :selected-tab="selection?.tab"
                                   @select="select" @remove="remove" @changed="structureChanged"
                                   @add-tab-content="addTabContent" />
@@ -111,6 +112,17 @@
           <el-form v-else-if="selection?.type === 'node'" label-width="90px" size="small">
             <el-form-item label="组件类型">{{ nodeTypeLabel(selection.node.type) }}</el-form-item>
             <el-form-item label="组件标题"><el-input v-model="selection.node.title" maxlength="50" show-word-limit placeholder="留空不显示标题" /></el-form-item>
+            <el-form-item label="组件高度">
+              <el-radio-group v-model="selection.node.height.mode" size="small">
+                <el-radio-button value="FULL">撑满</el-radio-button>
+                <el-radio-button value="FIXED">手动 px</el-radio-button>
+                <el-radio-button value="AUTO">适应</el-radio-button>
+              </el-radio-group>
+            </el-form-item>
+            <el-form-item v-if="selection.node.height.mode === 'FIXED'" label="高度 px">
+              <el-input-number v-model="selection.node.height.px" :min="1" :max="10000" :step="20" controls-position="right" style="width: 100%" />
+            </el-form-item>
+            <el-alert v-if="selection.node.height.mode === 'FULL'" type="info" :closable="false" title="撑满父级可用空间；父级为适应高度时按内容展示。" />
             <template v-if="selection.node.type === 'BASIC_DATA'">
               <el-form-item label="每行列数">
                 <el-radio-group v-model="selection.node.columns" size="small" @change="clampBasicSpans">
@@ -279,8 +291,8 @@ const previewSections = computed(() => relations.value.map(relation => {
     ...(listConfig?.visible !== false ? { listLayout } : {}),
     displayItems,
     columns: childItems,
-    rows: relationListKind(relation) === 'CHILD_LIST' ? [{ id: 'preview', values, displays: values }] : [],
-    total: relationListKind(relation) === 'CHILD_LIST' ? 1 : 0,
+    rows: listConfig ? [{ id: 'preview', values, displays: values }] : [],
+    total: listConfig ? 1 : 0,
     empty: false,
     truncated: false
   }
@@ -293,7 +305,7 @@ function collectNodes(nodes: any[]): any[] {
 }
 function serializeNodes(nodes: any[]): any[] {
   return nodes.filter(node => node?.id && structurePalette.some(definition => definition.type === node.type)).map(node => {
-    const result: any = { id: node.id, type: node.type, title: String(node.title || '').trim() }
+    const result: any = { id: node.id, type: node.type, title: String(node.title || '').trim(), height: serializeHeight(node.height) }
     if (node.type === 'CONTAINER') result.children = serializeNodes(node.children || [])
     if (node.type === 'BASIC_DATA') result.items = (node.items || []).map((item: any) => ({
       kind: item.kind, fieldCode: item.fieldCode, span: Math.min(node.columns, Math.max(1, Number(item.span) || 1)),
@@ -313,7 +325,7 @@ function serializeNodes(nodes: any[]): any[] {
 function hydrateNodes(nodes: any[]): any[] {
   return (Array.isArray(nodes) ? nodes : [])
     .filter(node => node?.id && structurePalette.some(definition => definition.type === node.type)).map(node => {
-    const result: any = { ...node, title: String(node.title || '') }
+    const result: any = { ...node, title: String(node.title || ''), height: hydrateHeight(node.height) }
     if (node.type === 'CONTAINER') result.children = hydrateNodes(node.children)
     if (node.type === 'BASIC_DATA') {
       result.columns = Math.min(7, Math.max(1, Number(node.columns) || 2))
@@ -338,8 +350,16 @@ function hydrateField(item: any) {
   const field = allFields.value.find(candidate => candidate.fieldCode === item.fieldCode)
   return field ? { ...baseCandidate(field), label: item.label || '', span: item.span || 1 } : null
 }
+function hydrateHeight(height: any) {
+  const mode = ['FULL', 'FIXED', 'AUTO'].includes(height?.mode) ? height.mode : 'AUTO'
+  return { mode, ...(mode === 'FIXED' ? { px: Math.min(10000, Math.max(1, Number(height?.px) || 200)) } : {}) }
+}
+function serializeHeight(height: any) {
+  const normalized = hydrateHeight(height)
+  return normalized.mode === 'FIXED' ? normalized : { mode: normalized.mode }
+}
 function makeNode(type: string, relation?: any): any {
-  const node: any = { id: `node-${crypto.randomUUID()}`, type, title: '' }
+  const node: any = { id: `node-${crypto.randomUUID()}`, type, title: '', height: { mode: 'AUTO' } }
   if (type === 'CONTAINER') node.children = []
   if (type === 'BASIC_DATA') Object.assign(node, { title: '基础数据', columns: 2, items: [] })
   if (type === 'RELATION_LIST') Object.assign(node, {
@@ -672,8 +692,9 @@ onMounted(load)
 .canvas-pane { min-height: calc(100vh - 170px); }
 .canvas-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .muted { color: #909399; font-size: 12px; }
-.root-canvas { min-height: 420px; padding: 10px; border: 1px dashed #dcdfe6; border-radius: 7px; background: #f8fafc; }
-.root-canvas.empty { display: flex; align-items: center; justify-content: center; }
+.root-canvas { display: flex; flex-direction: column; min-height: 420px; padding: 10px; border: 1px dashed #dcdfe6; border-radius: 7px; background: #f8fafc; }
+.root-canvas.empty { align-items: center; justify-content: center; }
+.root-canvas > :deep(.designer-node) { flex-shrink: 0; }
 @media (max-width: 900px) {
   .toolbar-actions { margin-left: 0; }
   .canvas-heading .muted { display: none; }

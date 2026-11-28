@@ -666,6 +666,7 @@ public class LayoutService {
             normalized.put("id", id);
             normalized.put("type", type);
             normalized.put("title", title);
+            normalized.put("height", normalizeDetailHeight(node.get("height")));
             if ("CONTAINER".equals(type)) {
                 normalized.put("children", normalizeDetailNodes(node.get("children"), context, false));
             } else if ("BASIC_DATA".equals(type)) {
@@ -678,6 +679,28 @@ public class LayoutService {
             result.add(normalized);
         }
         return result;
+    }
+
+    private Map<String, Object> normalizeDetailHeight(Object raw) {
+        if (raw != null && !(raw instanceof Map<?, ?>)) {
+            throw BizException.badRequest("详情组件高度配置格式不正确");
+        }
+        String mode = raw instanceof Map<?, ?> height
+                ? Objects.toString(height.get("mode"), "AUTO") : "AUTO";
+        if (!List.of("FULL", "FIXED", "AUTO").contains(mode)) {
+            throw BizException.badRequest("详情组件高度模式必须为撑满、固定像素或适应内容");
+        }
+        Map<String, Object> height = new LinkedHashMap<>();
+        height.put("mode", mode);
+        if ("FIXED".equals(mode)) {
+            Object value = raw instanceof Map<?, ?> config ? config.get("px") : null;
+            int px = value instanceof Number n ? n.intValue() : 0;
+            if (px < 1 || px > 10000) {
+                throw BizException.badRequest("详情组件固定高度必须为 1-10000 像素");
+            }
+            height.put("px", px);
+        }
+        return height;
     }
 
     private Map<String, Object> normalizeBasicData(Map<?, ?> node, DetailNormalization context) {
