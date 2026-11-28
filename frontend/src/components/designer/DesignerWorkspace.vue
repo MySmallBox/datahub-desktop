@@ -26,6 +26,44 @@
   min-width: 0;
 }
 
+.designer-workspace-main {
+  --el-font-size-extra-small: 11px;
+  --el-font-size-small: 12px;
+  --el-font-size-base: 12px;
+  --el-font-size-large: 14px;
+  --el-component-size: 30px;
+  --el-component-size-small: 28px;
+  --el-card-padding: 14px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.designer-workspace-main :deep(.el-card__header) {
+  padding: 10px 14px;
+}
+
+.designer-workspace-main :deep(.el-card__body) {
+  padding: 12px 14px;
+}
+
+.designer-workspace-main :deep(.el-form-item) {
+  margin-bottom: 6px;
+}
+
+.designer-workspace-main :deep(.el-form-item__label) {
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.designer-workspace-main :deep(.el-tabs__header) {
+  margin-bottom: 8px;
+}
+
+.designer-workspace-main :deep(.el-tabs__item),
+.designer-workspace-main :deep(.el-empty__description p) {
+  font-size: 12px;
+}
+
 .designer-workspace-side {
   position: sticky;
   top: 56px;

@@ -41,7 +41,7 @@
         </el-card>
       </template>
 
-      <el-card class="pane">
+      <el-card class="pane query-canvas-pane">
         <template #header>搜索框配置（拖拽排序；点击 X 移除）</template>
         <div class="query-canvas">
           <draggable v-model="queryItems" :group="{ name: 'list-query-fields' }" handle=".drag-handle"
@@ -112,7 +112,7 @@
         </el-card>
       </template>
 
-      <el-card class="pane">
+      <el-card class="pane column-canvas-pane">
         <template #header>列表列配置（拖拽排序；点击 X 移除）</template>
         <div class="column-scroll">
           <draggable v-model="columnItems" :group="{ name: 'list-column-fields' }" item-key="fieldCode"
@@ -537,6 +537,8 @@ watch(() => route.query.list, value => {
 .toolbar-left { flex: 1; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .toolbar-right { display: flex; gap: 8px; margin-left: auto; flex-shrink: 0; }
 .pane { min-height: 420px; }
+.query-canvas-pane,
+.column-canvas-pane { min-height: 390px; }
 .columns-workspace,
 .button-section,
 .settings-pane { margin-top: 12px; }
@@ -550,24 +552,24 @@ watch(() => route.query.list, value => {
 .column-candidate:hover { border-color: #409eff; color: #409eff; }
 .column-candidate.active { border-color: #409eff; background: #ecf5ff; }
 .field-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.query-canvas { min-height: 140px; }
-.query-list { max-height: 480px; overflow-y: auto; }
+.query-canvas { min-height: 120px; }
+.query-list { max-height: 430px; overflow-y: auto; }
 .query-list.empty { border: 1px dashed #dcdfe6; border-radius: 6px; }
 .query-card,
-.column-card { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; padding: 9px; border: 1px solid #ebeef5; border-radius: 6px; background: #fff; cursor: pointer; }
+.column-card { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; padding: 7px; border: 1px solid #ebeef5; border-radius: 5px; background: #fff; cursor: pointer; font-size: 12px; }
 .query-card.active,
 .column-card.active { border-color: #409eff; box-shadow: 0 0 0 1px #409eff inset; }
 .query-card .drag-handle,
-.column-card .drag-handle { width: 18px; flex: none; }
+.column-card .drag-handle { width: 16px; flex: none; }
 .query-card-main,
-.column-card-main { display: flex; flex: 1; min-width: 90px; flex-direction: column; }
+.column-card-main { display: flex; flex: 1; min-width: 80px; flex-direction: column; }
 .query-card-main small,
-.column-card-main small { color: #909399; font-size: 11px; }
+.column-card-main small { color: #909399; font-size: 10px; }
 .query-summary,
-.column-summary { max-width: 180px; overflow: hidden; color: #606266; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.column-summary { max-width: 160px; overflow: hidden; color: #606266; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .query-remove,
 .column-remove { flex: none; padding: 3px; border-radius: 50%; color: #f56c6c; cursor: pointer; }
-.column-list { max-height: 480px; overflow-y: auto; }
+.column-list { max-height: 430px; overflow-y: auto; }
 .column-list.empty { border: 1px dashed #dcdfe6; border-radius: 6px; }
 .settings-pane { min-height: 0; }
 .settings-form :deep(.el-form-item) { margin-right: 24px; margin-bottom: 8px; }

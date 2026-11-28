@@ -69,9 +69,15 @@ const textValue = computed(() => {
 .detail-label { display: flex; align-items: center; flex: none; width: 92px; min-height: 38px; padding: 7px 9px; box-sizing: border-box; color: #64748b; background: #f7f9fc; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .detail-value { display: flex; align-items: center; flex: 1; min-width: 0; padding: 6px 9px; overflow: hidden; color: #1f2d3d; font-weight: 500; line-height: 20px; white-space: nowrap; text-overflow: ellipsis; }
 .detail-value.multiline { display: block; height: auto; overflow: visible; font-weight: 400; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+.detail-field.designer { min-height: 34px; font-size: 12px; }
+.detail-field.designer .detail-label { width: 80px; min-height: 34px; padding: 5px 7px; }
+.detail-field.designer .detail-value { padding: 5px 7px; line-height: 18px; }
 .detail-field.dense { min-height: 32px; font-size: 12px; }
 .detail-field.dense .detail-label { width: 64px; min-height: 32px; padding: 4px 6px; }
 .detail-field.dense .detail-value { padding: 4px 6px; line-height: 16px; }
+.detail-field.designer.dense { min-height: 30px; font-size: 11px; }
+.detail-field.designer.dense .detail-label { width: 60px; min-height: 30px; padding: 4px 5px; }
+.detail-field.designer.dense .detail-value { padding: 4px 5px; line-height: 15px; }
 .detail-field.selected { z-index: 2; outline: 2px solid var(--el-color-primary); outline-offset: -2px; }
 .drag-handle { position: absolute; top: 2px; left: 2px; z-index: 3; padding: 2px; color: #909399; background: #fff; border-radius: 3px; cursor: move; opacity: 0; }
 .detail-field:hover .drag-handle, .detail-field.selected .drag-handle { opacity: 1; }

@@ -49,7 +49,7 @@
         </el-card>
       </template>
 
-      <el-card class="pane">
+      <el-card class="pane form-canvas-pane">
         <template #header>设计画布（默认空；拖入字段即按实际表单样式展示）</template>
           <el-form class="canvas-form" :class="{ compact: columns >= 3 }"
                    :label-position="columns >= 3 ? 'top' : 'left'"
@@ -321,6 +321,7 @@ onMounted(load)
 .toolbar-left { flex: 1; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .toolbar-right { display: flex; gap: 8px; margin-left: auto; flex-shrink: 0; }
 .pane { min-height: 420px; }
+.form-canvas-pane { min-height: 390px; }
 .field-dropzone { position: relative; max-height: 560px; overflow-y: auto; }
 .field-palette.empty { min-height: 100px; }
 .field-palette-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
@@ -328,17 +329,17 @@ onMounted(load)
 .avail-field:hover { border-color: #409eff; color: #409eff; }
 .canvas-dropzone { position: relative; max-height: 560px; overflow-y: auto; }
 .canvas-grid { display: grid; align-items: start; }
-.canvas-grid.empty { min-height: 140px; }
+.canvas-grid.empty { min-height: 120px; }
 .canvas-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
-.canvas-cell { min-width: 0; padding: 4px; box-sizing: border-box; position: relative; }
-.canvas-form :deep(.el-form-item) { margin-bottom: 8px; }
-.canvas-form.compact :deep(.el-form-item__label) { justify-content: flex-start; padding: 0 0 4px; line-height: 20px; }
+.canvas-cell { min-width: 0; padding: 2px; box-sizing: border-box; position: relative; }
+.canvas-form :deep(.el-form-item) { margin-bottom: 6px; }
+.canvas-form.compact :deep(.el-form-item__label) { justify-content: flex-start; padding: 0 0 3px; line-height: 18px; }
 .canvas-form.compact :deep(.el-form-item__content) { width: 100%; min-width: 0; }
 .cell-handle { position: absolute; top: 2px; left: 2px; z-index: 5; padding: 2px; color: #909399; background: #fff; border-radius: 3px; cursor: move; opacity: 0; }
 .cell-remove { position: absolute; top: 3px; right: 5px; z-index: 7; padding: 3px; border-radius: 50%; background: #fff; color: #f56c6c; cursor: pointer; }
 .canvas-cell:hover .cell-handle, .canvas-cell.active .cell-handle { opacity: 1; }
 .canvas-cell.active .cell-field { outline: 2px solid #409eff; border-radius: 4px; }
-.cell-field { pointer-events: none; padding: 0 4px; }
+.cell-field { pointer-events: none; padding: 0 2px; }
 .drag-handle { cursor: move; color: #909399; }
 .fill-row { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
 </style>

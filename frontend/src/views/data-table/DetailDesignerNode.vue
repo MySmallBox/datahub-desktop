@@ -159,7 +159,7 @@ function selectTab(node: any, tab: any) { emit('select', { type: 'tab', node, ta
 function gridStyle(node: any) {
   const columns = Math.max(1, Number(node.columns) || 1)
   const count = node.items?.length || 0
-  const rowHeight = columns >= 4 ? 32 : 38
+  const rowHeight = columns >= 4 ? 30 : 34
   const rows = Math.floor(count / columns) + (count % columns === 0 ? 1 : 0)
   return {
     gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,

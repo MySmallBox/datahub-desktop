@@ -361,16 +361,17 @@ onMounted(load)
 .panel-title { font-weight: 600; }
 .panel-hint { color: #909399; font-size: 12px; }
 .pane { min-height: 420px; }
-.button-tabs :deep(.el-tabs__header) { margin-bottom: 10px; }
+.button-canvas-pane { min-height: 390px; }
+.button-tabs :deep(.el-tabs__header) { margin-bottom: 8px; }
 .button-tabs :deep(.el-tabs__content) { overflow: visible; }
 .button-palette { display: flex; flex-direction: column; gap: 8px; min-height: 120px; }
 .pool-chip { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border: 1px solid #e4e7ed; border-radius: 5px; background: #fff; font-size: 13px; cursor: grab; }
 .pool-chip:hover { border-color: #409eff; color: #409eff; }
 .pool-chip span { flex: 1; }
 .pool-add { color: #909399; }
-.zone-list { display: flex; flex-direction: row; flex-wrap: wrap; align-content: flex-start; gap: 8px; min-height: 180px; max-height: 360px; overflow-y: auto; padding: 10px; border: 1px dashed #dcdfe6; border-radius: 6px; background: #f5f7fa; }
-.zone-list.empty { min-height: 180px; }
-.btn-chip { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid #ebeef5; border-radius: 5px; background: #fff; cursor: pointer; }
+.zone-list { display: flex; flex-direction: row; flex-wrap: wrap; align-content: flex-start; gap: 6px; min-height: 160px; max-height: 330px; overflow-y: auto; padding: 8px; border: 1px dashed #dcdfe6; border-radius: 5px; background: #f5f7fa; }
+.zone-list.empty { min-height: 160px; }
+.btn-chip { display: flex; align-items: center; gap: 4px; padding: 4px 6px; border: 1px solid #ebeef5; border-radius: 4px; background: #fff; cursor: pointer; font-size: 12px; }
 .btn-chip.active { border-color: #409eff; box-shadow: 0 0 0 1px #409eff inset; }
 .btn-chip .el-button { flex: none; margin-left: 0; }
 .drag-handle { cursor: move; color: #909399; }

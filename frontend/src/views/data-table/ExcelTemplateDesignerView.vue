@@ -49,7 +49,7 @@
         </el-card>
       </template>
 
-      <el-card class="pane">
+      <el-card class="pane template-design-pane">
         <template #header>
           <div class="pane-heading">
             <span>模板字段（拖拽排序；点击 X 移除）</span>
@@ -323,7 +323,8 @@ watch(() => props.tableCode, load)
 .template-switcher { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .template-switcher .el-button { margin-left: 0; }
 .pane { min-height: 460px; }
-.pane-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.template-design-pane { min-height: 420px; }
+.pane-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .field-palette { min-height: 180px; max-height: 540px; overflow-y: auto; }
 .field-list { min-height: 160px; }
 .field-list.empty { border: 1px dashed #dcdfe6; border-radius: 6px; }
@@ -331,19 +332,19 @@ watch(() => props.tableCode, load)
 .field-card:hover { border-color: #409eff; color: #409eff; }
 .field-card-main { display: flex; flex: 1; min-width: 0; flex-direction: column; }
 .field-card-main small { color: #909399; font-size: 11px; }
-.template-canvas { min-height: 220px; }
-.template-list { max-height: 430px; overflow-y: auto; }
+.template-canvas { min-height: 200px; }
+.template-list { max-height: 400px; overflow-y: auto; }
 .template-list.empty { border: 1px dashed #dcdfe6; border-radius: 6px; }
-.template-card { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; padding: 10px; border: 1px solid #ebeef5; border-radius: 6px; background: #fff; cursor: pointer; }
+.template-card { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; padding: 7px; border: 1px solid #ebeef5; border-radius: 5px; background: #fff; cursor: pointer; font-size: 12px; }
 .template-card.active { border-color: #409eff; box-shadow: 0 0 0 1px #409eff inset; }
-.field-order { width: 18px; flex: none; color: #909399; font-size: 12px; text-align: center; }
-.drag-handle { width: 18px; flex: none; color: #909399; cursor: move; }
-.template-card-main { display: flex; flex: 1; min-width: 100px; flex-direction: column; }
-.template-card-main small { color: #909399; font-size: 11px; }
-.field-remove { flex: none; padding: 3px; border-radius: 50%; color: #f56c6c; cursor: pointer; }
-.header-preview { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--el-border-color-lighter); }
-.preview-label { display: block; margin-bottom: 8px; color: #606266; font-size: 12px; font-weight: 600; }
+.field-order { width: 16px; flex: none; color: #909399; font-size: 11px; text-align: center; }
+.drag-handle { width: 16px; flex: none; color: #909399; cursor: move; }
+.template-card-main { display: flex; flex: 1; min-width: 90px; flex-direction: column; }
+.template-card-main small { color: #909399; font-size: 10px; }
+.field-remove { flex: none; padding: 2px; border-radius: 50%; color: #f56c6c; cursor: pointer; }
+.header-preview { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--el-border-color-lighter); }
+.preview-label { display: block; margin-bottom: 6px; color: #606266; font-size: 11px; font-weight: 600; }
 .preview-row { display: flex; overflow: hidden; border-top: 1px solid #dcdfe6; border-left: 1px solid #dcdfe6; }
-.preview-cell { flex: 1; min-width: 90px; padding: 8px; overflow: hidden; border-right: 1px solid #dcdfe6; border-bottom: 1px solid #dcdfe6; background: #f5f7fa; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.preview-cell { flex: 1; min-width: 80px; padding: 6px; overflow: hidden; border-right: 1px solid #dcdfe6; border-bottom: 1px solid #dcdfe6; background: #f5f7fa; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .property-pane { min-height: 300px; }
 </style>
