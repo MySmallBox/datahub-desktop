@@ -2,7 +2,7 @@
   <div v-loading="loading">
     <div class="panel-bar">
       <span class="panel-title">按钮配置</span>
-      <span class="panel-hint">从左侧拖入中间启用；点击已启用按钮在右侧配置样式、颜色和条件</span>
+      <span class="panel-hint">从左侧拖入中间启用；拖回左侧移除；点击已启用按钮在右侧配置样式、颜色和条件</span>
       <div class="panel-actions">
         <el-button v-if="!props.hideCustom" size="small" type="primary" plain @click="openCustom">新建自定义按钮</el-button>
         <el-button v-if="!hideSave" size="small" type="primary" :loading="saving" @click="save">保存按钮配置</el-button>
@@ -12,9 +12,9 @@
     <DesignerWorkspace>
       <template #left>
         <el-card class="pane button-palette-pane">
-          <template #header>待选按钮（{{ btnTab === 'TOP' ? '列表头' : '列表行' }}）</template>
+          <template #header>待选按钮（{{ btnTab === 'TOP' ? '列表头' : '列表行' }}，拖回此处移除）</template>
           <draggable v-if="btnTab === 'TOP'" :list="paletteTop"
-                     :group="{ name: 'btnpanel-top', pull: 'clone', put: false }" :clone="cloneTopItem"
+                     :group="{ name: 'btnpanel-top', pull: 'clone', put: true }" :clone="cloneTopItem"
                      item-key="uid" class="button-palette">
             <template #item="{ element }">
               <div class="pool-chip" @click="addPaletteItem(element, 'TOP')">
@@ -25,7 +25,7 @@
             </template>
           </draggable>
           <draggable v-else :list="paletteRow"
-                     :group="{ name: 'btnpanel-row', pull: 'clone', put: false }" :clone="cloneRowItem"
+                     :group="{ name: 'btnpanel-row', pull: 'clone', put: true }" :clone="cloneRowItem"
                      item-key="uid" class="button-palette">
             <template #item="{ element }">
               <div class="pool-chip" @click="addPaletteItem(element, 'ROW')">
@@ -43,14 +43,14 @@
         <el-tabs v-model="btnTab" class="button-tabs">
           <el-tab-pane label="列表头按钮" name="TOP">
             <draggable v-model="topButtons" :group="{ name: 'btnpanel-top' }" item-key="uid"
-                       class="zone-list" :class="{ empty: !topButtons.length }" @add="onButtonAdded('TOP', $event)">
+                       class="zone-list" :class="{ empty: !topButtons.length }"
+                       @add="onButtonAdded('TOP', $event)" @remove="onButtonRemoved">
               <template #item="{ element }">
                 <div class="btn-chip" :class="{ active: configItem === element }" @click="openConfig(element)">
                   <el-icon class="drag-handle"><Rank /></el-icon>
                   <el-button size="small" :type="btnType(element)" :plain="element.style === 'plain'"
                              :link="element.style === 'link'" :text="element.style === 'text'"
                              :round="element.style === 'round'">{{ element.label }}</el-button>
-                  <el-icon class="btn-remove" title="移除按钮" @click.stop="removeButton('TOP', element)"><Close /></el-icon>
                 </div>
               </template>
             </draggable>
@@ -58,14 +58,14 @@
           </el-tab-pane>
           <el-tab-pane label="列表行按钮" name="ROW">
             <draggable v-model="rowButtons" :group="{ name: 'btnpanel-row' }" item-key="uid"
-                       class="zone-list" :class="{ empty: !rowButtons.length }" @add="onButtonAdded('ROW', $event)">
+                       class="zone-list" :class="{ empty: !rowButtons.length }"
+                       @add="onButtonAdded('ROW', $event)" @remove="onButtonRemoved">
               <template #item="{ element }">
                 <div class="btn-chip" :class="{ active: configItem === element }" @click="openConfig(element)">
                   <el-icon class="drag-handle"><Rank /></el-icon>
                   <el-button size="small" :type="btnType(element)" :plain="element.style === 'plain'"
                              :link="element.style === 'link'" :text="element.style === 'text'"
                              :round="element.style === 'round'">{{ element.label }}</el-button>
-                  <el-icon class="btn-remove" title="移除按钮" @click.stop="removeButton('ROW', element)"><Close /></el-icon>
                 </div>
               </template>
             </draggable>
@@ -125,7 +125,6 @@
                 </el-select>
               </el-form-item>
             </template>
-            <el-button type="danger" link size="small" @click="removeSelectedButton">移除按钮</el-button>
           </el-form>
           <el-empty v-else description="点击中间已启用的按钮" :image-size="46" />
         </el-card>
@@ -239,7 +238,7 @@ function buildPaletteItem(el: any, zone: 'TOP' | 'ROW') {
     key: el.key,
     label: el.label,
     zone,
-    style: 'solid',
+    style: zone === 'ROW' ? 'link' : 'solid',
     color: el.key === 'delete' ? 'danger' : el.key === 'create' ? 'primary' : 'default'
   })
 }
@@ -290,15 +289,8 @@ function onButtonAdded(zone: 'TOP' | 'ROW', event: any) {
   configItem.value = event.element
 }
 
-function removeButton(zone: 'TOP' | 'ROW', item: any) {
-  const list = buttonsFor(zone).value
-  const index = list.findIndex((button: any) => button === item)
-  if (index >= 0) list.splice(index, 1)
-  if (configItem.value === item) configItem.value = null
-}
-
-function removeSelectedButton() {
-  if (configItem.value) removeButton(configItem.value.zone, configItem.value)
+function onButtonRemoved(event: any) {
+  if (configItem.value === event.element) configItem.value = null
 }
 
 function openCustom() {
@@ -365,11 +357,10 @@ onMounted(load)
 .pool-chip:hover { border-color: #409eff; color: #409eff; }
 .pool-chip span { flex: 1; }
 .pool-add { color: #909399; }
-.zone-list { display: flex; flex-direction: column; gap: 8px; min-height: 180px; max-height: 480px; overflow-y: auto; padding: 8px; border: 1px dashed #dcdfe6; border-radius: 6px; background: #f5f7fa; }
+.zone-list { display: flex; flex-direction: row; flex-wrap: wrap; align-content: flex-start; gap: 8px; min-height: 180px; max-height: 360px; overflow-y: auto; padding: 10px; border: 1px dashed #dcdfe6; border-radius: 6px; background: #f5f7fa; }
 .zone-list.empty { min-height: 180px; }
-.btn-chip { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border: 1px solid #ebeef5; border-radius: 5px; background: #fff; cursor: pointer; }
+.btn-chip { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid #ebeef5; border-radius: 5px; background: #fff; cursor: pointer; }
 .btn-chip.active { border-color: #409eff; box-shadow: 0 0 0 1px #409eff inset; }
-.btn-chip .el-button { flex: 1; }
+.btn-chip .el-button { flex: none; margin-left: 0; }
 .drag-handle { cursor: move; color: #909399; }
-.btn-remove { flex: none; padding: 3px; border-radius: 50%; color: #f56c6c; cursor: pointer; }
 </style>

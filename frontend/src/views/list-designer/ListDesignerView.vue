@@ -164,62 +164,52 @@
       <ButtonConfigPanel ref="buttonPanelRef" :table-code="code" hide-save />
     </section>
 
-    <DesignerWorkspace class="settings-workspace">
-      <template #left>
-        <el-card class="pane keyword-palette-pane">
-          <template #header>关键词候选字段</template>
-          <div class="keyword-palette">
-            <div v-for="field in keywordCandidates" :key="field.fieldCode" class="keyword-candidate" @click="addKeyword(field.fieldCode)">
-              <el-icon><Plus /></el-icon>
-              <span class="field-name">{{ field.fieldName }}</span>
-              <el-tag size="small" type="info">{{ field.fieldCode }}</el-tag>
-            </div>
-            <el-empty v-if="!keywordCandidates.length" description="文本字段已全部加入" :image-size="46" />
-          </div>
-        </el-card>
-      </template>
+    <el-card class="pane settings-pane">
+      <template #header>基础设置</template>
+      <el-form :inline="true" label-width="90px" class="settings-form">
+        <el-form-item label="每页条数">
+          <el-select v-model="layout.pageSize" style="width: 140px">
+            <el-option :value="20" label="20 条" />
+            <el-option :value="50" label="50 条" />
+            <el-option :value="100" label="100 条" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="默认排序">
+          <el-select v-model="sortField" style="width: 200px">
+            <el-option-group label="业务字段">
+              <el-option v-for="f in allFields" :key="f.fieldCode" :label="f.fieldName" :value="f.fieldCode" />
+            </el-option-group>
+            <el-option-group label="系统字段">
+              <el-option v-for="f in sysFields" :key="f.fieldCode" :label="f.fieldName" :value="f.fieldCode" />
+            </el-option-group>
+          </el-select>
+          <el-select v-model="sortDir" style="width: 100px; margin-left: 8px">
+            <el-option value="ASC" label="升序" />
+            <el-option value="DESC" label="降序" />
+          </el-select>
+        </el-form-item>
+      </el-form>
 
-      <el-card class="pane">
-        <template #header>基础设置</template>
-        <el-form label-width="120px" class="settings-form">
-          <el-form-item label="每页条数">
-            <el-select v-model="layout.pageSize" style="width: 160px">
-              <el-option :value="20" label="20" />
-              <el-option :value="50" label="50" />
-              <el-option :value="100" label="100" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="默认排序">
-            <el-select v-model="sortField" style="width: 200px">
-              <el-option-group label="业务字段">
-                <el-option v-for="f in allFields" :key="f.fieldCode" :label="f.fieldName" :value="f.fieldCode" />
-              </el-option-group>
-              <el-option-group label="系统字段">
-                <el-option v-for="f in sysFields" :key="f.fieldCode" :label="f.fieldName" :value="f.fieldCode" />
-              </el-option-group>
-            </el-select>
-            <el-select v-model="sortDir" style="width: 100px; margin-left: 8px">
-              <el-option value="ASC" label="升序" />
-              <el-option value="DESC" label="降序" />
-            </el-select>
-          </el-form-item>
-        </el-form>
-      </el-card>
+      <el-divider />
 
-      <template #right>
-        <el-card class="pane keyword-property-pane">
-          <template #header>关键词搜索字段</template>
-          <div class="keyword-selected">
-            <div v-for="code in layout.keywordFields" :key="code" class="keyword-selected-item">
-              <span class="field-name">{{ fieldName(code) }}</span>
-              <el-tag size="small" type="info">{{ code }}</el-tag>
-              <el-icon class="keyword-remove" title="移除关键词字段" @click="removeKeyword(code)"><Close /></el-icon>
-            </div>
-            <el-empty v-if="!layout.keywordFields.length" description="从左侧点击添加关键词字段" :image-size="46" />
-          </div>
-        </el-card>
-      </template>
-    </DesignerWorkspace>
+      <div class="keyword-heading">
+        <strong>关键词搜索字段</strong>
+        <span>点击候选字段添加；已选字段可点击 X 移除</span>
+      </div>
+      <div class="keyword-selected">
+        <el-tag v-for="code in layout.keywordFields" :key="code" type="primary" closable @close="removeKeyword(code)">
+          {{ fieldName(code) }}
+          <span class="keyword-code">{{ code }}</span>
+        </el-tag>
+        <span v-if="!layout.keywordFields.length" class="keyword-empty">暂未配置关键词字段</span>
+      </div>
+      <div class="keyword-candidates">
+        <el-button v-for="field in keywordCandidates" :key="field.fieldCode" size="small" plain @click="addKeyword(field.fieldCode)">
+          <el-icon><Plus /></el-icon>{{ field.fieldName }}
+        </el-button>
+        <span v-if="!keywordCandidates.length" class="keyword-empty">文本字段已全部加入</span>
+      </div>
+    </el-card>
   </div>
 </template>
 
@@ -466,20 +456,15 @@ onMounted(load)
 .pane { min-height: 420px; }
 .columns-workspace,
 .button-section,
-.settings-workspace { margin-top: 12px; }
+.settings-pane { margin-top: 12px; }
 .query-palette,
-.column-palette,
-.keyword-palette,
-.keyword-selected { min-height: 140px; max-height: 480px; overflow-y: auto; }
+.column-palette { min-height: 140px; max-height: 480px; overflow-y: auto; }
 .query-palette-list { min-height: 120px; }
 .column-palette-list { min-height: 120px; }
 .query-candidate,
-.column-candidate,
-.keyword-candidate,
-.keyword-selected-item { display: flex; align-items: center; gap: 7px; margin-bottom: 7px; padding: 8px; border: 1px dashed #dcdfe6; border-radius: 5px; background: #fff; font-size: 13px; cursor: pointer; }
+.column-candidate { display: flex; align-items: center; gap: 7px; margin-bottom: 7px; padding: 8px; border: 1px dashed #dcdfe6; border-radius: 5px; background: #fff; font-size: 13px; cursor: pointer; }
 .query-candidate:hover,
-.column-candidate:hover,
-.keyword-candidate:hover { border-color: #409eff; color: #409eff; }
+.column-candidate:hover { border-color: #409eff; color: #409eff; }
 .column-candidate.active { border-color: #409eff; background: #ecf5ff; }
 .field-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .query-canvas { min-height: 140px; }
@@ -498,12 +483,18 @@ onMounted(load)
 .query-summary,
 .column-summary { max-width: 180px; overflow: hidden; color: #606266; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .query-remove,
-.column-remove,
-.keyword-remove { flex: none; padding: 3px; border-radius: 50%; color: #f56c6c; cursor: pointer; }
+.column-remove { flex: none; padding: 3px; border-radius: 50%; color: #f56c6c; cursor: pointer; }
 .column-list { max-height: 480px; overflow-y: auto; }
 .column-list.empty { border: 1px dashed #dcdfe6; border-radius: 6px; }
-.keyword-selected-item { cursor: default; }
-.settings-form { max-width: 640px; }
+.settings-pane { min-height: 0; }
+.settings-form :deep(.el-form-item) { margin-right: 24px; margin-bottom: 8px; }
+.keyword-heading { display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px; }
+.keyword-heading span { color: #909399; font-size: 12px; }
+.keyword-selected { display: flex; flex-wrap: wrap; gap: 8px; min-height: 32px; }
+.keyword-code { margin-left: 6px; color: #909399; font-size: 11px; }
+.keyword-candidates { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.keyword-candidates .el-button { margin-left: 0; }
+.keyword-empty { color: #909399; font-size: 12px; line-height: 32px; }
 .drag-handle { cursor: move; color: #909399; }
 @media (max-width: 1200px) {
   .query-summary,
