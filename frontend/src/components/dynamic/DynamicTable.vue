@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <div class="dynamic-table" :class="{ 'fill-height': fillHeight }">
     <el-card v-if="queryItems.length && !preview" class="query-card">
       <el-form inline>
         <template v-for="item in shownQueryItems" :key="item.fieldCode">
@@ -54,7 +54,7 @@
       </el-form>
     </el-card>
 
-    <el-card style="margin-top: 12px">
+    <el-card class="table-card">
       <div class="toolbar">
         <div>
           <el-button v-for="b in topButtons" :key="b.key"
@@ -84,7 +84,6 @@
         v-loading="loading"
         border
         stripe
-        style="margin-top: 12px"
         @selection-change="(v: any[]) => (selection = v)"
         @sort-change="onSortChange"
       >
@@ -126,7 +125,7 @@
 
       <el-pagination
         v-if="!preview"
-        style="margin-top: 12px; justify-content: flex-end"
+        class="table-pagination"
         v-model:current-page="page"
         v-model:page-size="size"
         :total="total"
@@ -156,6 +155,7 @@ const props = defineProps<{
   createDisabledReason?: string
   preview?: boolean
   previewRecords?: any[]
+  fillHeight?: boolean
 }>()
 const emit = defineEmits(['create', 'edit', 'detail', 'delete', 'import', 'export', 'custom'])
 
@@ -368,7 +368,17 @@ defineExpose({ reload: load, buildRequest })
 .query-card :deep(.el-card__body) { padding: 12px 12px 0; }
 .query-card :deep(.el-form-item) { margin-bottom: 12px; margin-right: 12px; }
 .query-card :deep(.el-input__wrapper), .query-card :deep(.el-select__wrapper) { height: 28px; min-height: 28px; }
+.table-card { margin-top: 12px; }
+.data-table { margin-top: 12px; }
 .data-table :deep(.cell) { white-space: nowrap; }
 .data-table :deep(.el-table__cell) { padding-top: 4px; padding-bottom: 4px; }
 .text-cell { display: block; width: 100%; overflow: hidden; line-height: 30px; text-overflow: ellipsis; white-space: nowrap; }
+.table-pagination { display: flex; justify-content: flex-end; margin-top: 12px; }
+.dynamic-table.fill-height { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; }
+.fill-height > .query-card { flex: none; }
+.fill-height > .table-card { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; }
+.fill-height > .table-card :deep(.el-card__body) { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; }
+.fill-height .toolbar { flex: none; }
+.fill-height .data-table { flex: 1; min-height: 0; margin-top: 10px; overflow: auto; }
+.fill-height .table-pagination { flex: none; margin-top: 10px; }
 </style>

@@ -63,11 +63,12 @@ const textValue = computed(() => {
 </script>
 
 <style scoped>
-.detail-field { position: relative; display: flex; align-items: center; min-width: 0; min-height: 38px; box-sizing: border-box; border-right: 1px solid var(--el-border-color-lighter); border-bottom: 1px solid var(--el-border-color-lighter); background: #fff; font-size: 13px; }
+.detail-field { position: relative; display: flex; align-items: center; min-width: 0; min-height: 38px; box-sizing: border-box; border-right: 1px solid #ebeef5; border-bottom: 1px solid #ebeef5; background: #fff; font-size: 13px; transition: background-color 0.15s ease; }
+.detail-field:hover { background: #f8fbff; }
 .detail-field.multiline { align-items: stretch; }
-.detail-label { display: flex; align-items: center; flex: none; width: 92px; min-height: 38px; padding: 7px 9px; box-sizing: border-box; color: #606266; background: #fafafa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.detail-value { display: flex; align-items: center; flex: 1; min-width: 0; padding: 6px 9px; overflow: hidden; color: #303133; line-height: 20px; white-space: nowrap; text-overflow: ellipsis; }
-.detail-value.multiline { display: block; height: auto; overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+.detail-label { display: flex; align-items: center; flex: none; width: 92px; min-height: 38px; padding: 7px 9px; box-sizing: border-box; color: #64748b; background: #f7f9fc; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.detail-value { display: flex; align-items: center; flex: 1; min-width: 0; padding: 6px 9px; overflow: hidden; color: #1f2d3d; font-weight: 500; line-height: 20px; white-space: nowrap; text-overflow: ellipsis; }
+.detail-value.multiline { display: block; height: auto; overflow: visible; font-weight: 400; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
 .detail-field.dense { min-height: 32px; font-size: 12px; }
 .detail-field.dense .detail-label { width: 64px; min-height: 32px; padding: 4px 6px; }
 .detail-field.dense .detail-value { padding: 4px 6px; line-height: 16px; }

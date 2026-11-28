@@ -1,6 +1,6 @@
 <template>
   <div v-if="node.type === 'CONTAINER'" class="designer-node container-node"
-       :class="{ active: selectedId === node.id, 'height-limited': effectiveHeightLimited }" :style="nodeStyle(node)"
+       :class="{ active: selectedId === node.id, 'height-limited': constrainsHeight }" :style="nodeStyle(node)"
        @click.stop="selectNode(node)">
     <div class="node-heading">
       <el-icon class="drag-handle"><Rank /></el-icon>
@@ -14,7 +14,7 @@
                @change="emit('changed')">
       <template #item="{ element }">
         <DetailDesignerNode :node="element" :relations="relations" :sections="sections" :selected-id="selectedId"
-                            :height-constrained="effectiveHeightLimited"
+                            :height-constrained="constrainsHeight"
                             :selected-item="selectedItem" :selected-tab="selectedTab"
                             @select="emit('select', $event)" @remove="emit('remove', $event)"
                             @changed="emit('changed')" @add-tab-content="emit('add-tab-content', $event)" />
@@ -24,7 +24,7 @@
   </div>
 
   <div v-else-if="node.type === 'BASIC_DATA'" class="designer-node basic-node"
-       :class="{ active: selectedId === node.id, 'height-limited': effectiveHeightLimited }" :style="nodeStyle(node)"
+       :class="{ active: selectedId === node.id, 'height-limited': constrainsHeight }" :style="nodeStyle(node)"
        @click.stop="selectNode(node)">
     <div class="node-heading">
       <el-icon class="drag-handle"><Rank /></el-icon>
@@ -48,7 +48,7 @@
   </div>
 
   <div v-else-if="node.type === 'RELATION_LIST'" class="designer-node relation-node"
-       :class="{ active: selectedId === node.id, 'height-limited': effectiveHeightLimited }" :style="nodeStyle(node)"
+       :class="{ active: selectedId === node.id, 'height-limited': constrainsHeight }" :style="nodeStyle(node)"
        @click.stop="selectNode(node)">
     <div class="node-heading">
       <el-icon class="drag-handle"><Rank /></el-icon>
@@ -60,13 +60,14 @@
     </div>
     <div class="relation-preview" @click.stop>
       <RelationDataList v-if="node.visible !== false && section?.listLayout" :section="section"
-                        :current-table-code="''" :current-record-id="'preview'" preview />
+                        :current-table-code="''" :current-record-id="'preview'" preview
+                        :fill-height="effectiveHeightLimited" />
       <div v-else class="relation-preview-empty">{{ node.visible === false ? '列表已隐藏，可在右侧重新开启' : '选择表关联后展示对应列表设计' }}</div>
     </div>
   </div>
 
   <div v-else-if="node.type === 'TABS'" class="designer-node tabs-node"
-       :class="{ active: selectedId === node.id, 'height-limited': effectiveHeightLimited }" :style="nodeStyle(node)"
+       :class="{ active: selectedId === node.id, 'height-limited': constrainsHeight }" :style="nodeStyle(node)"
        @click.stop="selectNode(node)">
     <div class="node-heading">
       <el-icon class="drag-handle"><Rank /></el-icon>
@@ -94,7 +95,7 @@
                  @change="emit('changed')">
         <template #item="{ element }">
           <DetailDesignerNode :node="element" :relations="relations" :sections="sections" :selected-id="selectedId"
-                              :height-constrained="effectiveHeightLimited"
+                              :height-constrained="constrainsHeight"
                               :selected-item="selectedItem" :selected-tab="selectedTab"
                               @select="emit('select', $event)" @remove="emit('remove', $event)"
                               @changed="emit('changed')" @add-tab-content="emit('add-tab-content', $event)" />
@@ -113,6 +114,15 @@ import { computed, ref, watch } from 'vue'
 import DetailField from '@/components/dynamic/DetailField.vue'
 import RelationDataList from '@/components/dynamic/RelationDataList.vue'
 import draggable from 'vuedraggable'
+
+function containsFullHeight(node: any): boolean {
+  if (node?.height?.mode === 'FULL') return true
+  if (node?.height?.mode === 'FIXED') return false
+  if (node?.type === 'RELATION_LIST' && [false, 0, 'false', '0'].includes(node.visible)) return false
+  if (node?.type === 'CONTAINER') return (node.children || []).some(containsFullHeight)
+  if (node?.type === 'TABS') return (node.tabs || []).some((tab: any) => (tab.nodes || []).some(containsFullHeight))
+  return false
+}
 
 const props = defineProps<{
   node: any
@@ -134,9 +144,13 @@ watch(() => props.selectedTab, tab => {
 const section = computed(() => props.sections?.find(item => item.id === props.node.relationId))
 const effectiveHeightLimited = computed(() => props.node.height?.mode === 'FIXED'
   || (props.node.height?.mode === 'FULL' && props.heightConstrained))
+const fillsForFullDescendant = computed(() => props.heightConstrained
+  && props.node.height?.mode === 'AUTO' && containsFullHeight(props.node))
+const constrainsHeight = computed(() => effectiveHeightLimited.value || fillsForFullDescendant.value)
 function nodeStyle(node: any) {
   if (node.height?.mode === 'FIXED') return { height: `${node.height.px}px` }
-  if (effectiveHeightLimited.value) return { height: '100%', minHeight: '100%', flex: '1 1 auto' }
+  if (effectiveHeightLimited.value) return { height: '100%', minHeight: 0, flex: '1 1 auto' }
+  if (fillsForFullDescendant.value) return { minHeight: 0, flex: '1 1 auto' }
   return {}
 }
 function selectNode(node: any) { emit('select', { type: 'node', node }) }
@@ -203,7 +217,8 @@ function activateTab(tabId: string) {
 .height-limited .designer-grid { flex: 1; min-height: 0; overflow: auto; }
 .designer-grid.empty { margin: 9px; }
 .designer-grid > :last-child { margin-bottom: 0; }
-.relation-preview { flex: 1; min-width: 0; padding: 8px; overflow: auto; }
+.relation-preview { flex: 1; min-width: 0; min-height: 0; padding: 8px; overflow: auto; }
+.height-limited .relation-preview { overflow: hidden; }
 .relation-preview :deep(.el-card) { margin-top: 0; }
 .relation-preview-empty { display: flex; align-items: center; justify-content: center; min-height: 90px; color: #909399; font-size: 12px; }
 .relation-node { padding-bottom: 2px; }

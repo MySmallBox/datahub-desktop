@@ -356,5 +356,5 @@ onMounted(load)
 
 <style scoped>
 :deep(.el-drawer__header) { padding: 14px 18px; margin-bottom: 0; }
-:deep(.el-drawer__body) { padding: 14px 18px; }
+:deep(.el-drawer__body) { box-sizing: border-box; flex: 1; min-height: 0; padding: 14px 18px; overflow: hidden; }
 </style>

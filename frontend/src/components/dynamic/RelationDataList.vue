@@ -1,5 +1,5 @@
 <template>
-  <div class="relation-data-list">
+  <div class="relation-data-list" :class="{ 'fill-height': fillHeight }">
     <DynamicTable
       :key="reloadKey"
       :table-code="targetCode"
@@ -10,6 +10,7 @@
       :preview="preview"
       :preview-records="previewRecords"
       :query-loader="preview ? undefined : queryRelation"
+      :fill-height="fillHeight"
       @create="openCreate()"
       @edit="openEdit($event)"
       @detail="openDetail"
@@ -82,6 +83,7 @@ const props = defineProps<{
   currentRecordId: string
   preview?: boolean
   previewRow?: any
+  fillHeight?: boolean
 }>()
 
 const targetCode = computed(() => props.section.relatedTableCode || props.section.childTableCode)
@@ -270,5 +272,7 @@ onMounted(loadCreateContext)
 </script>
 
 <style scoped>
+.relation-data-list { min-width: 0; }
+.relation-data-list.fill-height { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: hidden; border-top: 1px solid var(--el-border-color-lighter); border-left: 1px solid var(--el-border-color-lighter); }
 </style>

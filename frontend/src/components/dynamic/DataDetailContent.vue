@@ -39,5 +39,9 @@ withDefaults(defineProps<{
 </script>
 
 <style scoped>
-.data-detail-content { display: flex; flex-direction: column; min-height: 100%; }
+.data-detail-content { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: auto; }
+.data-detail-content > :deep(.detail-container:last-child),
+.data-detail-content > :deep(.detail-basic:last-child),
+.data-detail-content > :deep(.relation-section:last-child),
+.data-detail-content > :deep(.detail-tabs:last-child) { margin-bottom: 0; }
 </style>
