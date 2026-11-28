@@ -719,7 +719,7 @@ onMounted(load)
 .canvas-dropzone { position: relative; min-height: 120px; }
 .designer-grid { display: flex; flex-wrap: wrap; align-items: stretch; overflow: visible; border-top: 1px solid var(--el-border-color-lighter); border-left: 1px solid var(--el-border-color-lighter); }
 .designer-grid.empty { min-height: 120px; border: 1px dashed #dcdfe6; }
-.detail-canvas-cell { box-sizing: border-box; min-width: 0; padding: 3px; }
+.detail-canvas-cell { box-sizing: border-box; min-width: 0; padding: 2px; }
 .detail-canvas-cell :deep(.detail-field) { height: 100%; }
 .canvas-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .add-group { margin-bottom: 12px; }

@@ -1,7 +1,7 @@
 <template>
   <div
     class="detail-field"
-    :class="{ selected, designer, dense: columns >= 5 }"
+    :class="{ selected, designer, dense: columns >= 4 }"
     :style="{ gridColumn: `span ${span}` }"
     @click.stop="designer && emit('select')"
   >
@@ -64,9 +64,9 @@ const textValue = computed(() => {
 .detail-field { position: relative; display: flex; align-items: center; min-width: 0; min-height: 38px; box-sizing: border-box; border-right: 1px solid var(--el-border-color-lighter); border-bottom: 1px solid var(--el-border-color-lighter); background: #fff; font-size: 13px; }
 .detail-label { display: flex; align-items: center; flex: none; width: 92px; min-height: 38px; padding: 7px 9px; box-sizing: border-box; color: #606266; background: #fafafa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .detail-value { display: flex; align-items: center; flex: 1; min-width: 0; padding: 6px 9px; overflow: hidden; color: #303133; line-height: 20px; white-space: nowrap; text-overflow: ellipsis; }
-.detail-field.dense { font-size: 12px; }
-.detail-field.dense .detail-label { width: 70px; padding-right: 6px; padding-left: 7px; }
-.detail-field.dense .detail-value { padding-right: 6px; padding-left: 7px; }
+.detail-field.dense { min-height: 32px; font-size: 12px; }
+.detail-field.dense .detail-label { width: 64px; min-height: 32px; padding: 4px 6px; }
+.detail-field.dense .detail-value { padding: 4px 6px; line-height: 16px; }
 .detail-field.selected { z-index: 2; outline: 2px solid var(--el-color-primary); outline-offset: -2px; }
 .drag-handle { position: absolute; top: 2px; left: 2px; z-index: 3; padding: 2px; color: #909399; background: #fff; border-radius: 3px; cursor: move; opacity: 0; }
 .detail-field:hover .drag-handle, .detail-field.selected .drag-handle { opacity: 1; }
