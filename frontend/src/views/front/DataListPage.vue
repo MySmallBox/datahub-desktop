@@ -1,5 +1,5 @@
 <template>
-  <div v-loading="loading">
+  <div v-loading="loading" class="data-list-page">
     <el-alert v-if="table && table.status !== 1" type="warning" :closable="false"
               title="该数据表已禁用，仅可查看数据" style="margin-bottom: 12px" />
     <DynamicTable
@@ -8,6 +8,7 @@
       :table-code="code"
       :layout="listLayout"
       :readonly="table?.status !== 1"
+      fill-height
       @create="openForm()"
       @edit="openForm($event)"
       @detail="openDetail"
@@ -355,6 +356,8 @@ onMounted(load)
 </script>
 
 <style scoped>
+.data-list-page { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.data-list-page > :deep(.dynamic-table) { flex: 1; min-height: 0; }
 :deep(.el-drawer__header) { padding: 14px 18px; margin-bottom: 0; }
 :deep(.el-drawer__body) { box-sizing: border-box; flex: 1; min-height: 0; padding: 14px 18px; overflow: hidden; }
 </style>
