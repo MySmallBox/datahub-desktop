@@ -9,6 +9,7 @@ public class SysTableButton {
     @TableId(type = IdType.INPUT)
     public String id;
     public String tableId;
+    public String listCode;
     public String buttonKey;
     public String label;
     public String zone;

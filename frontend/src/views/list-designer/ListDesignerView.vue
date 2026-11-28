@@ -1,5 +1,14 @@
 <template>
   <div v-loading="loading">
+    <div class="list-switcher">
+      <span>列表设计</span>
+      <el-select v-model="currentList" size="small" style="width: 180px" :loading="loading" @change="switchList">
+        <el-option v-for="item in lists" :key="item.listCode" :label="item.listName" :value="item.listCode" />
+      </el-select>
+      <el-button size="small" @click="openNewList">新建列表</el-button>
+      <el-button size="small" type="danger" plain :disabled="currentList === 'DEFAULT'" @click="removeList">删除列表</el-button>
+    </div>
+
     <div v-if="!embedded" class="designer-toolbar">
       <div class="toolbar-left">
         <el-page-header @back="$router.push('/admin/tables')">
@@ -161,7 +170,7 @@
     </DesignerWorkspace>
 
     <section class="button-section">
-      <ButtonConfigPanel ref="buttonPanelRef" :table-code="code" hide-save />
+      <ButtonConfigPanel ref="buttonPanelRef" :table-code="code" :list-code="currentList" hide-save />
     </section>
 
     <el-card class="pane settings-pane">
@@ -210,19 +219,38 @@
         <span v-if="!keywordCandidates.length" class="keyword-empty">文本字段已全部加入</span>
       </div>
     </el-card>
+
+    <el-dialog v-model="newListVisible" title="新建列表设计" width="440px">
+      <el-form label-width="100px">
+        <el-form-item label="列表编码" required>
+          <el-input v-model="newList.listCode" placeholder="小写字母开头，仅含小写字母/数字/下划线" />
+        </el-form-item>
+        <el-form-item label="列表名称" required><el-input v-model="newList.listName" /></el-form-item>
+        <el-form-item label="克隆来源">
+          <el-select v-model="newList.sourceListCode" style="width: 100%">
+            <el-option v-for="item in lists" :key="item.listCode" :label="item.listName" :value="item.listCode" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="newListVisible = false">取消</el-button>
+        <el-button type="primary" :loading="creatingList" @click="createList">创建</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
-import { useRoute } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ref, computed, onMounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import draggable from 'vuedraggable'
 import { tableApi, layoutApi, QUERY_OPS, opsForType } from '@/api/meta'
 import ButtonConfigPanel from '@/components/button/ButtonConfigPanel.vue'
 import DesignerWorkspace from '@/components/designer/DesignerWorkspace.vue'
 
 const route = useRoute()
+const router = useRouter()
 const code = computed(() => route.params.code as string)
 const props = defineProps<{ embedded?: boolean }>()
 const embedded = computed(() => !!props.embedded)
@@ -239,6 +267,11 @@ const selectedColumn = ref<any>(null)
 const buttonPanelRef = ref<any>(null)
 const sortField = ref('update_time')
 const sortDir = ref('DESC')
+const lists = ref<any[]>([])
+const currentList = ref('DEFAULT')
+const newListVisible = ref(false)
+const creatingList = ref(false)
+const newList = ref<any>({ listCode: '', listName: '', sourceListCode: 'DEFAULT' })
 
 const textFields = computed(() => allFields.value.filter(f => ['TEXT', 'TEXTAREA', 'SERIAL'].includes(f.fieldType)))
 const selectableFields = computed(() => [...allFields.value, ...sysFields.value])
@@ -266,12 +299,16 @@ function columnSummary(item: any) {
 async function load() {
   loading.value = true
   try {
+    const availableLists = await layoutApi.listLists(code.value)
+    lists.value = availableLists
+    const requested = String(route.query.list || 'DEFAULT')
+    currentList.value = availableLists.some(item => item.listCode === requested) ? requested : 'DEFAULT'
     const detail = await tableApi.detail(code.value)
     tableName.value = detail.table.tableName
     const raw = (detail.fields || []).map((f: any) => f.field)
     allFields.value = raw.filter((f: any) => !f.isSystem)
     sysFields.value = raw.filter((f: any) => f.isSystem && f.fieldCode !== 'is_deleted')
-    const l = await layoutApi.getList(code.value)
+    const l = await layoutApi.getList(code.value, currentList.value)
     layout.value = { ...l, keywordFields: l.keywordFields || [] }
     columnItems.value = [...l.items].sort((a: any, b: any) => a.sortNo - b.sortNo)
     queryItems.value = l.items.filter((i: any) => i.isQuery)
@@ -432,11 +469,12 @@ async function save() {
       }
     })
     await layoutApi.saveList(code.value, {
+      listName: layout.value.listName,
       pageSize: layout.value.pageSize,
       keywordFields: layout.value.keywordFields,
       defaultSort: [{ fieldCode: sortField.value, dir: sortDir.value }],
       items
-    })
+    }, currentList.value)
     await buttonPanelRef.value?.saveButtons(true)
     ElMessage.success('布局与按钮配置已保存')
   } finally {
@@ -444,12 +482,56 @@ async function save() {
   }
 }
 
+async function switchList() {
+  await router.replace({ query: { ...route.query, list: currentList.value } })
+  await load()
+}
+
+function openNewList() {
+  newList.value = { listCode: '', listName: '', sourceListCode: currentList.value }
+  newListVisible.value = true
+}
+
+async function createList() {
+  if (!newList.value.listCode || !newList.value.listName) {
+    ElMessage.warning('请填写列表编码和名称')
+    return
+  }
+  creatingList.value = true
+  try {
+    await layoutApi.createList(code.value, newList.value)
+    currentList.value = newList.value.listCode
+    newListVisible.value = false
+    ElMessage.success('列表已创建，并已复制来源列表配置')
+    await router.replace({ query: { ...route.query, list: currentList.value } })
+    await load()
+  } finally {
+    creatingList.value = false
+  }
+}
+
+async function removeList() {
+  if (currentList.value === 'DEFAULT') return
+  await ElMessageBox.confirm(`确认删除列表「${lists.value.find(item => item.listCode === currentList.value)?.listName}」？`, '删除列表', { type: 'warning' })
+  await layoutApi.deleteList(code.value, currentList.value)
+  currentList.value = 'DEFAULT'
+  ElMessage.success('列表已删除')
+  await router.replace({ query: { ...route.query, list: 'DEFAULT' } })
+  await load()
+}
+
 defineExpose({ save, saving })
 
 onMounted(load)
+watch(code, load)
+watch(() => route.query.list, value => {
+  if (value && value !== currentList.value) load()
+})
 </script>
 
 <style scoped>
+.list-switcher { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.list-switcher > span { color: #606266; font-size: 13px; font-weight: 600; }
 .designer-toolbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: flex-start; gap: 12px; background: #f5f7fa; padding: 10px 0; }
 .toolbar-left { flex: 1; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .toolbar-right { display: flex; gap: 8px; margin-left: auto; flex-shrink: 0; }

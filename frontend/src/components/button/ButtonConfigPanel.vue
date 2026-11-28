@@ -171,7 +171,9 @@ import draggable from 'vuedraggable'
 import { tableApi, layoutApi } from '@/api/meta'
 import DesignerWorkspace from '@/components/designer/DesignerWorkspace.vue'
 
-const props = defineProps<{ tableCode: string; hideSave?: boolean; hideCustom?: boolean }>()
+const props = withDefaults(defineProps<{ tableCode: string; listCode?: string; hideSave?: boolean; hideCustom?: boolean }>(), {
+  listCode: 'DEFAULT'
+})
 
 const STYLES = [
   { value: 'solid', label: '实心' },
@@ -260,7 +262,7 @@ async function load() {
     const detail = await tableApi.detail(props.tableCode)
     fields.value = (detail.fields || []).map((f: any) => f.field).filter((f: any) => !f.isSystem)
     forms.value = await layoutApi.listForms(props.tableCode)
-    const list = await layoutApi.buttons(props.tableCode)
+    const list = await layoutApi.buttons(props.tableCode, props.listCode)
     topButtons.value = list.filter((b: any) => b.zone === 'TOP').map(normalize)
     rowButtons.value = list.filter((b: any) => b.zone === 'ROW').map(normalize)
     configItem.value = null
@@ -337,7 +339,7 @@ async function save(silent = false) {
       ...b,
       enableWhen: enableWhen?.fieldCode ? enableWhen : null
     }))
-    await layoutApi.saveButtons(props.tableCode, all)
+    await layoutApi.saveButtons(props.tableCode, all, props.listCode)
     if (!silent) ElMessage.success('按钮配置已保存')
   } finally {
     saving.value = false
@@ -346,7 +348,7 @@ async function save(silent = false) {
 
 defineExpose({ saveButtons: save, openCustom, saving })
 
-watch(() => props.tableCode, load)
+watch(() => [props.tableCode, props.listCode], load)
 watch(btnTab, zone => {
   if (configItem.value && configItem.value.zone !== zone) configItem.value = null
 })

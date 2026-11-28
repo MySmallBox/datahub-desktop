@@ -375,6 +375,7 @@ public class DataTableService {
         jdbc.update("DELETE FROM sys_form_layout WHERE table_id=?", t.id);
         jdbc.update("DELETE FROM sys_list_layout_item WHERE layout_id IN (SELECT id FROM sys_list_layout WHERE table_id=?)", t.id);
         jdbc.update("DELETE FROM sys_list_layout WHERE table_id=?", t.id);
+        jdbc.update("DELETE FROM sys_table_button WHERE table_id=?", t.id);
         jdbc.update("DELETE FROM sys_detail_layout WHERE table_id=?", t.id);
         jdbc.update("DELETE FROM sys_import_export_template WHERE table_id=?", t.id);
         for (SysDataField f : fieldsOf(t.id)) {

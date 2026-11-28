@@ -78,13 +78,16 @@ public class LayoutController {
     }
 
     @GetMapping("/buttons")
-    public ApiResponse<Object> buttons(@PathVariable String tableCode) {
-        return ApiResponse.ok(buttonService.listConfig(tableCode));
+    public ApiResponse<Object> buttons(@PathVariable String tableCode,
+                                      @RequestParam(defaultValue = "DEFAULT") String listCode) {
+        return ApiResponse.ok(buttonService.listConfig(tableCode, listCode));
     }
 
     @PutMapping("/buttons")
-    public ApiResponse<Void> saveButtons(@PathVariable String tableCode, @RequestBody List<Map<String, Object>> buttons) {
-        buttonService.saveAll(tableCode, buttons);
+    public ApiResponse<Void> saveButtons(@PathVariable String tableCode,
+                                         @RequestParam(defaultValue = "DEFAULT") String listCode,
+                                         @RequestBody List<Map<String, Object>> buttons) {
+        buttonService.saveAll(tableCode, listCode, buttons);
         return ApiResponse.ok();
     }
 
@@ -96,6 +99,35 @@ public class LayoutController {
     @PutMapping("/form")
     public ApiResponse<Void> saveForm(@PathVariable String tableCode, @RequestBody Map<String, Object> payload) {
         service.saveForm(tableCode, payload);
+        return ApiResponse.ok();
+    }
+
+    @GetMapping("/lists")
+    public ApiResponse<Object> listLists(@PathVariable String tableCode) {
+        return ApiResponse.ok(service.listLists(tableCode));
+    }
+
+    @PostMapping("/lists")
+    public ApiResponse<Void> createList(@PathVariable String tableCode, @RequestBody Map<String, String> body) {
+        service.createList(tableCode, body.get("listCode"), body.get("listName"), body.get("sourceListCode"));
+        return ApiResponse.ok();
+    }
+
+    @DeleteMapping("/lists/{listCode}")
+    public ApiResponse<Void> deleteList(@PathVariable String tableCode, @PathVariable String listCode) {
+        service.deleteList(tableCode, listCode);
+        return ApiResponse.ok();
+    }
+
+    @GetMapping("/lists/{listCode}")
+    public ApiResponse<Map<String, Object>> getListByCode(@PathVariable String tableCode, @PathVariable String listCode) {
+        return ApiResponse.ok(service.getList(tableCode, listCode));
+    }
+
+    @PutMapping("/lists/{listCode}")
+    public ApiResponse<Void> saveListByCode(@PathVariable String tableCode, @PathVariable String listCode,
+                                            @RequestBody Map<String, Object> payload) {
+        service.saveList(tableCode, listCode, payload);
         return ApiResponse.ok();
     }
 

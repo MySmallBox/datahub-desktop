@@ -31,15 +31,33 @@ public class ButtonService {
     }
 
     public List<SysTableButton> list(String tableCode) {
+        return list(tableCode, "DEFAULT");
+    }
+
+    public List<SysTableButton> list(String tableCode, String listCode) {
         var t = tableService.requireTable(tableCode);
         return mapper.selectList(new QueryWrapper<SysTableButton>()
-                .eq("table_id", t.id).orderByAsc("zone").orderByAsc("sort_no"));
+                .eq("table_id", t.id).eq("list_code", listCode == null ? "DEFAULT" : listCode)
+                .orderByAsc("zone").orderByAsc("sort_no"));
+    }
+
+    public List<SysTableButton> listAll(String tableCode) {
+        var t = tableService.requireTable(tableCode);
+        return mapper.selectList(new QueryWrapper<SysTableButton>()
+                .eq("table_id", t.id).orderByAsc("list_code").orderByAsc("zone").orderByAsc("sort_no"));
     }
 
     @Transactional
     @SuppressWarnings("unchecked")
     public void saveAll(String tableCode, List<Map<String, Object>> buttons) {
+        saveAll(tableCode, "DEFAULT", buttons);
+    }
+
+    @Transactional
+    @SuppressWarnings("unchecked")
+    public void saveAll(String tableCode, String listCode, List<Map<String, Object>> buttons) {
         var t = tableService.requireTable(tableCode);
+        String targetListCode = listCode == null ? "DEFAULT" : listCode;
         String now = Ids.now();
         Map<String, Integer> seq = new HashMap<>();
         List<SysTableButton> entities = new ArrayList<>();
@@ -77,6 +95,7 @@ public class ButtonService {
             SysTableButton e = new SysTableButton();
             e.id = Ids.uuid();
             e.tableId = t.id;
+            e.listCode = targetListCode;
             e.buttonKey = key;
             e.label = label;
             e.zone = zone;
@@ -90,16 +109,40 @@ public class ButtonService {
             e.updateTime = now;
             entities.add(e);
         }
-        mapper.delete(new QueryWrapper<SysTableButton>().eq("table_id", t.id));
+        mapper.delete(new QueryWrapper<SysTableButton>()
+                .eq("table_id", t.id).eq("list_code", targetListCode));
         for (SysTableButton e : entities) {
             mapper.insert(e);
         }
-        opLog.log("LIST_ALTER", "TABLE", tableCode, t.id, "保存按钮配置 " + entities.size() + " 个");
+        opLog.log("LIST_ALTER", "TABLE", tableCode, t.id, "保存列表按钮配置 " + targetListCode + "：" + entities.size() + " 个");
+    }
+
+    @Transactional
+    public void copy(String tableCode, String sourceListCode, String targetListCode) {
+        List<SysTableButton> source = list(tableCode, sourceListCode);
+        List<Map<String, Object>> buttons = new ArrayList<>();
+        for (SysTableButton button : source) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("key", button.buttonKey);
+            item.put("label", button.label);
+            item.put("zone", button.zone);
+            item.put("style", button.style);
+            item.put("color", button.color);
+            item.put("enableWhen", button.enableWhen == null ? null : JsonUtil.toMap(button.enableWhen));
+            item.put("action", button.action);
+            item.put("formCode", button.formCode);
+            buttons.add(item);
+        }
+        saveAll(tableCode, targetListCode, buttons);
     }
 
     public List<Map<String, Object>> listConfig(String tableCode) {
+        return listConfig(tableCode, "DEFAULT");
+    }
+
+    public List<Map<String, Object>> listConfig(String tableCode, String listCode) {
         List<Map<String, Object>> result = new ArrayList<>();
-        for (SysTableButton b : list(tableCode)) {
+        for (SysTableButton b : list(tableCode, listCode)) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("key", b.buttonKey);
             m.put("label", b.label);
@@ -115,9 +158,13 @@ public class ButtonService {
     }
 
     public Map<String, Object> toConfig(String tableCode) {
+        return toConfig(tableCode, "DEFAULT");
+    }
+
+    public Map<String, Object> toConfig(String tableCode, String listCode) {
         List<Map<String, Object>> top = new ArrayList<>();
         List<Map<String, Object>> row = new ArrayList<>();
-        for (SysTableButton b : list(tableCode)) {
+        for (SysTableButton b : list(tableCode, listCode)) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("key", b.buttonKey);
             m.put("label", b.label);

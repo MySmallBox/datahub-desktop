@@ -9,6 +9,8 @@ public class SysListLayout {
     @TableId(type = IdType.INPUT)
     public String id;
     public String tableId;
+    public String listCode;
+    public String listName;
     public Integer pageSize;
     public String defaultSort;
     public String keywordFields;

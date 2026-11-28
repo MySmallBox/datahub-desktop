@@ -147,6 +147,11 @@
             <el-form-item label="列表类型">{{ relationListKindLabel(selectedRelation) }}</el-form-item>
             <el-form-item label="目标表">{{ selectedRelatedTable?.tableName }}（{{ selectedRelatedTable?.tableCode }}）</el-form-item>
             <el-form-item label="关联方向">{{ selectedRelation?.direction === 'OUTGOING' ? '当前表发起' : '对方表发起' }}</el-form-item>
+            <el-form-item label="列表设计">
+              <el-select v-model="selectedRelationList.listCode" style="width: 100%" @change="loadSelectedListLayout">
+                <el-option v-for="item in selectedRelatedLists" :key="item.listCode" :label="item.listName" :value="item.listCode" />
+              </el-select>
+            </el-form-item>
             <el-form-item label="显示列表"><el-switch v-model="selectedRelationList.visible" /></el-form-item>
             <el-form-item label="列表配置">
               <el-button size="small" :loading="saving" @click="openRelatedDesigner()">配置目标表列表</el-button>
@@ -215,6 +220,7 @@ const relationFields = ref<any[]>([])
 const relationConfigs = ref<Record<string, any>>({})
 const relationLists = computed(() => groups.value.flatMap(group => group.relationLists))
 const relationListLayouts = ref<Record<string, any>>({})
+const relatedListsByTable = ref<Record<string, any[]>>({})
 const fieldPaletteSections = ref<any[]>([])
 const paletteTab = ref('fields')
 const details = ref<any[]>([])
@@ -224,6 +230,7 @@ const newDetail = ref<any>({ detailCode: '', detailName: '' })
 
 const selectedRelation = computed(() => relationById(selectedRelationList.value?.relationId))
 const selectedRelatedTable = computed(() => relatedTable(selectedRelation.value))
+const selectedRelatedLists = computed(() => relatedListsByTable.value[selectedRelatedTable.value?.tableCode] || [])
 const selectedSource = computed(() => {
   const item = selectedItem.value
   if (!item) return ''
@@ -263,6 +270,7 @@ const previewLayout = computed(() => ({
     relationLists: group.relationLists.map((item: any) => ({
       relationId: item.relationId,
       title: item.title || '',
+      listCode: item.listCode || 'DEFAULT',
       visible: item.visible !== false
     }))
   }))
@@ -286,7 +294,7 @@ const previewSections = computed(() => relations.value.map(relation => {
     relatedTableCode: relatedCode,
     relatedTableName: relatedTable(relation)?.tableName,
     ...(listConfig ? { listConfig } : {}),
-    ...(listConfig?.visible ? { listLayout: relationListLayouts.value[relatedCode] } : {}),
+    ...(listConfig?.visible ? { listLayout: relationListLayouts.value[`${relatedCode}:${listConfig.listCode || 'DEFAULT'}`] } : {}),
     displayItems,
     columns: childItems,
     rows: kind === 'CHILD_LIST' ? [{ id: 'preview', values, displays: values }] : [],
@@ -409,7 +417,7 @@ function cloneDisplayField(candidate: any) {
 }
 
 function cloneRelationList(candidate: any) {
-  return { relationId: candidate.relationId, title: candidate.title || '', visible: true }
+  return { relationId: candidate.relationId, title: candidate.title || '', visible: true, listCode: 'DEFAULT' }
 }
 
 function displayCandidates() {
@@ -518,11 +526,19 @@ function removeGroup(index: number) {
   syncFieldPalette()
 }
 
+async function loadSelectedListLayout() {
+  const tableCode = selectedRelatedTable.value?.tableCode
+  const listCode = selectedRelationList.value?.listCode || 'DEFAULT'
+  if (!tableCode || relationListLayouts.value[`${tableCode}:${listCode}`]) return
+  relationListLayouts.value[`${tableCode}:${listCode}`] = await layoutApi.getList(tableCode, listCode)
+}
+
 async function openRelatedDesigner() {
   const tableCode = selectedRelatedTable.value?.tableCode
+  const listCode = selectedRelationList.value?.listCode || 'DEFAULT'
   if (!tableCode || saving.value) return
   await save()
-  router.push(`/admin/tables/${tableCode}?tab=list`)
+  router.push(`/admin/tables/${tableCode}?tab=list&list=${encodeURIComponent(listCode)}`)
 }
 
 async function load() {
@@ -553,8 +569,12 @@ async function load() {
         fieldType: entry.field.fieldType,
         label: entry.field.fieldName
       })))
-    const relatedLayouts = await Promise.all(tableCodes.map(code => layoutApi.getList(code)))
-    relationListLayouts.value = Object.fromEntries(tableCodes.map((code, index) => [code, relatedLayouts[index]]))
+    const relatedListOptions = await Promise.all(tableCodes.map(code => layoutApi.listLists(code)))
+    relatedListsByTable.value = Object.fromEntries(tableCodes.map((code, index) => [code, relatedListOptions[index]]))
+    const relatedLayoutRequests = tableCodes.flatMap((code, index) =>
+      relatedListOptions[index].map((item: any) => layoutApi.getList(code, item.listCode)
+        .then((listLayout: any) => [`${code}:${item.listCode}`, listLayout] as const)))
+    relationListLayouts.value = Object.fromEntries(await Promise.all(relatedLayoutRequests))
     relationConfigs.value = Object.fromEntries(items.map((relation: any) => {
       const saved = layout.relations?.[relation.id]
       return [relation.id, saved ? {
@@ -570,6 +590,7 @@ async function load() {
       .map((item: any) => ({
         relationId: item.relationId,
         title: String(item.title || ''),
+        listCode: item.listCode || 'DEFAULT',
         visible: ![false, 0, 'false', '0'].includes(item.visible)
       }))
     columns.value = Number(layout.columns) >= 1 && Number(layout.columns) <= 7 ? Number(layout.columns) : 2
@@ -586,6 +607,7 @@ async function load() {
           .map((item: any) => ({
             relationId: item.relationId,
             title: String(item.title || ''),
+            listCode: item.listCode || 'DEFAULT',
             visible: ![false, 0, 'false', '0'].includes(item.visible)
           })),
         items: sourceItems.map((item: any) => {
@@ -674,6 +696,7 @@ async function save() {
         relationLists: group.relationLists.map((item: any) => ({
           relationId: item.relationId,
           title: String(item.title || '').trim(),
+          listCode: item.listCode || 'DEFAULT',
           visible: item.visible !== false
         }))
       })),
@@ -686,6 +709,7 @@ async function save() {
       relationLists: relationLists.value.map(item => ({
         relationId: item.relationId,
         title: String(item.title || '').trim(),
+        listCode: item.listCode || 'DEFAULT',
         visible: item.visible !== false
       }))
     }, currentDetail.value)

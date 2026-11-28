@@ -415,6 +415,45 @@ class TableRelationTests {
     }
 
     @Test
+    void relationListUsesSelectedListDesignAtRuntime() {
+        createTable("RLMA", "name");
+        createTable("RLMB", "title");
+        Map<String, Object> created = relationService.create("RLMA",
+                Map.of("targetTableCode", "RLMB", "relationType", "ONE_TO_MANY"));
+        String relationId = (String) created.get("id");
+        String childId = null;
+        try {
+            layoutService.createList("RLMB", "compact", "精简列表");
+            layoutService.saveList("RLMB", "compact", Map.of("pageSize", 10,
+                    "items", List.of(Map.of("fieldCode", "title", "visible", true, "isQuery", true))));
+            String parentId = createRecord("RLMA", Map.of("name", "当前父表"));
+            childId = createRecord("RLMB", Map.of("title", "当前子表", "rlma_id", parentId));
+            QueryRequest request = new QueryRequest();
+            request.page = 1;
+            request.size = 10;
+            layoutService.saveDetail("RLMA", Map.of("columns", 2,
+                    "groups", List.of(Map.of("items", List.of())),
+                    "relationLists", List.of(Map.of("relationId", relationId, "listCode", "compact"))));
+            Map<String, Object> section = onlySection(relationDataService.detail("RLMA", parentId));
+            Map<?, ?> listLayout = (Map<?, ?>) section.get("listLayout");
+            assertEquals("compact", listLayout.get("listCode"));
+            assertEquals(10, listLayout.get("pageSize"));
+            List<?> columns = (List<?>) listLayout.get("items");
+            assertEquals(1, columns.size());
+            assertEquals("title", ((Map<?, ?>) columns.get(0)).get("fieldCode"));
+            assertEquals(1, relationDataService.queryList("RLMA", parentId, relationId,
+                    request).getTotal());
+            assertEquals(childId, ((Map<?, ?>) relationDataService.queryList("RLMA", parentId, relationId,
+                    request).getRecords().get(0)).get("id"));
+        } finally {
+            if (childId != null) dataService.update("RLMB", childId, Map.of("rlma_id", ""));
+            relationService.delete("RLMB", relationId);
+            tableService.delete("RLMA", true);
+            tableService.delete("RLMB", true);
+        }
+    }
+
+    @Test
     void oneToOneRelationListsSupportBothDirectionsAndPreventDuplicates() {
         createTable("RPA", "name");
         createTable("RPB", "name");

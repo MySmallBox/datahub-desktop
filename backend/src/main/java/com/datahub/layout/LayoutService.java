@@ -104,7 +104,7 @@ public class LayoutService {
     }
 
     private Integer jdbcCountButtons(String tableId, String formCode) {
-        return buttonService.list(tableService.list().stream()
+        return buttonService.listAll(tableService.list().stream()
                 .filter(x -> x.id.equals(tableId)).findFirst().map(x -> x.tableCode).orElse(""))
                 .stream().filter(b -> formCode.equals(b.formCode)).mapToInt(b -> 1).sum();
     }
@@ -231,9 +231,112 @@ public class LayoutService {
         opLog.log("FORM_ALTER", "TABLE", tableCode, t.id, "保存表单布局");
     }
 
-    public Map<String, Object> getList(String tableCode) {
+    public List<Map<String, Object>> listLists(String tableCode) {
         SysDataTable t = tableService.requireTable(tableCode);
-        SysListLayout layout = listMapper.selectOne(new QueryWrapper<SysListLayout>().eq("table_id", t.id));
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (SysListLayout layout : listMapper.selectList(new QueryWrapper<SysListLayout>()
+                .eq("table_id", t.id).orderByAsc("create_time"))) {
+            result.add(Map.of("listCode", layout.listCode, "listName", layout.listName));
+        }
+        if (result.stream().noneMatch(item -> "DEFAULT".equals(item.get("listCode")))) {
+            result.add(0, Map.of("listCode", "DEFAULT", "listName", "默认列表"));
+        }
+        return result;
+    }
+
+    @Transactional
+    public void createList(String tableCode, String listCode, String listName) {
+        createList(tableCode, listCode, listName, "DEFAULT");
+    }
+
+    @Transactional
+    public void createList(String tableCode, String listCode, String listName, String sourceListCode) {
+        validateListCode(listCode);
+        if ("DEFAULT".equals(listCode)) {
+            throw BizException.conflict("默认列表已存在");
+        }
+        SysDataTable t = tableService.requireTable(tableCode);
+        if (listMapper.selectCount(new QueryWrapper<SysListLayout>()
+                .eq("table_id", t.id).eq("list_code", listCode)) > 0) {
+            throw BizException.conflict("列表编码已存在: " + listCode);
+        }
+        String sourceCode = sourceListCode == null || sourceListCode.isBlank() ? "DEFAULT" : sourceListCode;
+        SysListLayout source = findListLayout(t.id, sourceCode);
+        if (source == null && !"DEFAULT".equals(sourceCode)) {
+            throw BizException.notFound("源列表不存在: " + sourceCode);
+        }
+        String now = Ids.now();
+        SysListLayout layout = new SysListLayout();
+        layout.id = Ids.uuid();
+        layout.tableId = t.id;
+        layout.listCode = listCode;
+        layout.listName = listName == null || listName.isBlank() ? listCode : listName.trim();
+        layout.pageSize = source == null ? 20 : source.pageSize;
+        layout.defaultSort = source == null ? null : source.defaultSort;
+        layout.keywordFields = source == null ? null : source.keywordFields;
+        layout.buttonConfig = source == null ? null : source.buttonConfig;
+        layout.createTime = now;
+        layout.updateTime = now;
+        listMapper.insert(layout);
+        if (source != null) {
+            List<SysListLayoutItem> sourceItems = listItemMapper.selectList(new QueryWrapper<SysListLayoutItem>()
+                    .eq("layout_id", source.id).orderByAsc("sort_no"));
+            for (SysListLayoutItem sourceItem : sourceItems) {
+                SysListLayoutItem item = new SysListLayoutItem();
+                item.id = Ids.uuid();
+                item.layoutId = layout.id;
+                item.fieldId = sourceItem.fieldId;
+                item.sortNo = sourceItem.sortNo;
+                item.width = sourceItem.width;
+                item.align = sourceItem.align;
+                item.fixed = sourceItem.fixed;
+                item.sortable = sourceItem.sortable;
+                item.visible = sourceItem.visible;
+                item.isQuery = sourceItem.isQuery;
+                item.queryOperator = sourceItem.queryOperator;
+                item.querySortNo = sourceItem.querySortNo;
+                item.queryWidth = sourceItem.queryWidth;
+                item.defaultQueryValue = sourceItem.defaultQueryValue;
+                item.displayFieldCode = sourceItem.displayFieldCode;
+                listItemMapper.insert(item);
+            }
+        }
+        buttonService.copy(tableCode, sourceCode, listCode);
+        opLog.log("LIST_ALTER", "TABLE", tableCode, t.id, "新建列表 " + listCode);
+    }
+
+    @Transactional
+    public void deleteList(String tableCode, String listCode) {
+        validateListCode(listCode);
+        if ("DEFAULT".equals(listCode)) {
+            throw BizException.forbidden("默认列表不可删除");
+        }
+        SysDataTable t = tableService.requireTable(tableCode);
+        SysListLayout layout = findListLayout(t.id, listCode);
+        if (layout == null) {
+            throw BizException.notFound("列表不存在: " + listCode);
+        }
+        int refs = countListReferences(t.id, listCode);
+        if (refs > 0) {
+            throw BizException.conflict("列表被 " + refs + " 个详情关联列表引用，无法删除");
+        }
+        listItemMapper.delete(new QueryWrapper<SysListLayoutItem>().eq("layout_id", layout.id));
+        listMapper.deleteById(layout.id);
+        buttonService.saveAll(tableCode, listCode, List.of());
+        opLog.log("LIST_ALTER", "TABLE", tableCode, t.id, "删除列表 " + listCode);
+    }
+
+    public Map<String, Object> getList(String tableCode) {
+        return getList(tableCode, "DEFAULT");
+    }
+
+    public Map<String, Object> getList(String tableCode, String listCode) {
+        validateListCode(listCode);
+        SysDataTable t = tableService.requireTable(tableCode);
+        SysListLayout layout = findListLayout(t.id, listCode);
+        if (layout == null && !"DEFAULT".equals(listCode)) {
+            throw BizException.notFound("列表不存在: " + listCode);
+        }
         List<SysDataField> fields = layout == null ? userFields(t) : tableService.fieldsOf(t.id).stream()
                 .filter(f -> Integer.valueOf(1).equals(f.status))
                 .toList();
@@ -278,11 +381,13 @@ public class LayoutService {
         }
         items.sort(Comparator.comparingInt(a -> ((Number) a.get("sortNo")).intValue()));
         Map<String, Object> result = new LinkedHashMap<>();
+        result.put("listCode", layout == null ? "DEFAULT" : layout.listCode);
+        result.put("listName", layout == null ? "默认列表" : layout.listName);
         result.put("pageSize", layout == null ? 20 : layout.pageSize);
         result.put("defaultSort", layout == null || layout.defaultSort == null
                 ? List.of(Map.of("fieldCode", "update_time", "dir", "DESC")) : JsonUtil.fromJson(layout.defaultSort, List.class));
         result.put("keywordFields", layout == null || layout.keywordFields == null ? List.of() : JsonUtil.toStringList(layout.keywordFields));
-        result.put("buttonConfig", buttonService.toConfig(tableCode));
+        result.put("buttonConfig", buttonService.toConfig(tableCode, listCode));
         result.put("items", items);
         return result;
     }
@@ -301,15 +406,30 @@ public class LayoutService {
     @Transactional
     @SuppressWarnings("unchecked")
     public void saveList(String tableCode, Map<String, Object> payload) {
+        saveList(tableCode, "DEFAULT", payload);
+    }
+
+    @Transactional
+    @SuppressWarnings("unchecked")
+    public void saveList(String tableCode, String listCode, Map<String, Object> payload) {
+        validateListCode(listCode);
         SysDataTable t = tableService.requireTable(tableCode);
         String now = Ids.now();
-        SysListLayout layout = listMapper.selectOne(new QueryWrapper<SysListLayout>().eq("table_id", t.id));
+        SysListLayout layout = findListLayout(t.id, listCode);
         boolean isNew = layout == null;
+        if (isNew && !"DEFAULT".equals(listCode)) {
+            throw BizException.notFound("列表不存在: " + listCode);
+        }
         if (isNew) {
             layout = new SysListLayout();
             layout.id = Ids.uuid();
             layout.tableId = t.id;
+            layout.listCode = listCode;
+            layout.listName = "默认列表";
             layout.createTime = now;
+        }
+        if (payload.get("listName") instanceof String name && !name.isBlank()) {
+            layout.listName = name.trim();
         }
         layout.pageSize = payload.get("pageSize") instanceof Number n ? n.intValue() : 20;
         layout.defaultSort = payload.get("defaultSort") == null ? null : JsonUtil.toJson(payload.get("defaultSort"));
@@ -347,7 +467,53 @@ public class LayoutService {
             listItemMapper.insert(item);
             sort += 10;
         }
-        opLog.log("LIST_ALTER", "TABLE", tableCode, t.id, "保存列表布局");
+        opLog.log("LIST_ALTER", "TABLE", tableCode, t.id, "保存列表布局 " + listCode);
+    }
+
+    private SysListLayout findListLayout(String tableId, String listCode) {
+        return listMapper.selectOne(new QueryWrapper<SysListLayout>()
+                .eq("table_id", tableId).eq("list_code", listCode));
+    }
+
+    private int countListReferences(String tableId, String listCode) {
+        int count = 0;
+        for (SysDetailLayout detail : detailMapper.selectList(null)) {
+            Map<String, Object> config = JsonUtil.toMap(detail.config);
+            Map<String, com.datahub.metadata.entity.SysTableRelation> relations = relationService
+                    .relationsOf(tableService.requireTableById(detail.tableId).tableCode).stream()
+                    .collect(java.util.stream.Collectors.toMap(relation -> relation.id, relation -> relation));
+            List<Map<String, Object>> lists = new ArrayList<>();
+            collectRelationLists(config.get("relationLists"), lists);
+            if (config.get("groups") instanceof List<?> groups) {
+                for (Object rawGroup : groups) {
+                    if (rawGroup instanceof Map<?, ?> group) collectRelationLists(group.get("relationLists"), lists);
+                }
+            }
+            for (Map<String, Object> item : lists) {
+                var relation = relations.get(item.get("relationId"));
+                if (relation == null) continue;
+                String relatedTableId = detail.tableId.equals(relation.sourceTableId)
+                        ? relation.targetTableId : relation.sourceTableId;
+                if (tableId.equals(relatedTableId) && listCode.equals(item.get("listCode"))) count++;
+            }
+        }
+        return count;
+    }
+
+    @SuppressWarnings("unchecked")
+    private void collectRelationLists(Object raw, List<Map<String, Object>> target) {
+        if (raw instanceof List<?> list) {
+            for (Object value : list) {
+                if (value instanceof Map<?, ?> item) target.add((Map<String, Object>) item);
+            }
+        }
+    }
+
+    private void validateListCode(String listCode) {
+        if (!"DEFAULT".equals(listCode)
+                && (listCode == null || !listCode.matches("^[a-z][a-z0-9_]{0,30}$"))) {
+            throw BizException.badRequest("列表编码必须为小写字母开头，仅含小写字母/数字/下划线");
+        }
     }
 
     public List<Map<String, Object>> listDetails(String tableCode) {
@@ -479,7 +645,8 @@ public class LayoutService {
         result.put("detailName", "默认详情");
         result.put("columns", 2);
         result.put("groups", List.of(Map.of(
-                "title", "基本信息", "items", List.of(), "fields", List.of(), "fieldSpans", Map.of())));
+                "title", "基本信息", "items", List.of(), "fields", List.of(), "fieldSpans", Map.of(),
+                "relationLists", List.of())));
         result.put("relations", Map.of());
         result.put("relationLists", List.of());
         return result;
@@ -499,8 +666,9 @@ public class LayoutService {
                 available.put(field.fieldCode, field);
             }
         }
-        Set<String> relationIds = relationService.relationsOf(table.tableCode).stream()
-                .map(relation -> relation.id).collect(java.util.stream.Collectors.toSet());
+        Map<String, com.datahub.metadata.entity.SysTableRelation> relationById = relationService.relationsOf(table.tableCode).stream()
+                .collect(java.util.stream.Collectors.toMap(relation -> relation.id, relation -> relation));
+        Set<String> relationIds = relationById.keySet();
         Set<String> usedFields = new HashSet<>();
         Set<String> usedRelationLists = new HashSet<>();
         boolean hasNestedRelationLists = false;
@@ -593,7 +761,7 @@ public class LayoutService {
             normalizedGroup.put("fieldSpans", fieldSpans);
             hasNestedRelationLists |= group.containsKey("relationLists");
             normalizedGroup.put("relationLists", normalizeRelationLists(
-                    group.get("relationLists"), relationIds, usedRelationLists));
+                    group.get("relationLists"), table.id, relationById, usedRelationLists));
             groups.add(normalizedGroup);
         }
 
@@ -626,15 +794,14 @@ public class LayoutService {
         result.put("relations", normalizedRelations);
         result.put("relationLists", hasNestedRelationLists
                 ? groups.stream().flatMap(group -> ((List<Map<String, Object>>) group.get("relationLists")).stream()).toList()
-                : normalizeRelationLists(config.get("relationLists"), relationIds, new HashSet<>()));
+                : normalizeRelationLists(config.get("relationLists"), table.id, relationById, new HashSet<>()));
         return result;
     }
 
-    private List<Map<String, Object>> normalizeRelationLists(Object raw, Set<String> relationIds) {
-        return normalizeRelationLists(raw, relationIds, new HashSet<>());
-    }
-
-    private List<Map<String, Object>> normalizeRelationLists(Object raw, Set<String> relationIds, Set<String> used) {
+    private List<Map<String, Object>> normalizeRelationLists(Object raw,
+                                                            String tableId,
+                                                            Map<String, com.datahub.metadata.entity.SysTableRelation> relationById,
+                                                            Set<String> used) {
         if (raw == null) return List.of();
         if (!(raw instanceof List<?> list)) {
             throw BizException.badRequest("关联列表配置格式不正确");
@@ -645,7 +812,7 @@ public class LayoutService {
                 throw BizException.badRequest("关联列表配置格式不正确");
             }
             String relationId = Objects.toString(item.get("relationId"), "");
-            if (!relationIds.contains(relationId)) {
+            if (!relationById.containsKey(relationId)) {
                 throw BizException.badRequest("关联列表包含无关表关联: " + relationId);
             }
             if (!used.add(relationId)) {
@@ -655,9 +822,18 @@ public class LayoutService {
             if (title.length() > 50) {
                 throw BizException.badRequest("关联列表标题不能超过 50 个字符");
             }
+            String listCode = Objects.toString(item.get("listCode"), "DEFAULT");
+            validateListCode(listCode);
+            var relation = relationById.get(relationId);
+            String relatedTableId = tableId.equals(relation.sourceTableId)
+                    ? relation.targetTableId : relation.sourceTableId;
+            if (findListLayout(relatedTableId, listCode) == null && !"DEFAULT".equals(listCode)) {
+                throw BizException.badRequest("关联列表设计不存在: " + listCode);
+            }
             Map<String, Object> normalized = new LinkedHashMap<>();
             normalized.put("relationId", relationId);
             normalized.put("title", title);
+            normalized.put("listCode", listCode);
             normalized.put("visible", boolValue(item.get("visible"), true));
             result.add(normalized);
         }

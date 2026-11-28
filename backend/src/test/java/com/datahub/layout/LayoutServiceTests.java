@@ -266,6 +266,82 @@ class LayoutServiceTests {
     }
 
     @Test
+    void multipleListDesignsCloneAndRemainIndependent() {
+        createMultiListTable("LSMULTI", "列表设计测试", "name");
+        createMultiListTable("LSMULTICHILD", "多列表子表", "title");
+        try {
+            buttonService.saveAll("LSMULTI", List.of(
+                    Map.of("key", "create", "label", "新增", "zone", "TOP", "style", "solid", "color", "primary")));
+            layoutService.saveList("LSMULTI", Map.of("columns", 2,
+                    "pageSize", 50,
+                    "keywordFields", List.of("name"),
+                    "defaultSort", List.of(Map.of("fieldCode", "name", "dir", "ASC")),
+                    "items", List.of(Map.of("fieldCode", "name", "visible", true, "isQuery", true))));
+            layoutService.createList("LSMULTI", "compact", "精简列表");
+            assertEquals(2, layoutService.listLists("LSMULTI").size());
+            Map<String, Object> cloned = layoutService.getList("LSMULTI", "compact");
+            assertEquals("compact", cloned.get("listCode"));
+            assertEquals(50, cloned.get("pageSize"));
+            assertEquals(List.of("name"), cloned.get("keywordFields"));
+            assertEquals(1, ((List<?>) cloned.get("items")).size());
+            assertEquals(1, ((List<?>) ((Map<?, ?>) cloned.get("buttonConfig")).get("top")).size());
+            buttonService.saveAll("LSMULTI", "compact", List.of());
+            assertTrue(((List<?>) ((Map<?, ?>) layoutService.getList("LSMULTI", "compact")
+                    .get("buttonConfig")).get("top")).isEmpty());
+            assertEquals(1, ((List<?>) ((Map<?, ?>) layoutService.getList("LSMULTI")
+                    .get("buttonConfig")).get("top")).size());
+
+            layoutService.saveList("LSMULTI", "compact", Map.of(
+                    "listName", "紧凑列表",
+                    "items", List.of(Map.of("fieldCode", "name", "visible", false))));
+            assertEquals("DEFAULT", layoutService.getList("LSMULTI").get("listCode"));
+            assertTrue(((List<?>) layoutService.getList("LSMULTI").get("items")).stream()
+                    .map(item -> (Map<?, ?>) item)
+                    .anyMatch(item -> Boolean.TRUE.equals(item.get("visible"))));
+            assertEquals("紧凑列表", layoutService.getList("LSMULTI", "compact").get("listName"));
+            assertThrows(BizException.class, () -> layoutService.createList("LSMULTI", "compact", "重复"));
+            assertThrows(BizException.class, () -> layoutService.createList("LSMULTI", "Invalid", "无效"));
+            assertThrows(BizException.class, () -> layoutService.deleteList("LSMULTI", "DEFAULT"));
+            assertThrows(BizException.class, () -> layoutService.getList("LSMULTI", "missing"));
+
+            Map<String, Object> relation = relationService.create("LSMULTI", Map.of(
+                    "targetTableCode", "LSMULTICHILD", "relationType", "ONE_TO_MANY"));
+            try {
+                layoutService.createList("LSMULTICHILD", "compact", "子表精简列表");
+                assertThrows(BizException.class, () -> layoutService.saveDetail("LSMULTI", Map.of(
+                        "columns", 2, "groups", List.of(Map.of("items", List.of())),
+                        "relationLists", List.of(Map.of("relationId", relation.get("id"), "listCode", "missing")))));
+                layoutService.saveDetail("LSMULTI", Map.of("columns", 2,
+                        "groups", List.of(Map.of("items", List.of())),
+                        "relationLists", List.of(Map.of("relationId", relation.get("id"), "listCode", "compact"))));
+                assertThrows(BizException.class, () -> layoutService.deleteList("LSMULTICHILD", "compact"));
+                layoutService.saveDetail("LSMULTI", Map.of("columns", 2,
+                        "groups", List.of(Map.of("items", List.of()))));
+                layoutService.deleteList("LSMULTICHILD", "compact");
+            } finally {
+                relationService.delete("LSMULTICHILD", (String) relation.get("id"));
+            }
+            assertTrue(layoutService.listLists("LSMULTICHILD").stream()
+                    .noneMatch(item -> "compact".equals(item.get("listCode"))));
+        } finally {
+            tableService.delete("LSMULTICHILD", true);
+            tableService.delete("LSMULTI", true);
+        }
+    }
+
+    private void createMultiListTable(String code, String name, String fieldCode) {
+        CreateTableRequest request = new CreateTableRequest();
+        request.tableName = name;
+        request.tableCode = code;
+        FieldRequest field = new FieldRequest();
+        field.fieldName = "名称";
+        field.fieldCode = fieldCode;
+        field.fieldType = "TEXT";
+        request.fields = List.of(field);
+        tableService.create(request);
+    }
+
+    @Test
     void relationListsValidateOwnershipOrderAndVisibility() {
         if (tableService.list().stream().noneMatch(table -> "LAYRELATED".equals(table.tableCode))) {
             CreateTableRequest related = new CreateTableRequest();

@@ -216,7 +216,8 @@ public class TableRelationDataService {
         filter.put("op", "EQ");
         filter.put("value", filterValue);
         section.put("listFilter", filter);
-        section.put("listLayout", layoutService.getList(relatedTableCode));
+        String listCode = Objects.toString(config.get("listCode"), "DEFAULT");
+        section.put("listLayout", layoutService.getList(relatedTableCode, listCode));
         return section;
     }
 

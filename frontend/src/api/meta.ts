@@ -102,16 +102,20 @@ export const layoutApi = {
   listForms: (code: string) => get<any[]>(`/api/layouts/${code}/forms`),
   createForm: (code: string, data: any) => post<void>(`/api/layouts/${code}/forms`, data),
   deleteForm: (code: string, formCode: string) => del<void>(`/api/layouts/${code}/forms/${formCode}`),
-  getList: (code: string) => get<any>(`/api/layouts/${code}/list`),
-  saveList: (code: string, data: any) => put<void>(`/api/layouts/${code}/list`, data),
+  getList: (code: string, listCode = 'DEFAULT') => get<any>(`/api/layouts/${code}/lists/${listCode}`),
+  saveList: (code: string, data: any, listCode = 'DEFAULT') => put<void>(`/api/layouts/${code}/lists/${listCode}`, data),
+  listLists: (code: string) => get<any[]>(`/api/layouts/${code}/lists`),
+  createList: (code: string, data: any) => post<void>(`/api/layouts/${code}/lists`, data),
+  deleteList: (code: string, listCode: string) => del<void>(`/api/layouts/${code}/lists/${listCode}`),
   getDetail: (code: string, detailCode = 'DEFAULT') => get<any>(`/api/layouts/${code}/details/${detailCode}`),
   saveDetail: (code: string, data: any, detailCode = 'DEFAULT') =>
     put<void>(`/api/layouts/${code}/details/${detailCode}`, data),
   listDetails: (code: string) => get<any[]>(`/api/layouts/${code}/details`),
   createDetail: (code: string, data: any) => post<void>(`/api/layouts/${code}/details`, data),
   deleteDetail: (code: string, detailCode: string) => del<void>(`/api/layouts/${code}/details/${detailCode}`),
-  buttons: (code: string) => get<any[]>(`/api/layouts/${code}/buttons`),
-  saveButtons: (code: string, buttons: any[]) => put<void>(`/api/layouts/${code}/buttons`, buttons)
+  buttons: (code: string, listCode = 'DEFAULT') => get<any[]>(`/api/layouts/${code}/buttons`, { listCode }),
+  saveButtons: (code: string, buttons: any[], listCode = 'DEFAULT') =>
+    http.put(`/api/layouts/${code}/buttons?listCode=${encodeURIComponent(listCode)}`, buttons) as Promise<void>
 }
 
 export const menuApi = {
