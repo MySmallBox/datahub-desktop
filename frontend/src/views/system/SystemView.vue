@@ -63,7 +63,7 @@
         <el-form inline>
           <el-form-item label="操作类型">
             <el-select v-model="logFilter.operType" clearable style="width: 180px">
-              <el-option v-for="t in logTypes" :key="t" :label="t" :value="t" />
+              <el-option v-for="t in logTypes" :key="t" :label="logTypeLabels[t] || t" :value="t" />
             </el-select>
           </el-form-item>
           <el-form-item label="对象编码">
@@ -136,6 +136,24 @@ const logTotal = ref(0)
 const logPage = ref(1)
 const logFilter = reactive({ operType: '', targetCode: '' })
 const logTypes = ['DATA_CREATE', 'DATA_UPDATE', 'DATA_DELETE', 'DATA_IMPORT', 'DATA_EXPORT', 'TABLE_CREATE', 'TABLE_ALTER', 'TABLE_DELETE', 'FORM_ALTER', 'LIST_ALTER', 'DICT_ALTER', 'MENU_ALTER', 'VIEW_ALTER', 'REPORT_ALTER', 'BACKUP', 'RESTORE']
+const logTypeLabels: Record<string, string> = {
+  DATA_CREATE: '新增数据',
+  DATA_UPDATE: '修改数据',
+  DATA_DELETE: '删除数据',
+  DATA_IMPORT: '导入数据',
+  DATA_EXPORT: '导出数据',
+  TABLE_CREATE: '新增数据表',
+  TABLE_ALTER: '修改数据表',
+  TABLE_DELETE: '删除数据表',
+  FORM_ALTER: '修改表单',
+  LIST_ALTER: '修改列表',
+  DICT_ALTER: '修改字典',
+  MENU_ALTER: '修改菜单',
+  VIEW_ALTER: '修改视图',
+  REPORT_ALTER: '修改报表',
+  BACKUP: '备份系统',
+  RESTORE: '恢复系统'
+}
 const tables = ref<any[]>([])
 const recycleTable = ref('')
 const recycleRecords = ref<any[]>([])
