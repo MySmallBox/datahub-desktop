@@ -108,6 +108,14 @@ class LayoutServiceTests {
                 Map.of("key", "c:quick", "label", "快捷录入", "zone", "ROW", "style", "link", "color", "success",
                         "action", "CREATE", "formCode", "simple",
                         "enableWhen", Map.of("fieldCode", "name", "op", "IS_NOT_NULL"))));
+        List<Map<String, Object>> buttonList = buttonService.listConfig("LAYTEST");
+        assertEquals(2, buttonList.size());
+        Map<String, Object> customButton = buttonList.stream()
+                .filter(item -> "c:quick".equals(item.get("key"))).findFirst().orElseThrow();
+        assertEquals("ROW", customButton.get("zone"));
+        assertEquals("name", ((Map<?, ?>) customButton.get("enableWhen")).get("fieldCode"));
+        buttonService.saveAll("LAYTEST", buttonList);
+        assertEquals(2, buttonService.listConfig("LAYTEST").size());
         Map<String, Object> config = buttonService.toConfig("LAYTEST");
         assertEquals(1, ((List<?>) config.get("top")).size());
         assertEquals(1, ((List<?>) config.get("row")).size());

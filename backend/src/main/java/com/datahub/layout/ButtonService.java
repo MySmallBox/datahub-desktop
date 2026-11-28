@@ -97,6 +97,23 @@ public class ButtonService {
         opLog.log("LIST_ALTER", "TABLE", tableCode, t.id, "保存按钮配置 " + entities.size() + " 个");
     }
 
+    public List<Map<String, Object>> listConfig(String tableCode) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (SysTableButton b : list(tableCode)) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("key", b.buttonKey);
+            m.put("label", b.label);
+            m.put("zone", b.zone);
+            m.put("style", b.style);
+            m.put("color", b.color);
+            m.put("enableWhen", b.enableWhen == null ? null : JsonUtil.toMap(b.enableWhen));
+            m.put("action", b.action);
+            m.put("formCode", b.formCode);
+            result.add(m);
+        }
+        return result;
+    }
+
     public Map<String, Object> toConfig(String tableCode) {
         List<Map<String, Object>> top = new ArrayList<>();
         List<Map<String, Object>> row = new ArrayList<>();

@@ -79,7 +79,7 @@ public class LayoutController {
 
     @GetMapping("/buttons")
     public ApiResponse<Object> buttons(@PathVariable String tableCode) {
-        return ApiResponse.ok(buttonService.list(tableCode));
+        return ApiResponse.ok(buttonService.listConfig(tableCode));
     }
 
     @PutMapping("/buttons")
