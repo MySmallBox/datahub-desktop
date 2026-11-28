@@ -460,7 +460,7 @@ onMounted(load)
 </script>
 
 <style scoped>
-.designer-toolbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: flex-start; gap: 12px; background: #f5f7fa; padding: 10px 0; }
+.designer-toolbar { position: sticky; top: -16px; z-index: 20; display: flex; align-items: flex-start; gap: 12px; background: #f5f7fa; padding: 10px 0; margin: -16px 0 0; }
 .toolbar-left { flex: 1; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .toolbar-right { display: flex; gap: 8px; margin-left: auto; flex-shrink: 0; }
 .pane { min-height: 420px; }
