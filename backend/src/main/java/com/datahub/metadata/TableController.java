@@ -83,13 +83,6 @@ public class TableController {
         return ApiResponse.ok(tableRelationService.create(code, payload));
     }
 
-    @PutMapping("/{code}/relations/{relationId}")
-    public ApiResponse<Map<String, Object>> updateRelation(@PathVariable String code,
-                                                           @PathVariable String relationId,
-                                                           @RequestBody Map<String, Object> payload) {
-        return ApiResponse.ok(tableRelationService.update(code, relationId, payload));
-    }
-
     @PutMapping("/{code}/relations/{relationId}/owner-field")
     public ApiResponse<Map<String, Object>> updateRelationOwnerField(@PathVariable String code,
                                                                      @PathVariable String relationId,

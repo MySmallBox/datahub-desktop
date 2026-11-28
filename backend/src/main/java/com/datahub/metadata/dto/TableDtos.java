@@ -53,7 +53,6 @@ public class TableDtos {
         public String targetTableCode;
         public String targetFieldCode;
         public List<String> displayFieldCodes;
-        public List<String> listFieldCodes;
         public List<String> searchFieldCodes;
         public String onDelete;
     }

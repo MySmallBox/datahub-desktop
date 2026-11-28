@@ -14,7 +14,6 @@ public class SysListLayout {
     public Integer pageSize;
     public String defaultSort;
     public String keywordFields;
-    public String buttonConfig;
     public String createTime;
     public String updateTime;
 }

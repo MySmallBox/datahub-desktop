@@ -112,7 +112,6 @@ public class DataTableService {
         m.put("targetTableCode", target != null ? target.tableCode : null);
         m.put("targetFieldCode", targetField != null ? targetField.fieldCode : null);
         m.put("displayFieldCodes", JsonUtil.toStringList(r.displayFieldIds));
-        m.put("listFieldCodes", JsonUtil.toStringList(r.listFieldIds));
         m.put("searchFieldCodes", JsonUtil.toStringList(r.searchFieldIds));
         m.put("onDelete", r.onDelete);
         return m;
@@ -270,7 +269,6 @@ public class DataTableService {
             r.targetTableId = target.id;
             r.targetFieldId = targetField.id;
             r.displayFieldIds = JsonUtil.toJson(displayCodes);
-            r.listFieldIds = JsonUtil.toJson(fr.relation.listFieldCodes == null ? List.of() : fr.relation.listFieldCodes);
             r.searchFieldIds = JsonUtil.toJson(fr.relation.searchFieldCodes == null ? List.of() : fr.relation.searchFieldCodes);
             r.onDelete = onDelete;
             r.createTime = now;

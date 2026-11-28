@@ -393,12 +393,11 @@ public class DataFieldService {
                     newCode, rfId, oldCode);
         }
         jdbc.update("UPDATE sys_data_relation SET display_field_ids = REPLACE(display_field_ids, ?, ?), " +
-                "list_field_ids = REPLACE(list_field_ids, ?, ?), search_field_ids = REPLACE(search_field_ids, ?, ?) " +
-                "WHERE display_field_ids LIKE ? OR list_field_ids LIKE ? OR search_field_ids LIKE ?",
+                "search_field_ids = REPLACE(search_field_ids, ?, ?) " +
+                "WHERE display_field_ids LIKE ? OR search_field_ids LIKE ?",
                 "\"" + oldCode + "\"", "\"" + newCode + "\"",
                 "\"" + oldCode + "\"", "\"" + newCode + "\"",
-                "\"" + oldCode + "\"", "\"" + newCode + "\"",
-                "%" + oldCode + "%", "%" + oldCode + "%", "%" + oldCode + "%");
+                "%" + oldCode + "%", "%" + oldCode + "%");
         jdbc.update("UPDATE sys_report SET group_config = REPLACE(group_config, ?, ?), " +
                 "metric_config = REPLACE(metric_config, ?, ?), sort_config = REPLACE(sort_config, ?, ?), " +
                 "filter_config = REPLACE(filter_config, ?, ?) WHERE source_type='TABLE' AND source_id=?",

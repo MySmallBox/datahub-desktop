@@ -240,10 +240,11 @@ public class FieldValidator {
     }
 
     private List<String> parseFileIds(String str) {
-        if (str.startsWith("[")) {
+        try {
             return JsonUtil.toStringList(str);
+        } catch (IllegalStateException e) {
+            throw BizException.badRequest("文件字段值必须是 JSON 数组");
         }
-        return List.of(str);
     }
 
     private void checkUnique(SysDataTable table, SysDataField f, Object value, String excludeId) {

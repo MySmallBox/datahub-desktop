@@ -54,7 +54,6 @@ CREATE TABLE sys_data_relation (
     target_table_id  TEXT NOT NULL REFERENCES sys_data_table(id),
     target_field_id  TEXT NOT NULL REFERENCES sys_data_field(id),  -- 必须唯一字段，默认 id
     display_field_id TEXT NOT NULL REFERENCES sys_data_field(id),  -- 下拉显示字段
-    list_field_ids   TEXT,           -- JSON 数组：列表展示字段
     search_field_ids TEXT,           -- JSON 数组：搜索字段
     on_delete        TEXT NOT NULL DEFAULT 'RESTRICT',  -- RESTRICT / SET_NULL / CASCADE
     create_time      TEXT NOT NULL,
@@ -103,16 +102,18 @@ CREATE TABLE sys_form_layout_item (
 );
 CREATE INDEX idx_form_item_layout ON sys_form_layout_item(layout_id);
 
--- 列表布局（每表一条）
+-- 列表布局（每表可配置多套，通过 list_code 区分）
 CREATE TABLE sys_list_layout (
     id             TEXT PRIMARY KEY,
-    table_id       TEXT NOT NULL UNIQUE REFERENCES sys_data_table(id),
+    table_id       TEXT NOT NULL REFERENCES sys_data_table(id),
+    list_code      TEXT NOT NULL,
+    list_name      TEXT NOT NULL,
     page_size      INTEGER NOT NULL DEFAULT 20,
     default_sort   TEXT,               -- JSON [{fieldCode,dir}]
     keyword_fields TEXT,               -- JSON 数组：关键词搜索字段
-    button_config  TEXT,               -- JSON：顶部/行按钮启用与文案
     create_time    TEXT NOT NULL,
-    update_time    TEXT NOT NULL
+    update_time    TEXT NOT NULL,
+    UNIQUE (table_id, list_code)
 );
 
 -- 列表字段布局项（含查询区配置）
@@ -136,13 +137,16 @@ CREATE TABLE sys_list_layout_item (
 );
 CREATE INDEX idx_list_item_layout ON sys_list_layout_item(layout_id);
 
--- 详情布局（JSON 整体配置：分组+字段+列数）
+-- 详情布局（每表可配置多套；JSON 为 structure/relations/relationLists 组件树配置）
 CREATE TABLE sys_detail_layout (
     id          TEXT PRIMARY KEY,
-    table_id    TEXT NOT NULL UNIQUE REFERENCES sys_data_table(id),
+    table_id    TEXT NOT NULL REFERENCES sys_data_table(id),
+    detail_code TEXT NOT NULL,
+    detail_name TEXT NOT NULL,
     config      TEXT NOT NULL,
     create_time TEXT NOT NULL,
-    update_time TEXT NOT NULL
+    update_time TEXT NOT NULL,
+    UNIQUE (table_id, detail_code)
 );
 
 -- 数据字典

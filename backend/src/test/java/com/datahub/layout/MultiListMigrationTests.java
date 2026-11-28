@@ -73,6 +73,74 @@ class MultiListMigrationTests {
     }
 
     @Test
+    void legacyLayoutColumnsAreRemovedWithoutAffectingOtherColumns() throws Exception {
+        try (Connection connection = DriverManager.getConnection("jdbc:sqlite::memory:");
+             Statement statement = connection.createStatement()) {
+            for (int version = 1; version <= 8; version++) {
+                ScriptUtils.executeSqlScript(connection,
+                        new ClassPathResource("db/migration/V" + version + "__" + migrationName(version)));
+            }
+            statement.executeUpdate("INSERT INTO sys_data_table "
+                    + "(id, table_name, table_code, physical_name, create_time, update_time) "
+                    + "VALUES ('t1', '迁移测试', 'MIGRATE', 'data_migrate', 'now', 'now')");
+            statement.executeUpdate("INSERT INTO sys_data_field "
+                    + "(id, table_id, field_name, field_code, field_type, config, create_time, update_time) "
+                    + "VALUES ('f1', 't1', '名称', 'name', 'TEXT', '{}', 'now', 'now')");
+            statement.executeUpdate("INSERT INTO sys_data_relation "
+                    + "(id, field_id, target_table_id, target_field_id, display_field_ids, "
+                    + "list_field_ids, create_time, update_time) "
+                    + "VALUES ('r1', 'f1', 't1', 'f1', '[\"name\"]', '[]', 'now', 'now')");
+            statement.executeUpdate("INSERT INTO sys_list_layout "
+                    + "(id, table_id, button_config, create_time, update_time) "
+                    + "VALUES ('l1', 't1', '{}', 'now', 'now')");
+            statement.executeUpdate("INSERT INTO sys_table_relation "
+                    + "(id, source_table_id, target_table_id, owner_field_id, relation_type, "
+                    + "display_config, child_config, managed_field, create_time, update_time) "
+                    + "VALUES ('tr1', 't1', 't1', 'f1', 'ONE_TO_ONE', '{}', '{}', 1, 'now', 'now')");
+
+            ScriptUtils.executeSqlScript(connection,
+                    new ClassPathResource("db/migration/V9__remove_legacy_layout_fields.sql"));
+
+            assertColumnAbsent(statement, "sys_data_relation", "list_field_ids");
+            assertColumnAbsent(statement, "sys_list_layout", "button_config");
+            assertColumnAbsent(statement, "sys_table_relation", "display_config");
+            assertColumnAbsent(statement, "sys_table_relation", "child_config");
+            assertColumnAbsent(statement, "sys_table_relation", "managed_field");
+            try (ResultSet result = statement.executeQuery(
+                    "SELECT display_field_ids FROM sys_data_relation WHERE id='r1'")) {
+                assertTrue(result.next());
+                assertEquals("[\"name\"]", result.getString(1));
+            }
+            try (ResultSet result = statement.executeQuery(
+                    "SELECT page_size FROM sys_list_layout WHERE id='l1'")) {
+                assertTrue(result.next());
+                assertEquals(20, result.getInt(1));
+            }
+        }
+    }
+
+    private void assertColumnAbsent(Statement statement, String table, String column) throws Exception {
+        try (ResultSet result = statement.executeQuery(
+                "SELECT COUNT(*) FROM pragma_table_info('" + table + "') WHERE name='" + column + "'")) {
+            assertTrue(result.next());
+            assertEquals(0, result.getInt(1), table + "." + column + " 应已删除");
+        }
+    }
+
+    private String migrationName(int version) {
+        return switch (version) {
+            case 1 -> "init.sql";
+            case 2 -> "relation_multi_display.sql";
+            case 3 -> "form_create_mode.sql";
+            case 4 -> "multi_form_and_buttons.sql";
+            case 5 -> "table_relation.sql";
+            case 6 -> "multi_detail.sql";
+            case 7 -> "multi_list.sql";
+            default -> "detail_structure.sql";
+        };
+    }
+
+    @Test
     void historicalDetailGroupsAreResetToBlankComponentTree() throws Exception {
         try (Connection connection = DriverManager.getConnection("jdbc:sqlite::memory:");
              Statement statement = connection.createStatement()) {

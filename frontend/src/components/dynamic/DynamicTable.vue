@@ -240,8 +240,8 @@ function displayValue(row: any, item: any): string {
     return row._display?.[item.fieldCode] ?? (v ?? '')
   }
   if (type === 'IMAGE' || type === 'FILE') {
-    if (!v) return ''
-    try { return JSON.parse(v).length + ' 个文件' } catch { return '1 个文件' }
+    const ids = fileIds(v)
+    return ids.length ? ids.length + ' 个文件' : ''
   }
   return v ?? ''
 }
@@ -250,9 +250,9 @@ function fileIds(value: any): string[] {
   if (!value) return []
   try {
     const parsed = JSON.parse(String(value))
-    return Array.isArray(parsed) ? parsed.filter(Boolean).map(String) : [String(parsed)]
+    return Array.isArray(parsed) ? parsed.filter(Boolean).map(String) : []
   } catch {
-    return [String(value)]
+    return []
   }
 }
 

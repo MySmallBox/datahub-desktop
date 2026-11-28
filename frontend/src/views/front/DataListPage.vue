@@ -165,7 +165,28 @@ async function load() {
 
 function fileIds(v: any): string[] {
   if (!v) return []
-  try { const p = JSON.parse(v); return Array.isArray(p) ? p : [v] } catch { return [v] }
+  try {
+    const parsed = JSON.parse(String(v))
+    return Array.isArray(parsed) ? parsed.filter(Boolean).map(String) : []
+  } catch {
+    return []
+  }
+}
+
+function collectDetailFileIds(nodes: any[], record: any, fieldTypes: Map<string, string>, ids: Set<string>) {
+  for (const node of nodes || []) {
+    if (node.type === 'BASIC_DATA') {
+      for (const item of node.items || []) {
+        if (item.kind === 'FIELD' && ['IMAGE', 'FILE'].includes(fieldTypes.get(item.fieldCode) || '')) {
+          fileIds(record[item.fieldCode]).forEach(id => ids.add(id))
+        }
+      }
+    }
+    if (node.type === 'CONTAINER') collectDetailFileIds(node.children || [], record, fieldTypes, ids)
+    if (node.type === 'TABS') {
+      for (const tab of node.tabs || []) collectDetailFileIds(tab.nodes || [], record, fieldTypes, ids)
+    }
+  }
 }
 
 async function openForm(row?: any, formCode = 'DEFAULT', title?: string) {
@@ -224,11 +245,7 @@ async function openDetail(row: any) {
   detailFileNames.value = {}
   const ids = new Set<string>()
   const fieldTypes = new Map(fields.value.map(field => [field.fieldCode, field.fieldType]))
-  for (const g of detailLayout.value?.groups || []) {
-    for (const fc of g.fields || []) {
-      if (['IMAGE', 'FILE'].includes(fieldTypes.get(fc))) fileIds(detailRecord.value[fc]).forEach(id => ids.add(id))
-    }
-  }
+  collectDetailFileIds(detailLayout.value?.structure || [], detailRecord.value, fieldTypes, ids)
   for (const section of detailRelations.value) {
     for (const item of section.displayItems || []) {
       if (['IMAGE', 'FILE'].includes(item.fieldType)) fileIds(item.value).forEach(id => ids.add(id))

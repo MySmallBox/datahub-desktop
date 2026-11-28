@@ -91,17 +91,6 @@ public class LayoutController {
         return ApiResponse.ok();
     }
 
-    @GetMapping("/form")
-    public ApiResponse<Map<String, Object>> getForm(@PathVariable String tableCode) {
-        return ApiResponse.ok(service.getForm(tableCode));
-    }
-
-    @PutMapping("/form")
-    public ApiResponse<Void> saveForm(@PathVariable String tableCode, @RequestBody Map<String, Object> payload) {
-        service.saveForm(tableCode, payload);
-        return ApiResponse.ok();
-    }
-
     @GetMapping("/lists")
     public ApiResponse<Object> listLists(@PathVariable String tableCode) {
         return ApiResponse.ok(service.listLists(tableCode));
@@ -131,25 +120,4 @@ public class LayoutController {
         return ApiResponse.ok();
     }
 
-    @GetMapping("/list")
-    public ApiResponse<Map<String, Object>> getList(@PathVariable String tableCode) {
-        return ApiResponse.ok(service.getList(tableCode));
-    }
-
-    @PutMapping("/list")
-    public ApiResponse<Void> saveList(@PathVariable String tableCode, @RequestBody Map<String, Object> payload) {
-        service.saveList(tableCode, payload);
-        return ApiResponse.ok();
-    }
-
-    @GetMapping("/detail")
-    public ApiResponse<Map<String, Object>> getDetail(@PathVariable String tableCode) {
-        return ApiResponse.ok(service.getDetail(tableCode));
-    }
-
-    @PutMapping("/detail")
-    public ApiResponse<Void> saveDetail(@PathVariable String tableCode, @RequestBody Map<String, Object> config) {
-        service.saveDetail(tableCode, config);
-        return ApiResponse.ok();
-    }
 }

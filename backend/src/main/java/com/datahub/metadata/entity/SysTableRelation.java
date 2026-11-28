@@ -12,9 +12,6 @@ public class SysTableRelation {
     public String targetTableId;
     public String relationType;
     public String ownerFieldId;
-    public String displayConfig;
-    public String childConfig;
-    public Integer managedField;
     public String createTime;
     public String updateTime;
 }

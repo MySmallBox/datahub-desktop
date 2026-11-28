@@ -12,7 +12,6 @@ public class SysDataRelation {
     public String targetTableId;
     public String targetFieldId;
     public String displayFieldIds;
-    public String listFieldIds;
     public String searchFieldIds;
     public String onDelete;
     public String createTime;

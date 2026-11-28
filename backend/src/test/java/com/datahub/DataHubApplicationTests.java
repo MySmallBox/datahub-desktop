@@ -44,7 +44,7 @@ class DataHubApplicationTests {
                 "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name LIKE 'sys_%'", Integer.class);
         assertTrue(count != null && count >= 20, "系统元数据表应不少于 20 张，实际: " + count);
         Integer history = jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history", Integer.class);
-        assertEquals(8, history);
+        assertEquals(9, history);
     }
 
     @Test

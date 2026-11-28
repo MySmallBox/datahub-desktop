@@ -19,7 +19,6 @@ export interface RelationMeta {
   targetTableCode: string
   targetFieldCode: string
   displayFieldCodes: string[]
-  listFieldCodes: string[]
   searchFieldCodes: string[]
   onDelete: string
 }
@@ -47,8 +46,6 @@ export const tableApi = {
   removeIndex: (code: string, indexId: string) => del<void>(`/api/tables/${code}/indexes/${indexId}`),
   relations: (code: string) => get<any[]>(`/api/tables/${code}/relations`),
   createRelation: (code: string, data: any) => post<any>(`/api/tables/${code}/relations`, data),
-  updateRelation: (code: string, relationId: string, data: any) =>
-    put<any>(`/api/tables/${code}/relations/${relationId}`, data),
   updateRelationOwnerField: (code: string, relationId: string, data: any) =>
     put<any>(`/api/tables/${code}/relations/${relationId}/owner-field`, data),
   removeRelation: (code: string, relationId: string) => del<void>(`/api/tables/${code}/relations/${relationId}`)

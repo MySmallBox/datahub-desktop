@@ -115,10 +115,6 @@ public class LayoutService {
                 .toList();
     }
 
-    public Map<String, Object> getForm(String tableCode) {
-        return getForm(tableCode, "DEFAULT");
-    }
-
     public Map<String, Object> getForm(String tableCode, String formCode) {
         SysDataTable t = tableService.requireTable(tableCode);
         SysFormLayout layout = formMapper.selectOne(new QueryWrapper<SysFormLayout>()
@@ -160,12 +156,6 @@ public class LayoutService {
         result.put("createMode", layout == null ? "SINGLE" : layout.createMode);
         result.put("items", items);
         return result;
-    }
-
-    @Transactional
-    @SuppressWarnings("unchecked")
-    public void saveForm(String tableCode, Map<String, Object> payload) {
-        saveForm(tableCode, "DEFAULT", payload);
     }
 
     @Transactional
@@ -245,11 +235,6 @@ public class LayoutService {
     }
 
     @Transactional
-    public void createList(String tableCode, String listCode, String listName) {
-        createList(tableCode, listCode, listName, "DEFAULT");
-    }
-
-    @Transactional
     public void createList(String tableCode, String listCode, String listName, String sourceListCode) {
         validateListCode(listCode);
         if ("DEFAULT".equals(listCode)) {
@@ -274,7 +259,6 @@ public class LayoutService {
         layout.pageSize = source == null ? 20 : source.pageSize;
         layout.defaultSort = source == null ? null : source.defaultSort;
         layout.keywordFields = source == null ? null : source.keywordFields;
-        layout.buttonConfig = source == null ? null : source.buttonConfig;
         layout.createTime = now;
         layout.updateTime = now;
         listMapper.insert(layout);
@@ -324,10 +308,6 @@ public class LayoutService {
         listMapper.deleteById(layout.id);
         buttonService.saveAll(tableCode, listCode, List.of());
         opLog.log("LIST_ALTER", "TABLE", tableCode, t.id, "删除列表 " + listCode);
-    }
-
-    public Map<String, Object> getList(String tableCode) {
-        return getList(tableCode, "DEFAULT");
     }
 
     public Map<String, Object> getList(String tableCode, String listCode) {
@@ -405,12 +385,6 @@ public class LayoutService {
 
     @Transactional
     @SuppressWarnings("unchecked")
-    public void saveList(String tableCode, Map<String, Object> payload) {
-        saveList(tableCode, "DEFAULT", payload);
-    }
-
-    @Transactional
-    @SuppressWarnings("unchecked")
     public void saveList(String tableCode, String listCode, Map<String, Object> payload) {
         validateListCode(listCode);
         SysDataTable t = tableService.requireTable(tableCode);
@@ -434,7 +408,6 @@ public class LayoutService {
         layout.pageSize = payload.get("pageSize") instanceof Number n ? n.intValue() : 20;
         layout.defaultSort = payload.get("defaultSort") == null ? null : JsonUtil.toJson(payload.get("defaultSort"));
         layout.keywordFields = payload.get("keywordFields") == null ? null : JsonUtil.toJson(payload.get("keywordFields"));
-        layout.buttonConfig = payload.get("buttonConfig") == null ? null : JsonUtil.toJson(payload.get("buttonConfig"));
         layout.updateTime = now;
         if (isNew) {
             listMapper.insert(layout);
@@ -572,10 +545,6 @@ public class LayoutService {
         opLog.log("FORM_ALTER", "TABLE", tableCode, table.id, "删除详情 " + detailCode);
     }
 
-    public Map<String, Object> getDetail(String tableCode) {
-        return getDetail(tableCode, "DEFAULT");
-    }
-
     public Map<String, Object> getDetail(String tableCode, String detailCode) {
         validateDetailCode(detailCode);
         SysDataTable table = tableService.requireTable(tableCode);
@@ -590,11 +559,6 @@ public class LayoutService {
         result.put("detailCode", layout.detailCode);
         result.put("detailName", layout.detailName);
         return result;
-    }
-
-    @Transactional
-    public void saveDetail(String tableCode, Map<String, Object> config) {
-        saveDetail(tableCode, "DEFAULT", config);
     }
 
     @Transactional
@@ -829,9 +793,14 @@ public class LayoutService {
             throw BizException.badRequest("关联详情配置格式不正确");
         }
         Map<?, ?> relationConfigs = raw instanceof Map<?, ?> m ? m : Map.of();
-        Set<String> configuredRelationIds = new LinkedHashSet<>(relationConfigs.keySet().stream()
-                .map(Objects::toString).toList());
-        configuredRelationIds.addAll(context.derivedRelationItems.keySet());
+        Set<String> configuredRelationIds = new LinkedHashSet<>(context.derivedRelationItems.keySet());
+        context.relationLists().forEach(node -> configuredRelationIds.add(Objects.toString(node.get("relationId"), "")));
+        for (Object relationId : relationConfigs.keySet()) {
+            String id = Objects.toString(relationId, "");
+            if (!context.relationById.containsKey(id)) {
+                throw BizException.badRequest("关联详情配置包含无关表关联: " + id);
+            }
+        }
         Map<String, Object> normalizedRelations = new LinkedHashMap<>();
         for (String relationId : configuredRelationIds) {
             if (!context.relationById.containsKey(relationId)) {
@@ -844,7 +813,7 @@ public class LayoutService {
             Map<?, ?> relationConfig = rawConfig instanceof Map<?, ?> m ? m : Map.of();
             Object displayItems = context.derivedRelationItems.containsKey(relationId)
                     ? new ArrayList<>(context.derivedRelationItems.get(relationId).values())
-                    : relationConfig.get("displayItems");
+                    : List.of();
             normalizedRelations.put(relationId, relationService.normalizeDetailRelationConfig(
                     relationId, displayItems, relationConfig.get("childItems")));
         }

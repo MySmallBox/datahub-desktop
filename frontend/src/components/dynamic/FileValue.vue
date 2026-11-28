@@ -48,9 +48,9 @@ const ids = computed(() => {
   if (!props.value) return []
   try {
     const parsed = JSON.parse(String(props.value))
-    return Array.isArray(parsed) ? parsed.filter(Boolean).map(String) : [String(parsed)]
+    return Array.isArray(parsed) ? parsed.filter(Boolean).map(String) : []
   } catch {
-    return [String(props.value)]
+    return []
   }
 })
 const previewUrls = computed(() => ids.value.map(previewUrl))

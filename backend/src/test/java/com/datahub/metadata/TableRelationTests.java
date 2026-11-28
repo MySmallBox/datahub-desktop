@@ -82,12 +82,18 @@ class TableRelationTests {
         assertEquals(true, emptySection.get("empty"));
         assertTrue(maps(emptySection.get("displayItems")).isEmpty(), "默认关联展示配置应为空");
 
-        Map<String, Object> updated = relationService.update("TRB", relationId, Map.of(
-                "displayItems", List.of(
-                        Map.of("tableCode", "TRB", "fieldCode", "name", "label", "客户名称"),
-                        Map.of("tableCode", "TRA", "fieldCode", "name", "label", "关联方名称")),
-                "childItems", List.of()));
-        assertEquals("客户名称", onlyItem(updated, "TRB.name").get("label"));
+        layoutService.saveDetail("TRA", "DEFAULT", Map.of("structure", List.of(
+                basicComponent("basic", 2, List.of(
+                        Map.of("kind", "RELATION_FIELD", "relationId", relationId,
+                                "tableCode", "TRB", "fieldCode", "name", "label", "客户名称", "span", 1),
+                        Map.of("kind", "RELATION_FIELD", "relationId", relationId,
+                                "tableCode", "TRA", "fieldCode", "name", "label", "关联方名称", "span", 1))))));
+        layoutService.saveDetail("TRB", "DEFAULT", Map.of("structure", List.of(
+                basicComponent("basic", 2, List.of(
+                        Map.of("kind", "RELATION_FIELD", "relationId", relationId,
+                                "tableCode", "TRB", "fieldCode", "name", "label", "客户名称", "span", 1),
+                        Map.of("kind", "RELATION_FIELD", "relationId", relationId,
+                                "tableCode", "TRA", "fieldCode", "name", "label", "关联方名称", "span", 1))))));
 
         Map<String, Object> sourceSection = onlySection(relationDataService.detail("TRA", sourceId));
         Map<String, Object> targetSection = onlySection(relationDataService.detail("TRB", targetId));
@@ -108,12 +114,12 @@ class TableRelationTests {
         assertEquals("403", deleteDenied.getCode());
 
         assertFalse(detailFieldCodes("TRA").contains("trb_id"));
-        layoutService.saveForm("TRA", Map.of("columns", 2,
+        layoutService.saveForm("TRA", "DEFAULT", Map.of("columns", 2,
                 "items", List.of(Map.of("fieldCode", "trb_id", "span", 1, "visible", true))));
-        layoutService.saveList("TRA", Map.of("items",
+        layoutService.saveList("TRA", "DEFAULT", Map.of("items",
                 List.of(Map.of("fieldCode", "trb_id", "visible", true))));
-        assertEquals("trb_id", onlyMap(layoutService.getForm("TRA").get("items")).get("fieldCode"));
-        assertTrue(maps(layoutService.getList("TRA").get("items")).stream()
+        assertEquals("trb_id", onlyMap(layoutService.getForm("TRA", "DEFAULT").get("items")).get("fieldCode"));
+        assertTrue(maps(layoutService.getList("TRA", "DEFAULT").get("items")).stream()
                 .anyMatch(item -> "trb_id".equals(item.get("fieldCode"))));
         assertTrue(maps(tableService.detail("TRA").get("fields")).stream()
                 .anyMatch(item -> "trb_id".equals(
@@ -162,20 +168,19 @@ class TableRelationTests {
         String secondChildId = createRecord("TRD", Map.of("title", "合同二", "trc_id", parentId));
         String otherChildId = createRecord("TRD", Map.of("title", "其他公司合同", "trc_id", otherParentId));
 
-        List<Map<String, Object>> displayItems = List.of(
-                Map.of("tableCode", "TRC", "fieldCode", "name", "label", "主表名称"));
         List<Map<String, Object>> childItems = List.of(
                 Map.of("tableCode", "TRD", "fieldCode", "title", "label", "子表标题"),
                 Map.of("tableCode", "TRC", "fieldCode", "name", "label", "所属公司"));
-        Map<String, Object> updated = relationService.update("TRD", relationId,
-                Map.of("displayItems", displayItems, "childItems", childItems));
-        assertEquals(2, maps(updated.get("childItems")).size());
-        assertThrows(BizException.class, () -> relationService.update("TRD", relationId, Map.of(
-                "displayItems", List.of(Map.of("tableCode", "TRD", "fieldCode", "title")),
-                "childItems", childItems)));
-        assertThrows(BizException.class, () -> relationService.update("TRD", relationId, Map.of(
-                "displayItems", displayItems,
-                "childItems", List.of(Map.of("tableCode", "TRC", "fieldCode", "name")))));
+        layoutService.saveDetail("TRC", "DEFAULT", Map.of(
+                "structure", List.of(
+                        basicComponent("parent", 1, List.of(Map.of("kind", "RELATION_FIELD",
+                                "relationId", relationId, "tableCode", "TRC", "fieldCode", "name", "span", 1))),
+                        relationListNode(relationId, Map.of())),
+                "relations", Map.of(relationId, Map.of("childItems", childItems))));
+        assertEquals(2, maps(((Map<?, ?>) ((Map<?, ?>) layoutService.getDetail("TRC", "DEFAULT")
+                .get("relations")).get(relationId)).get("childItems")).size());
+        assertThrows(BizException.class, () -> layoutService.saveDetail("TRC", "DEFAULT", detailWithRelations(Map.of(relationId, Map.of(
+                "childItems", List.of(Map.of("tableCode", "TRC", "fieldCode", "name")))))));
 
         Map<String, Object> childList = onlySection(relationDataService.detail("TRC", parentId));
         assertEquals("CHILD_LIST", childList.get("kind"));
@@ -190,11 +195,9 @@ class TableRelationTests {
         assertTrue(rows.stream().anyMatch(row -> secondChildId.equals(row.get("id"))
                 && "合同二".equals(map(row.get("displays")).get("TRD.title"))));
 
-        assertThrows(BizException.class, () -> layoutService.saveDetail("TRC", detailWithRelations(Map.of(relationId, Map.of(
-                "displayItems", List.of(),
+        assertThrows(BizException.class, () -> layoutService.saveDetail("TRC", "DEFAULT", detailWithRelations(Map.of(relationId, Map.of(
                 "childItems", List.of(Map.of("tableCode", "TRC", "fieldCode", "name")))))));
-        layoutService.saveDetail("TRC", detailWithRelations(Map.of(relationId, Map.of(
-                "displayItems", List.of(),
+        layoutService.saveDetail("TRC", "DEFAULT", detailWithRelations(Map.of(relationId, Map.of(
                 "childItems", List.of(Map.of(
                         "tableCode", "TRD", "fieldCode", "amount", "label", "业绩金额"))))));
         jdbc.update("UPDATE data_trd SET amount=88 WHERE id=?", firstChildId);
@@ -205,6 +208,9 @@ class TableRelationTests {
                 .filter(row -> firstChildId.equals(row.get("id"))).findFirst().orElseThrow();
         assertEquals(88.0, ((Number) map(configuredRow.get("values")).get("TRD.amount")).doubleValue());
 
+        layoutService.saveDetail("TRD", "DEFAULT", Map.of("structure", List.of(
+                basicComponent("parent", 2, List.of(Map.of("kind", "RELATION_FIELD",
+                        "relationId", relationId, "tableCode", "TRC", "fieldCode", "name", "span", 1))))));
         Map<String, Object> parent = onlySection(relationDataService.detail("TRD", firstChildId));
         assertEquals("PARENT", parent.get("kind"));
         assertEquals(parentId, parent.get("relatedRecordId"));
@@ -240,8 +246,7 @@ class TableRelationTests {
         String parentId = createRecord("TPA", Map.of("name", "员工甲"));
         String firstChildId = createRecord("TPB", Map.of("title", "一月业绩", "category", parentId));
         createRecord("TPB", Map.of("title", "二月业绩", "category", parentId));
-        layoutService.saveDetail("TPA", detailWithRelations(Map.of(relationId, Map.of(
-                "displayItems", List.of(),
+        layoutService.saveDetail("TPA", "DEFAULT", detailWithRelations(Map.of(relationId, Map.of(
                 "childItems", List.of(Map.of(
                         "tableCode", "TPB", "fieldCode", "title", "label", "业绩名称"))))));
         Map<String, Object> section = onlySection(relationDataService.detail("TPA", parentId));
@@ -299,7 +304,7 @@ class TableRelationTests {
     }
 
     @Test
-    void unifiedRelationFieldsUseSelectedDetailAndOverrideLegacyDisplayItems() {
+    void unifiedRelationFieldsAreDerivedFromSelectedDetail() {
         createTable("TUA", "name");
         createTable("TUB", "title");
         Map<String, Object> created = relationService.create("TUA",
@@ -309,15 +314,13 @@ class TableRelationTests {
         String sourceId = createRecord("TUA", Map.of("name", "主表名称", "tub_id", targetId));
         layoutService.createDetail("TUA", "compact", "精简详情");
         try {
-            layoutService.saveDetail("TUA", Map.of(
+            layoutService.saveDetail("TUA", "DEFAULT", Map.of(
                     "structure", List.of(basicComponent("basic", 3, List.of(
                             Map.of("kind", "RELATION_FIELD", "relationId", relationId,
                                     "tableCode", "TUB", "fieldCode", "title", "label", "合作标题", "span", 2),
                             Map.of("kind", "FIELD", "fieldCode", "name", "span", 1)))),
-                    "relations", Map.of(relationId, Map.of(
-                            "displayItems", List.of(Map.of("tableCode", "TUA", "fieldCode", "name")),
-                            "childItems", List.of()))));
-            Map<String, Object> saved = layoutService.getDetail("TUA");
+                    "relations", Map.of(relationId, Map.of("childItems", List.of()))));
+            Map<String, Object> saved = layoutService.getDetail("TUA", "DEFAULT");
             Map<?, ?> relationConfig = (Map<?, ?>) ((Map<?, ?>) saved.get("relations")).get(relationId);
             assertEquals(1, maps(relationConfig.get("displayItems")).size());
             assertEquals("TUB.title", maps(relationConfig.get("displayItems")).get(0).get("key"));
@@ -326,7 +329,7 @@ class TableRelationTests {
             assertEquals("关联标题", onlyItem(section, "TUB.title").get("value"));
             assertEquals("合作标题", onlyItem(section, "TUB.title").get("label"));
 
-            assertThrows(BizException.class, () -> layoutService.saveDetail("TUA", Map.of(
+            assertThrows(BizException.class, () -> layoutService.saveDetail("TUA", "DEFAULT", Map.of(
                     "structure", List.of(basicComponent("duplicate", 2, List.of(
                             Map.of("kind", "FIELD", "fieldCode", "name", "span", 1),
                             Map.of("kind", "RELATION_FIELD", "relationId", relationId,
@@ -357,8 +360,8 @@ class TableRelationTests {
         String childId = createRecord("RLB", Map.of("title", "当前子表", "rla_id", parentId));
         String otherChildId = createRecord("RLB", Map.of("title", "其他子表", "rla_id", otherParentId));
         String orphanId = createRecord("RLB", Map.of("title", "未关联子表"));
-        layoutService.saveDetail("RLA", detailWithList(relationId, Map.of("title", "业绩明细")));
-        layoutService.saveDetail("RLB", detailWithList(relationId, Map.of("title", "所属父表")));
+        layoutService.saveDetail("RLA", "DEFAULT", detailWithList(relationId, Map.of("title", "业绩明细")));
+        layoutService.saveDetail("RLB", "DEFAULT", detailWithList(relationId, Map.of("title", "所属父表")));
 
         Map<String, Object> childSection = onlySection(relationDataService.detail("RLA", parentId));
         assertEquals("业绩明细", ((Map<?, ?>) childSection.get("listConfig")).get("title"));
@@ -418,7 +421,7 @@ class TableRelationTests {
         String relationId = (String) created.get("id");
         String childId = null;
         try {
-            layoutService.createList("RLMB", "compact", "精简列表");
+            layoutService.createList("RLMB", "compact", "精简列表", "DEFAULT");
             layoutService.saveList("RLMB", "compact", Map.of("pageSize", 10,
                     "items", List.of(Map.of("fieldCode", "title", "visible", true, "isQuery", true))));
             String parentId = createRecord("RLMA", Map.of("name", "当前父表"));
@@ -426,7 +429,7 @@ class TableRelationTests {
             QueryRequest request = new QueryRequest();
             request.page = 1;
             request.size = 10;
-            layoutService.saveDetail("RLMA", detailWithList(relationId, Map.of("listCode", "compact")));
+            layoutService.saveDetail("RLMA", "DEFAULT", detailWithList(relationId, Map.of("listCode", "compact")));
             Map<String, Object> section = onlySection(relationDataService.detail("RLMA", parentId));
             Map<?, ?> listLayout = (Map<?, ?>) section.get("listLayout");
             assertEquals("compact", listLayout.get("listCode"));
@@ -457,8 +460,8 @@ class TableRelationTests {
         String targetId = createRecord("RPB", Map.of("name", "目标表"));
         String otherTargetId = createRecord("RPB", Map.of("name", "另一目标表"));
         String sourceId = createRecord("RPA", Map.of("name", "已关联", "rpb_id", targetId));
-        layoutService.saveDetail("RPA", detailWithList(relationId, Map.of("title", "兄弟表")));
-        layoutService.saveDetail("RPB", detailWithList(relationId, Map.of("title", "关联方")));
+        layoutService.saveDetail("RPA", "DEFAULT", detailWithList(relationId, Map.of("title", "兄弟表")));
+        layoutService.saveDetail("RPB", "DEFAULT", detailWithList(relationId, Map.of("title", "关联方")));
 
         Map<String, Object> outgoing = onlySection(relationDataService.detail("RPA", emptySourceId));
         assertEquals("id", ((Map<?, ?>) outgoing.get("listFilter")).get("fieldCode"));
@@ -538,8 +541,8 @@ class TableRelationTests {
         assertTrue(dataService.relationOptions("NPB", "npa_id", "员工", 20).stream()
                 .anyMatch(option -> "员工甲".equals(option.get("id"))));
 
-        layoutService.saveDetail("NPA", detailWithList(relationId, Map.of("title", "业绩明细")));
-        layoutService.saveDetail("NPB", detailWithList(relationId, Map.of("title", "所属员工")));
+        layoutService.saveDetail("NPA", "DEFAULT", detailWithList(relationId, Map.of("title", "业绩明细")));
+        layoutService.saveDetail("NPB", "DEFAULT", detailWithList(relationId, Map.of("title", "所属员工")));
         Map<String, Object> section = onlySection(relationDataService.detail("NPA", parentId));
         assertEquals("npa_id", map(section.get("listFilter")).get("fieldCode"));
         assertEquals("员工甲", map(section.get("listFilter")).get("value"));
@@ -578,8 +581,8 @@ class TableRelationTests {
         String sourceId = createRecord("OPA", Map.of("name", "公司甲", "opb_id", "公司乙"));
         assertEquals("公司乙", map(dataService.get("OPA", sourceId).get("_display")).get("opb_id"));
 
-        layoutService.saveDetail("OPA", detailWithList(relationId, Map.of("title", "兄弟表")));
-        layoutService.saveDetail("OPB", detailWithList(relationId, Map.of("title", "关联方")));
+        layoutService.saveDetail("OPA", "DEFAULT", detailWithList(relationId, Map.of("title", "兄弟表")));
+        layoutService.saveDetail("OPB", "DEFAULT", detailWithList(relationId, Map.of("title", "关联方")));
         Map<String, Object> outgoing = onlySection(relationDataService.detail("OPA", sourceId));
         assertEquals("name", map(outgoing.get("listFilter")).get("fieldCode"));
         assertEquals("公司乙", map(outgoing.get("listFilter")).get("value"));
@@ -704,16 +707,22 @@ class TableRelationTests {
     }
 
     private Map<String, Object> detailWithList(String relationId, Map<String, Object> config) {
+        return Map.of("structure", List.of(relationListNode(relationId, config)));
+    }
+
+    private Map<String, Object> relationListNode(String relationId, Map<String, Object> config) {
         Map<String, Object> node = new java.util.LinkedHashMap<>();
         node.put("id", "related");
         node.put("type", "RELATION_LIST");
         node.put("relationId", relationId);
         node.putAll(config);
-        return Map.of("structure", List.of(node));
+        return node;
     }
 
     private Map<String, Object> detailWithRelations(Map<String, Object> relations) {
-        return Map.of("structure", List.of(), "relations", relations);
+        List<Map<String, Object>> nodes = relations.keySet().stream()
+                .map(relationId -> relationListNode(relationId, Map.of())).toList();
+        return Map.of("structure", nodes, "relations", relations);
     }
 
     private Map<String, Object> basicComponent(String id, int columns, List<Map<String, Object>> items) {
@@ -721,7 +730,7 @@ class TableRelationTests {
     }
 
     private List<String> detailFieldCodes(String tableCode) {
-        List<?> structure = (List<?>) layoutService.getDetail(tableCode).get("structure");
+        List<?> structure = (List<?>) layoutService.getDetail(tableCode, "DEFAULT").get("structure");
         if (structure.isEmpty()) return List.of();
         Map<?, ?> basic = (Map<?, ?>) structure.get(0);
         return ((List<?>) basic.get("items")).stream()

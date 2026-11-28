@@ -60,10 +60,9 @@ public class TableRelationDataService {
             return index < 0 ? Integer.MAX_VALUE : index;
         }));
         for (SysTableRelation relation : orderedRelations) {
-            Map<String, Object> summary = relationService.summarize(relation, current.id);
-            if (relationConfigs.containsKey(relation.id)) {
-                summary = relationService.applyDetailRelationConfig(summary, relationConfigs.get(relation.id));
-            }
+            Map<String, Object> summary = relationService.applyDetailRelationConfig(
+                    relationService.summarize(relation, current.id),
+                    relationConfigs.getOrDefault(relation.id, Map.of()));
             Map<String, Object> listConfig = (Map<String, Object>) listConfigs.get(relation.id);
             if (listConfig != null) {
                 summary = new LinkedHashMap<>(summary);

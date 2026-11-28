@@ -470,8 +470,12 @@ function inlineRelationItems(relationId: string) {
   return allNodes.value.filter(node => node.type === 'BASIC_DATA')
     .flatMap(node => node.items || []).filter(item => item.kind === 'RELATION_FIELD' && item.relationId === relationId)
 }
+function inlineRelationItemsAll() {
+  return allNodes.value.filter(node => node.type === 'BASIC_DATA')
+    .flatMap(node => node.items || []).filter(item => item.kind === 'RELATION_FIELD').map(item => item.relationId)
+}
 function relationConfigFor(id: string) {
-  if (!relationConfigs.value[id]) relationConfigs.value[id] = { displayItems: [], childItems: [] }
+  if (!relationConfigs.value[id]) relationConfigs.value[id] = { childItems: [] }
   return relationConfigs.value[id]
 }
 function relationChanged() {
@@ -561,16 +565,9 @@ async function load() {
     const requests = tableCodes.flatMap((code, index) => relatedListOptions[index].map((item: any) =>
       layoutApi.getList(code, item.listCode).then((listLayout: any) => [`${code}:${item.listCode}`, listLayout] as const)))
     relationListLayouts.value = Object.fromEntries(await Promise.all(requests))
-    relationConfigs.value = Object.fromEntries(items.map((relation: any) => {
-      const saved = layout.relations?.[relation.id]
-      return [relation.id, saved ? {
-        displayItems: (saved.displayItems || []).map((item: any) => ({ ...item })),
-        childItems: (saved.childItems || []).map((item: any) => ({ ...item }))
-      } : {
-        displayItems: (relation.displayItems || []).map((item: any) => ({ ...item })),
-        childItems: (relation.childItems || []).map((item: any) => ({ ...item }))
-      }]
-    }))
+    relationConfigs.value = Object.fromEntries(items.map((relation: any) => [relation.id, {
+      childItems: (layout.relations?.[relation.id]?.childItems || []).map((item: any) => ({ ...item }))
+    }]))
     structure.value = hydrateNodes(layout.structure)
     selection.value = null
     paletteTab.value = 'structure'
@@ -611,18 +608,17 @@ async function save() {
     selection.value = { type: 'node', node: unconfigured }
     return
   }
+  const configuredRelationIds = new Set<string>([
+    ...inlineRelationItemsAll(),
+    ...relationListNodes.value.map(node => node.relationId)
+  ])
   saving.value = true
   try {
     await layoutApi.saveDetail(props.tableCode, {
       detailName: details.value.find(item => item.detailCode === currentDetail.value)?.detailName,
       structure: serializeNodes(structure.value),
-      relations: Object.fromEntries(Object.entries(relationConfigs.value).map(([relationId, config]: [string, any]) => [
-        relationId, {
-          displayItems: inlineRelationItems(relationId).map(item => ({
-            tableCode: item.tableCode, fieldCode: item.fieldCode, ...(item.label ? { label: item.label } : {})
-          })),
-          childItems: config.childItems
-        }
+      relations: Object.fromEntries([...configuredRelationIds].map(relationId => [
+        relationId, { childItems: relationConfigFor(relationId).childItems }
       ]))
     }, currentDetail.value)
     ElMessage.success('详情布局已保存')

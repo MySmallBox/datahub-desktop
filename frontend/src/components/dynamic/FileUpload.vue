@@ -55,9 +55,9 @@ function parseIds(v?: string): string[] {
   if (!v) return []
   try {
     const parsed = JSON.parse(v)
-    return Array.isArray(parsed) ? parsed : [v]
+    return Array.isArray(parsed) ? parsed.filter(Boolean).map(String) : []
   } catch {
-    return [v]
+    return []
   }
 }
 
