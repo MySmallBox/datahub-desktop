@@ -35,6 +35,10 @@
           <el-button size="small" type="primary" :loading="listDesignerRef?.saving"
                      @click="listDesignerRef?.save()">保存布局</el-button>
         </template>
+        <template v-else-if="tab === 'templates'">
+          <el-button size="small" type="primary" :loading="excelTemplateDesignerRef?.saving"
+                     @click="excelTemplateDesignerRef?.save()">保存模板</el-button>
+        </template>
         <template v-else-if="tab === 'detail'">
           <el-button size="small" @click="detailDesignerRef?.preview()">预览</el-button>
           <el-button size="small" type="primary" :loading="detailDesignerRef?.saving"
@@ -95,6 +99,9 @@
     </section>
     <section v-if="mountedTabs.includes('list')" v-show="tab === 'list'" class="detail-tab-content">
       <ListDesignerView ref="listDesignerRef" embedded />
+    </section>
+    <section v-if="mountedTabs.includes('templates')" v-show="tab === 'templates'" class="detail-tab-content">
+      <ExcelTemplateDesignerView ref="excelTemplateDesignerRef" :table-code="code" />
     </section>
     <section v-if="mountedTabs.includes('detail')" v-show="tab === 'detail'" class="detail-tab-content">
       <DetailDesignerView ref="detailDesignerRef" :table-code="code" embedded hide-actions />
@@ -366,6 +373,7 @@ import { getApiBase, getToken } from '@/api/http'
 import DetailDesignerView from '@/views/data-table/DetailDesignerView.vue'
 import FormDesignerView from '@/views/form-designer/FormDesignerView.vue'
 import ListDesignerView from '@/views/list-designer/ListDesignerView.vue'
+import ExcelTemplateDesignerView from '@/views/data-table/ExcelTemplateDesignerView.vue'
 import TableRelationConfigView from '@/views/data-table/TableRelationConfigView.vue'
 
 const route = useRoute()
@@ -379,6 +387,7 @@ const tabs = [
   { label: '表关联', value: 'relations' },
   { label: '表单设计', value: 'form' },
   { label: '列表设计', value: 'list' },
+  { label: '导入导出模板', value: 'templates' },
   { label: '详情设计', value: 'detail' },
   { label: '索引设置', value: 'indexes' },
   { label: '文件', value: 'files' }
@@ -386,6 +395,7 @@ const tabs = [
 const mountedTabs = ref(['fields'])
 const formDesignerRef = ref<any>(null)
 const listDesignerRef = ref<any>(null)
+const excelTemplateDesignerRef = ref<any>(null)
 const detailDesignerRef = ref<any>(null)
 const relationPanelRef = ref<any>(null)
 watch(() => route.query.tab, value => {

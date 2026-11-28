@@ -31,44 +31,42 @@ public class ExcelService {
     private final DataTableService tableService;
     private final DynamicDataService dataService;
     private final FieldValidator validator;
+    private final ExcelTemplateService templateService;
     private final JdbcTemplate jdbc;
     private final OperationLogService opLog;
     private final TransactionTemplate txTemplate;
 
     public ExcelService(DataTableService tableService, DynamicDataService dataService,
-                        FieldValidator validator, JdbcTemplate jdbc, OperationLogService opLog,
+                        FieldValidator validator, ExcelTemplateService templateService,
+                        JdbcTemplate jdbc, OperationLogService opLog,
                         PlatformTransactionManager txManager) {
         this.tableService = tableService;
         this.dataService = dataService;
         this.validator = validator;
+        this.templateService = templateService;
         this.jdbc = jdbc;
         this.opLog = opLog;
         this.txTemplate = new TransactionTemplate(txManager);
     }
 
-    private List<SysDataField> importableFields(SysDataTable t) {
-        return tableService.fieldsOf(t.id).stream()
-                .filter(f -> Integer.valueOf(0).equals(f.isSystem) && Integer.valueOf(1).equals(f.status))
-                .filter(f -> FieldType.of(f.fieldType) != FieldType.SERIAL)
-                .toList();
-    }
-
-    public void exportTemplate(String tableCode, HttpServletResponse response) throws Exception {
+    public void exportTemplate(String tableCode, String templateCode, HttpServletResponse response) throws Exception {
         SysDataTable t = tableService.requireTable(tableCode);
-        List<SysDataField> fields = importableFields(t);
-        List<List<String>> head = fields.stream().map(f -> List.of(f.fieldName)).toList();
+        List<ExcelTemplateService.ResolvedField> fields = templateService.resolveFields(tableCode, "IMPORT", templateCode);
+        if (fields.isEmpty()) {
+            throw BizException.badRequest("导入模板没有可用字段");
+        }
+        List<List<String>> head = fields.stream().map(field -> List.of(field.header())).toList();
         writeXlsx(response, t.tableName + "导入模板", head, List.of());
     }
 
     @SuppressWarnings("unchecked")
     public void export(String tableCode, Map<String, Object> body, HttpServletResponse response) throws Exception {
         SysDataTable t = tableService.requireTable(tableCode);
-        List<SysDataField> allFields = tableService.fieldsOf(t.id);
-        List<String> fieldCodes = (List<String>) body.get("fieldCodes");
-        List<SysDataField> fields = allFields.stream()
-                .filter(f -> Integer.valueOf(0).equals(f.isSystem))
-                .filter(f -> fieldCodes == null || fieldCodes.isEmpty() || fieldCodes.contains(f.fieldCode))
-                .toList();
+        String templateCode = body.get("templateCode") instanceof String value ? value : null;
+        List<ExcelTemplateService.ResolvedField> fields = templateService.resolveFields(tableCode, "EXPORT", templateCode);
+        if (fields.isEmpty()) {
+            throw BizException.badRequest("导出模板没有可用字段");
+        }
         String scope = (String) body.getOrDefault("scope", "all");
         QueryRequest req = new QueryRequest();
         if ("current".equals(scope) && body.get("query") != null) {
@@ -78,12 +76,13 @@ public class ExcelService {
         req.size = 100000;
         List<Map<String, Object>> records = dataService.query(tableCode, req).getRecords();
 
-        List<List<String>> head = fields.stream().map(f -> List.of(f.fieldName)).toList();
+        List<List<String>> head = fields.stream().map(field -> List.of(field.header())).toList();
         List<List<Object>> data = new ArrayList<>();
         for (Map<String, Object> record : records) {
             List<Object> row = new ArrayList<>();
             Map<String, Object> display = (Map<String, Object>) record.getOrDefault("_display", Map.of());
-            for (SysDataField f : fields) {
+            for (ExcelTemplateService.ResolvedField resolved : fields) {
+                SysDataField f = resolved.field();
                 FieldType type = FieldType.of(f.fieldType);
                 Object v = record.get(f.fieldCode);
                 if (type == FieldType.RELATION || type == FieldType.ENUM) {
@@ -112,14 +111,27 @@ public class ExcelService {
         return importData(tableCode, file, strategy, Map.of());
     }
 
-    @SuppressWarnings("unchecked")
     public Map<String, Object> importData(String tableCode, MultipartFile file, String strategy,
                                           Map<String, Object> fixedValues) {
+        return importData(tableCode, file, strategy, null, fixedValues);
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> importData(String tableCode, MultipartFile file, String strategy,
+                                          String templateCode, Map<String, Object> fixedValues) {
         SysDataTable t = tableService.requireTable(tableCode);
         if (!Integer.valueOf(1).equals(t.status)) {
             throw BizException.forbidden("数据表已禁用，禁止导入");
         }
-        List<SysDataField> fields = importableFields(t);
+        List<ExcelTemplateService.ResolvedField> templateFields =
+                templateService.resolveFields(tableCode, "IMPORT", templateCode);
+        if (templateFields.isEmpty()) {
+            throw BizException.badRequest("导入模板没有可用字段");
+        }
+        List<SysDataField> validationFields = tableService.fieldsOf(t.id).stream()
+                .filter(field -> Integer.valueOf(0).equals(field.isSystem))
+                .filter(field -> Integer.valueOf(1).equals(field.status))
+                .toList();
         Map<Integer, String> head = new LinkedHashMap<>();
         List<Map<Integer, String>> rows = new ArrayList<>();
         try {
@@ -141,14 +153,16 @@ public class ExcelService {
         } catch (Exception e) {
             throw BizException.badRequest("Excel 解析失败: " + e.getMessage());
         }
-        Map<Integer, SysDataField> colField = new LinkedHashMap<>();
+        Map<String, ExcelTemplateService.ResolvedField> fieldsByHeader = new LinkedHashMap<>();
+        for (ExcelTemplateService.ResolvedField field : templateFields) {
+            fieldsByHeader.put(field.header(), field);
+        }
+        Map<Integer, ExcelTemplateService.ResolvedField> colField = new LinkedHashMap<>();
         for (Map.Entry<Integer, String> e : head.entrySet()) {
             String header = e.getValue() == null ? "" : e.getValue().trim();
-            for (SysDataField f : fields) {
-                if (f.fieldName.equals(header) || f.fieldCode.equals(header)) {
-                    colField.put(e.getKey(), f);
-                    break;
-                }
+            ExcelTemplateService.ResolvedField field = fieldsByHeader.get(header);
+            if (field != null) {
+                colField.put(e.getKey(), field);
             }
         }
         if (colField.isEmpty()) {
@@ -160,9 +174,9 @@ public class ExcelService {
         for (int i = 0; i < rows.size(); i++) {
             int rowNo = i + 2;
             Map<String, Object> values = new LinkedHashMap<>();
-            for (Map.Entry<Integer, SysDataField> e : colField.entrySet()) {
+            for (Map.Entry<Integer, ExcelTemplateService.ResolvedField> e : colField.entrySet()) {
                 String cell = rows.get(i).get(e.getKey());
-                SysDataField f = e.getValue();
+                SysDataField f = e.getValue().field();
                 if (fixedValues.containsKey(f.fieldCode)) {
                     values.put(f.fieldCode, fixedValues.get(f.fieldCode));
                 } else if (FieldType.of(f.fieldType) == FieldType.RELATION && cell != null && !cell.isBlank()) {
@@ -182,7 +196,8 @@ public class ExcelService {
                 continue;
             }
             try {
-                Map<String, Object> normalized = validator.validateAndNormalize(t, fields, values, null, null, true);
+                Map<String, Object> normalized = validator.validateAndNormalize(
+                        t, validationFields, values, null, null, true);
                 validRows.add(normalized);
             } catch (BizException ex) {
                 String msg = ex.getMessage();
@@ -198,7 +213,7 @@ public class ExcelService {
         if (allOrNothing) {
             if (!errors.isEmpty()) {
                 opLog.fail("DATA_IMPORT", "TABLE", tableCode, t.id, "导入失败（全部成功才提交）", errors.size() + " 行错误");
-                return result(rows.size(), 0, errors, validRows, fields, colField, rows);
+                return result(rows.size(), 0, errors, colField, rows);
             }
             try {
                 txTemplate.executeWithoutResult(status -> insertBatch(t, validRows));
@@ -206,7 +221,7 @@ public class ExcelService {
             } catch (Exception ex) {
                 errors.add(error(0, "批量写入失败: " + rootMessage(ex)));
                 opLog.fail("DATA_IMPORT", "TABLE", tableCode, t.id, "导入失败", rootMessage(ex));
-                return result(rows.size(), 0, errors, validRows, fields, colField, rows);
+                return result(rows.size(), 0, errors, colField, rows);
             }
         } else {
             List<Map<String, Object>> batch = new ArrayList<>();
@@ -223,7 +238,7 @@ public class ExcelService {
         }
         opLog.log("DATA_IMPORT", "TABLE", tableCode, t.id,
                 "导入完成：总 " + rows.size() + "，成功 " + success + "，失败 " + errors.size());
-        return result(rows.size(), success, errors, validRows, fields, colField, rows);
+        return result(rows.size(), success, errors, colField, rows);
     }
 
     private int insertPartial(SysDataTable t, List<Map<String, Object>> batch, List<Map<String, Object>> errors) {
@@ -286,8 +301,8 @@ public class ExcelService {
     }
 
     private Map<String, Object> result(int total, int success, List<Map<String, Object>> errors,
-                                       List<Map<String, Object>> validRows, List<SysDataField> fields,
-                                       Map<Integer, SysDataField> colField, List<Map<Integer, String>> rows) {
+                                       Map<Integer, ExcelTemplateService.ResolvedField> colField,
+                                       List<Map<Integer, String>> rows) {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("total", total);
         r.put("success", success);
@@ -302,15 +317,15 @@ public class ExcelService {
             Map<String, Object> fr = new LinkedHashMap<>();
             fr.put("row", rowNo);
             Map<String, String> cells = new LinkedHashMap<>();
-            for (Map.Entry<Integer, SysDataField> e : colField.entrySet()) {
-                cells.put(e.getValue().fieldName, rows.get(rowNo - 2).get(e.getKey()));
+            for (Map.Entry<Integer, ExcelTemplateService.ResolvedField> e : colField.entrySet()) {
+                cells.put(e.getValue().header(), rows.get(rowNo - 2).get(e.getKey()));
             }
             fr.put("cells", cells);
             fr.put("message", err.get("message"));
             failedRows.add(fr);
         }
         r.put("failedRows", failedRows);
-        r.put("headers", colField.values().stream().map(f -> f.fieldName).toList());
+        r.put("headers", colField.values().stream().map(ExcelTemplateService.ResolvedField::header).toList());
         return r;
     }
 

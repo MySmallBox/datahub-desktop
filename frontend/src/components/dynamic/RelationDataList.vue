@@ -238,10 +238,7 @@ async function onExport(request: any) {
     ...request,
     conditions: [props.section.listFilter, ...(request.conditions || [])].filter(Boolean)
   }
-  const fieldCodes = (props.section.listLayout.items || [])
-    .filter((item: any) => item.visible && !item.field.isSystem)
-    .map((item: any) => item.fieldCode)
-  const blob = await excelApi.exportData(targetCode.value, { scope: 'current', fieldCodes, query })
+  const blob = await excelApi.exportData(targetCode.value, { scope: 'current', query })
   downloadBlob(blob, `${props.section.title || detailName.value || targetCode.value}.xlsx`)
   ElMessage.success('导出成功')
 }

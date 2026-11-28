@@ -159,7 +159,7 @@ DataHubDesktop/
 | 菜单 | `/api/menus`（tree） |
 | 视图 | `/api/views`、`/api/views/{code}/execute|fields|data` |
 | 报表 | `/api/reports`、`/api/reports/{code}/data` |
-| Excel | `/api/excel/{tableCode}/template|import|export` |
+| Excel | `/api/excel/{tableCode}/templates`、`/api/excel/{tableCode}/template|import|export` |
 | 文件 | `/api/files`（upload/download/{id}） |
 | 系统 | `/api/system/config|backup|restore|logs|recycle-bin|shutdown|health` |
 

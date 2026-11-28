@@ -199,16 +199,27 @@ CREATE TABLE sys_serial_counter (
     UNIQUE (rule_id, period_key)
 );
 
--- 导入导出模板
+-- 导入导出模板（V11 增加模板编码、默认标记与约束）
 CREATE TABLE sys_import_export_template (
     id            TEXT PRIMARY KEY,
     table_id      TEXT NOT NULL REFERENCES sys_data_table(id),
     template_name TEXT NOT NULL,
     template_type TEXT NOT NULL,          -- IMPORT/EXPORT
-    config        TEXT NOT NULL,          -- JSON：列映射/表头/字段顺序/日期格式
+    template_code TEXT NOT NULL DEFAULT 'DEFAULT',
+    is_default    INTEGER NOT NULL DEFAULT 0,
+    config        TEXT NOT NULL,          -- JSON：字段顺序与自定义表头
     create_time   TEXT NOT NULL,
     update_time   TEXT NOT NULL
 );
+CREATE UNIQUE INDEX uk_excel_template_code
+    ON sys_import_export_template(table_id, template_type, template_code);
+CREATE UNIQUE INDEX uk_excel_template_default
+    ON sys_import_export_template(table_id, template_type) WHERE is_default = 1;
+CREATE INDEX idx_excel_template_table_type
+    ON sys_import_export_template(table_id, template_type);
+
+-- config 示例：{"fields":[{"fieldCode":"code","header":"编号"},{"fieldCode":"name","header":"名称"}]}
+-- fields 为空数组时，默认模板自动跟随当前可用字段；导入模板排除单号字段。
 
 -- SQL 视图
 CREATE TABLE sys_view (

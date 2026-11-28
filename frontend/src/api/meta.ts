@@ -133,13 +133,40 @@ export const fileApi = {
   list: (keyword: string | undefined, page = 1, size = 20) => get<any>('/api/files', { keyword, page, size })
 }
 
+export interface ExcelTemplateMeta {
+  id: string
+  templateCode: string
+  templateName: string
+  templateType: 'IMPORT' | 'EXPORT'
+  isDefault: boolean
+  fieldCount: number
+}
+
+export interface ExcelTemplateDetail extends ExcelTemplateMeta {
+  fields: Array<{ fieldCode: string; header: string }>
+}
+
 export const excelApi = {
-  templateUrl: (code: string) => `/api/excel/${code}/template`,
+  templateUrl: (code: string, templateCode?: string) =>
+    `/api/excel/${code}/template${templateCode ? `?templateCode=${encodeURIComponent(templateCode)}` : ''}`,
+  listTemplates: (code: string) => get<ExcelTemplateMeta[]>(`/api/excel/${code}/templates`),
+  getTemplate: (code: string, type: string, templateCode: string) =>
+    get<ExcelTemplateDetail>(`/api/excel/${code}/templates/${type}/${templateCode}`),
+  createTemplate: (code: string, type: string, data: any) =>
+    post<void>(`/api/excel/${code}/templates/${type}`, data),
+  saveTemplate: (code: string, type: string, templateCode: string, data: any) =>
+    put<void>(`/api/excel/${code}/templates/${type}/${templateCode}`, data),
+  setDefaultTemplate: (code: string, type: string, templateCode: string) =>
+    put<void>(`/api/excel/${code}/templates/${type}/${templateCode}/default`),
+  deleteTemplate: (code: string, type: string, templateCode: string) =>
+    del<void>(`/api/excel/${code}/templates/${type}/${templateCode}`),
   exportData: (code: string, body: any) => http.post(`/api/excel/${code}/export`, body, { responseType: 'blob' }),
-  importData: (code: string, file: File, strategy: string) => {
+  importData: (code: string, file: File, strategy: string, templateCode?: string) => {
     const form = new FormData()
     form.append('file', file)
-    return http.post(`/api/excel/${code}/import?strategy=${strategy}`, form, {
+    const query = new URLSearchParams({ strategy })
+    if (templateCode) query.set('templateCode', templateCode)
+    return http.post(`/api/excel/${code}/import?${query.toString()}`, form, {
       headers: { 'Content-Type': 'multipart/form-data' }
     }) as Promise<any>
   },

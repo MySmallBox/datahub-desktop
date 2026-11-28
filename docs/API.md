@@ -50,10 +50,17 @@
 - GET /api/reports/{code}/data → {columns, rows, chartType}
 
 ## Excel / 文件
-- GET /api/excel/{code}/template；POST /api/excel/{code}/export {scope,fieldCodes,query}
-- POST /api/excel/{code}/import?strategy=ALL|PARTIAL（multipart）→ {total,success,failed,errors,failedRows,headers}
-- POST /api/excel/error-file {headers,rows}
-- POST /api/files/upload?kind=image|attachment；GET /api/files[/{id}/info|download|preview]；DELETE /api/files/{id}
+- GET `/api/excel/{code}/templates`：导入/导出模板列表，自动确保两类默认模板存在。
+- GET `/api/excel/{code}/templates/{type}/{templateCode}`：模板详情，`type` 为 `IMPORT|EXPORT`。
+- POST `/api/excel/{code}/templates/{type}` `{templateCode,templateName,sourceTemplateCode}`：从来源模板克隆新模板。
+- PUT `/api/excel/{code}/templates/{type}/{templateCode}` `{templateName,fields:[{fieldCode,header}]}`：保存字段顺序和自定义表头。
+- PUT `/api/excel/{code}/templates/{type}/{templateCode}/default`：设为当前类型默认模板。
+- DELETE `/api/excel/{code}/templates/{type}/{templateCode}`：删除非默认模板；`DEFAULT` 和当前默认模板不可删除。
+- GET `/api/excel/{code}/template?templateCode=`：下载导入模板，省略模板编码时使用默认导入模板。
+- POST `/api/excel/{code}/export` `{scope,templateCode,query}`：按导出模板生成 Excel，不再接收 `fieldCodes`。
+- POST `/api/excel/{code}/import?strategy=ALL|PARTIAL&templateCode=`（multipart）→ `{total,success,failed,errors,failedRows,headers}`；按模板表头映射，省略模板编码时使用默认导入模板。
+- POST `/api/excel/error-file` `{headers,rows}`
+- POST `/api/files/upload?kind=image|attachment`；GET `/api/files[/{id}/info|download|preview]`；DELETE `/api/files/{id}`
 
 ## 系统
 - GET/PUT /api/system/config

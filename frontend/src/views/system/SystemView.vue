@@ -135,7 +135,7 @@ const logs = ref<any[]>([])
 const logTotal = ref(0)
 const logPage = ref(1)
 const logFilter = reactive({ operType: '', targetCode: '' })
-const logTypes = ['DATA_CREATE', 'DATA_UPDATE', 'DATA_DELETE', 'DATA_IMPORT', 'DATA_EXPORT', 'TABLE_CREATE', 'TABLE_ALTER', 'TABLE_DELETE', 'FORM_ALTER', 'LIST_ALTER', 'DICT_ALTER', 'MENU_ALTER', 'VIEW_ALTER', 'REPORT_ALTER', 'BACKUP', 'RESTORE']
+const logTypes = ['DATA_CREATE', 'DATA_UPDATE', 'DATA_DELETE', 'DATA_IMPORT', 'DATA_EXPORT', 'TABLE_CREATE', 'TABLE_ALTER', 'TABLE_DELETE', 'FORM_ALTER', 'LIST_ALTER', 'TEMPLATE_ALTER', 'DICT_ALTER', 'MENU_ALTER', 'VIEW_ALTER', 'REPORT_ALTER', 'BACKUP', 'RESTORE']
 const logTypeLabels: Record<string, string> = {
   DATA_CREATE: '新增数据',
   DATA_UPDATE: '修改数据',
@@ -147,6 +147,7 @@ const logTypeLabels: Record<string, string> = {
   TABLE_DELETE: '删除数据表',
   FORM_ALTER: '修改表单',
   LIST_ALTER: '修改列表',
+  TEMPLATE_ALTER: '修改导入导出模板',
   DICT_ALTER: '修改字典',
   MENU_ALTER: '修改菜单',
   VIEW_ALTER: '修改视图',

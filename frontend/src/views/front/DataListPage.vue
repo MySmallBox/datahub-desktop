@@ -63,10 +63,12 @@
             <el-radio value="all">全部数据</el-radio>
           </el-radio-group>
         </el-form-item>
-        <el-form-item label="导出字段">
-          <el-checkbox-group v-model="exportFields">
-            <el-checkbox v-for="f in fields.filter(x => !x.isSystem)" :key="f.fieldCode" :value="f.fieldCode" :label="f.fieldName" />
-          </el-checkbox-group>
+        <el-form-item label="导出模板">
+          <el-select v-model="exportTemplateCode" style="width: 100%" placeholder="选择导出模板">
+            <el-option v-for="item in exportTemplates" :key="item.templateCode"
+                       :label="`${item.templateName}${item.isDefault ? '（默认）' : ''}`"
+                       :value="item.templateCode" />
+          </el-select>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -78,7 +80,14 @@
     <el-dialog v-model="importVisible" title="导入数据" width="640px">
       <el-form label-width="90px">
         <el-form-item label="导入模板">
-          <el-link type="primary" :href="templateUrl" target="_blank">下载导入模板</el-link>
+          <el-select v-model="importTemplateCode" style="width: 100%" placeholder="选择导入模板">
+            <el-option v-for="item in importTemplates" :key="item.templateCode"
+                       :label="`${item.templateName}${item.isDefault ? '（默认）' : ''}`"
+                       :value="item.templateCode" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="下载模板">
+          <el-link type="primary" :href="templateUrl" target="_blank">下载当前导入模板</el-link>
         </el-form-item>
         <el-form-item label="Excel 文件">
           <input type="file" accept=".xlsx,.xls" @change="onFilePicked" />
@@ -136,6 +145,8 @@ const table = ref<any>(null)
 const fields = ref<any[]>([])
 const listLayout = ref<any>(null)
 const activeForm = ref<any>(null)
+const importTemplates = ref<any[]>([])
+const exportTemplates = ref<any[]>([])
 const dialogTitle = ref('新增数据')
 const detailLayout = ref<any>(null)
 const tableRef = ref()
@@ -154,11 +165,20 @@ const detailFileNames = ref<Record<string, string>>({})
 async function load() {
   loading.value = true
   try {
-    const detail = await tableApi.detail(code.value)
+    const [detail, list, detailLayout, templates] = await Promise.all([
+      tableApi.detail(code.value),
+      layoutApi.getList(code.value),
+      layoutApi.getDetail(code.value),
+      excelApi.listTemplates(code.value)
+    ])
     table.value = detail.table
     fields.value = (detail.fields || []).map((f: any) => f.field)
-    listLayout.value = await layoutApi.getList(code.value)
-    detailLayout.value = await layoutApi.getDetail(code.value)
+    listLayout.value = list
+    detailLayout.value = detailLayout
+    importTemplates.value = templates.filter((item: any) => item.templateType === 'IMPORT')
+    exportTemplates.value = templates.filter((item: any) => item.templateType === 'EXPORT')
+    importTemplateCode.value = importTemplates.value.find((item: any) => item.isDefault)?.templateCode || 'DEFAULT'
+    exportTemplateCode.value = exportTemplates.value.find((item: any) => item.isDefault)?.templateCode || 'DEFAULT'
   } finally {
     loading.value = false
   }
@@ -286,20 +306,23 @@ function onImport() {
 }
 
 function onExport() {
-  exportFields.value = fields.value.filter(f => !f.isSystem).map(f => f.fieldCode)
   exportVisible.value = true
 }
 
 const exportVisible = ref(false)
 const exporting = ref(false)
 const exportScope = ref('current')
-const exportFields = ref<string[]>([])
+const exportTemplateCode = ref('DEFAULT')
 const importVisible = ref(false)
 const importing = ref(false)
 const importFile = ref<File | null>(null)
 const importStrategy = ref('ALL')
+const importTemplateCode = ref('DEFAULT')
 const importResult = ref<any>(null)
-const templateUrl = computed(() => getApiBase() + excelApi.templateUrl(code.value) + '?X-Auth-Token=' + getToken())
+const templateUrl = computed(() => {
+  const url = getApiBase() + excelApi.templateUrl(code.value, importTemplateCode.value)
+  return url + (url.includes('?') ? '&' : '?') + 'X-Auth-Token=' + encodeURIComponent(getToken())
+})
 
 function onFilePicked(e: Event) {
   const input = e.target as HTMLInputElement
@@ -311,7 +334,7 @@ async function doExport() {
   try {
     const blob = await excelApi.exportData(code.value, {
       scope: exportScope.value,
-      fieldCodes: exportFields.value,
+      templateCode: exportTemplateCode.value,
       query: exportScope.value === 'current' ? tableRef.value?.buildRequest() : undefined
     })
     downloadBlob(blob, `${table.value?.tableName || code.value}.xlsx`)
@@ -326,7 +349,8 @@ async function doImport() {
   if (!importFile.value) return
   importing.value = true
   try {
-    importResult.value = await excelApi.importData(code.value, importFile.value, importStrategy.value)
+    importResult.value = await excelApi.importData(
+      code.value, importFile.value, importStrategy.value, importTemplateCode.value)
     if (importResult.value.success > 0) {
       ElMessage.success(`成功导入 ${importResult.value.success} 条`)
       tableRef.value?.reload()
