@@ -51,6 +51,7 @@
                   <el-button size="small" :type="btnType(element)" :plain="element.style === 'plain'"
                              :link="element.style === 'link'" :text="element.style === 'text'"
                              :round="element.style === 'round'">{{ element.label }}</el-button>
+                  <el-icon class="btn-remove" title="移除按钮" @click.stop="removeButton('TOP', element)"><Close /></el-icon>
                 </div>
               </template>
             </draggable>
@@ -66,6 +67,7 @@
                   <el-button size="small" :type="btnType(element)" :plain="element.style === 'plain'"
                              :link="element.style === 'link'" :text="element.style === 'text'"
                              :round="element.style === 'round'">{{ element.label }}</el-button>
+                  <el-icon class="btn-remove" title="移除按钮" @click.stop="removeButton('ROW', element)"><Close /></el-icon>
                 </div>
               </template>
             </draggable>
@@ -293,6 +295,13 @@ function onButtonRemoved(event: any) {
   if (configItem.value === event.element) configItem.value = null
 }
 
+function removeButton(zone: 'TOP' | 'ROW', item: any) {
+  const list = buttonsFor(zone).value
+  const index = list.findIndex((button: any) => button === item)
+  if (index >= 0) list.splice(index, 1)
+  if (configItem.value === item) configItem.value = null
+}
+
 function openCustom() {
   customForm.value = { label: '', zone: 'ROW', action: 'CREATE', formCode: forms.value[0]?.formCode || 'DEFAULT' }
   customVisible.value = true
@@ -363,4 +372,6 @@ onMounted(load)
 .btn-chip.active { border-color: #409eff; box-shadow: 0 0 0 1px #409eff inset; }
 .btn-chip .el-button { flex: none; margin-left: 0; }
 .drag-handle { cursor: move; color: #909399; }
+.btn-remove { flex: none; padding: 3px; border-radius: 50%; color: #f56c6c; cursor: pointer; }
+.btn-remove:hover { background: #fef0f0; }
 </style>
