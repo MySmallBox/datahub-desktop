@@ -34,7 +34,9 @@
         </el-button>
       </el-header>
       <el-main class="main">
-        <router-view />
+        <div class="page-content">
+          <router-view />
+        </div>
       </el-main>
     </el-container>
   </el-container>
@@ -63,5 +65,6 @@ const activeMenu = computed(() => {
 .menu :deep(.el-menu-item.is-active) { background: #1677ff; color: #fff; }
 .header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #e4e7ed; background: #fff; }
 .title { font-size: 16px; font-weight: 600; }
-.main { background: #f5f7fa; padding: 16px; overflow: auto; }
+.main { background: #f5f7fa; padding: 0 16px 16px; overflow: auto; }
+.page-content { padding-top: 16px; }
 </style>

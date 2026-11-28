@@ -98,7 +98,7 @@
     <section v-if="mountedTabs.includes('form')" v-show="tab === 'form'" class="detail-tab-content">
       <FormDesignerView ref="formDesignerRef" embedded hide-actions />
     </section>
-    <section v-if="mountedTabs.includes('list')" v-show="tab === 'list'" class="detail-tab-content list-tab-content">
+    <section v-if="mountedTabs.includes('list')" v-show="tab === 'list'" class="detail-tab-content">
       <ListDesignerView ref="listDesignerRef" embedded />
     </section>
     <section v-if="mountedTabs.includes('detail')" v-show="tab === 'detail'" class="detail-tab-content">
@@ -590,5 +590,4 @@ onMounted(load)
 .detail-tab.active::after { content: ''; position: absolute; right: 20px; bottom: 0; left: 20px; height: 2px; background: var(--el-color-primary); }
 .detail-tab-actions { display: flex; flex: none; align-items: center; gap: 8px; min-height: 40px; padding-left: 12px; background: #f5f7fa; }
 .detail-tab-content { padding-top: 12px; }
-.detail-tab-content.list-tab-content { padding-top: 0; }
 </style>
