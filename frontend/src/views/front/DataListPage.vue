@@ -165,16 +165,14 @@ const detailFileNames = ref<Record<string, string>>({})
 async function load() {
   loading.value = true
   try {
-    const [detail, list, detailLayout, templates] = await Promise.all([
+    const [detail, list, templates] = await Promise.all([
       tableApi.detail(code.value),
       layoutApi.getList(code.value),
-      layoutApi.getDetail(code.value),
       excelApi.listTemplates(code.value)
     ])
     table.value = detail.table
     fields.value = (detail.fields || []).map((f: any) => f.field)
     listLayout.value = list
-    detailLayout.value = detailLayout
     importTemplates.value = templates.filter((item: any) => item.templateType === 'IMPORT')
     exportTemplates.value = templates.filter((item: any) => item.templateType === 'EXPORT')
     importTemplateCode.value = importTemplates.value.find((item: any) => item.isDefault)?.templateCode || 'DEFAULT'
@@ -257,10 +255,12 @@ async function saveRecord() {
 }
 
 async function openDetail(row: any) {
-  const [record, relationDetail] = await Promise.all([
+  const [record, latestLayout] = await Promise.all([
     dataApi.get(code.value, row.id),
-    dataApi.relations(code.value, row.id)
+    layoutApi.getDetail(code.value)
   ])
+  detailLayout.value = latestLayout
+  const relationDetail = await dataApi.relations(code.value, row.id, latestLayout?.detailCode || 'DEFAULT')
   detailRecord.value = record
   detailRelations.value = relationDetail.sections || []
   detailFileNames.value = {}
