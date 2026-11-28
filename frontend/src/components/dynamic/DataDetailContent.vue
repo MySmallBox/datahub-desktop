@@ -11,6 +11,7 @@
       :preview="preview"
       :current-table-code="tableCode"
       :current-record-id="record?.id"
+      :height-constrained="true"
     />
     <el-empty v-if="!layout?.structure?.length" description="尚未配置详情结构" :image-size="52" />
   </div>

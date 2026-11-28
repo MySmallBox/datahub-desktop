@@ -1,6 +1,6 @@
 <template>
   <div v-if="node.type === 'CONTAINER'" class="designer-node container-node"
-       :class="{ active: selectedId === node.id, 'height-limited': heightLimited }" :style="nodeStyle(node)"
+       :class="{ active: selectedId === node.id, 'height-limited': effectiveHeightLimited }" :style="nodeStyle(node)"
        @click.stop="selectNode(node)">
     <div class="node-heading">
       <el-icon class="drag-handle"><Rank /></el-icon>
@@ -14,6 +14,7 @@
                @change="emit('changed')">
       <template #item="{ element }">
         <DetailDesignerNode :node="element" :relations="relations" :sections="sections" :selected-id="selectedId"
+                            :height-constrained="effectiveHeightLimited"
                             :selected-item="selectedItem" :selected-tab="selectedTab"
                             @select="emit('select', $event)" @remove="emit('remove', $event)"
                             @changed="emit('changed')" @add-tab-content="emit('add-tab-content', $event)" />
@@ -23,7 +24,7 @@
   </div>
 
   <div v-else-if="node.type === 'BASIC_DATA'" class="designer-node basic-node"
-       :class="{ active: selectedId === node.id, 'height-limited': heightLimited }" :style="nodeStyle(node)"
+       :class="{ active: selectedId === node.id, 'height-limited': effectiveHeightLimited }" :style="nodeStyle(node)"
        @click.stop="selectNode(node)">
     <div class="node-heading">
       <el-icon class="drag-handle"><Rank /></el-icon>
@@ -46,7 +47,7 @@
   </div>
 
   <div v-else-if="node.type === 'RELATION_LIST'" class="designer-node relation-node"
-       :class="{ active: selectedId === node.id, 'height-limited': heightLimited }" :style="nodeStyle(node)"
+       :class="{ active: selectedId === node.id, 'height-limited': effectiveHeightLimited }" :style="nodeStyle(node)"
        @click.stop="selectNode(node)">
     <div class="node-heading">
       <el-icon class="drag-handle"><Rank /></el-icon>
@@ -64,7 +65,7 @@
   </div>
 
   <div v-else-if="node.type === 'TABS'" class="designer-node tabs-node"
-       :class="{ active: selectedId === node.id, 'height-limited': heightLimited }" :style="nodeStyle(node)"
+       :class="{ active: selectedId === node.id, 'height-limited': effectiveHeightLimited }" :style="nodeStyle(node)"
        @click.stop="selectNode(node)">
     <div class="node-heading">
       <el-icon class="drag-handle"><Rank /></el-icon>
@@ -92,6 +93,7 @@
                  @change="emit('changed')">
         <template #item="{ element }">
           <DetailDesignerNode :node="element" :relations="relations" :sections="sections" :selected-id="selectedId"
+                              :height-constrained="effectiveHeightLimited"
                               :selected-item="selectedItem" :selected-tab="selectedTab"
                               @select="emit('select', $event)" @remove="emit('remove', $event)"
                               @changed="emit('changed')" @add-tab-content="emit('add-tab-content', $event)" />
@@ -118,6 +120,7 @@ const props = defineProps<{
   selectedId?: string
   selectedItem?: any
   selectedTab?: any
+  heightConstrained?: boolean
 }>()
 const emit = defineEmits(['select', 'remove', 'changed', 'add-tab-content'])
 const activeTabId = ref(props.node.tabs?.[0]?.id)
@@ -128,10 +131,11 @@ watch(() => props.selectedTab, tab => {
 })
 
 const section = computed(() => props.sections?.find(item => item.id === props.node.relationId))
-const heightLimited = computed(() => ['FULL', 'FIXED'].includes(props.node.height?.mode))
+const effectiveHeightLimited = computed(() => props.node.height?.mode === 'FIXED'
+  || (props.node.height?.mode === 'FULL' && props.heightConstrained))
 function nodeStyle(node: any) {
   if (node.height?.mode === 'FIXED') return { height: `${node.height.px}px` }
-  if (node.height?.mode === 'FULL') return { height: '100%', minHeight: '100%', flex: '1 1 auto' }
+  if (effectiveHeightLimited.value) return { height: '100%', minHeight: '100%', flex: '1 1 auto' }
   return {}
 }
 function selectNode(node: any) { emit('select', { type: 'node', node }) }

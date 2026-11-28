@@ -1,6 +1,6 @@
 <template>
   <section v-if="node.type === 'CONTAINER'" class="detail-container"
-           :class="{ 'height-limited': heightLimited }" :style="nodeStyle">
+           :class="{ 'height-limited': effectiveHeightLimited }" :style="nodeStyle">
     <h4 v-if="node.title" class="detail-node-title">{{ node.title }}</h4>
     <div class="detail-container-content">
     <DetailNodeRenderer
@@ -14,14 +14,15 @@
       :preview="preview"
       :current-table-code="currentTableCode"
       :current-record-id="currentRecordId"
+      :height-constrained="effectiveHeightLimited"
     />
     </div>
   </section>
 
   <section v-else-if="node.type === 'BASIC_DATA'" class="detail-basic"
-         :class="{ 'height-limited': heightLimited }" :style="nodeStyle">
+         :class="{ 'height-limited': effectiveHeightLimited }" :style="nodeStyle">
     <h4 v-if="node.title" class="detail-node-title">{{ node.title }}</h4>
-    <div class="detail-grid" :class="{ 'height-limited': heightLimited }"
+    <div class="detail-grid" :class="{ 'height-limited': effectiveHeightLimited }"
          :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }">
       <DetailField
         v-for="item in node.items || []"
@@ -38,7 +39,7 @@
   </section>
 
   <el-card v-else-if="node.type === 'RELATION_LIST' && visible" class="relation-section"
-           :class="{ 'height-limited': heightLimited }" :style="nodeStyle" shadow="never">
+           :class="{ 'height-limited': effectiveHeightLimited }" :style="nodeStyle" shadow="never">
     <template #header>
       <div class="relation-header">
         <span>{{ node.title || section?.listConfig?.title || section?.title }}</span>
@@ -58,7 +59,7 @@
   </el-card>
 
   <section v-else-if="node.type === 'TABS'" class="detail-tabs"
-           :class="{ 'height-limited': heightLimited }" :style="nodeStyle">
+           :class="{ 'height-limited': effectiveHeightLimited }" :style="nodeStyle">
     <h4 v-if="node.title" class="detail-node-title">{{ node.title }}</h4>
     <el-tabs v-if="node.tabs?.length" class="detail-tabs-inner">
       <el-tab-pane v-for="tab in node.tabs" :key="tab.id" :label="tab.title || '未命名标签'">
@@ -73,6 +74,7 @@
           :preview="preview"
           :current-table-code="currentTableCode"
           :current-record-id="currentRecordId"
+          :height-constrained="effectiveHeightLimited"
         />
         <el-empty v-if="!tab.nodes?.length" description="此标签尚未配置内容" :image-size="42" />
       </el-tab-pane>
@@ -94,6 +96,7 @@ const props = withDefaults(defineProps<{
   preview?: boolean
   currentTableCode: string
   currentRecordId: string
+  heightConstrained?: boolean
 }>(), {
   fields: () => [],
   record: () => ({}),
@@ -101,16 +104,18 @@ const props = withDefaults(defineProps<{
   fileNames: () => ({}),
   preview: false,
   currentTableCode: '',
-  currentRecordId: ''
+  currentRecordId: '',
+  heightConstrained: false
 })
 
 const columns = computed(() => Math.min(7, Math.max(1, Number(props.node.columns) || 2)))
 const section = computed(() => props.sections.find(item => item.id === props.node.relationId))
 const visible = computed(() => ![false, 0, 'false', '0'].includes(props.node.visible))
-const heightLimited = computed(() => ['FULL', 'FIXED'].includes(props.node.height?.mode))
+const effectiveHeightLimited = computed(() => props.node.height?.mode === 'FIXED'
+  || (props.node.height?.mode === 'FULL' && props.heightConstrained))
 const nodeStyle = computed(() => {
   if (props.node.height?.mode === 'FIXED') return { height: `${props.node.height.px}px` }
-  if (props.node.height?.mode === 'FULL') return { height: '100%', minHeight: '100%', flex: '1 1 auto' }
+  if (effectiveHeightLimited.value) return { height: '100%', minHeight: '100%', flex: '1 1 auto' }
   return {}
 })
 const fieldMap = computed<Record<string, any>>(() => Object.fromEntries(
@@ -163,16 +168,19 @@ function relationListLabel(item: any) {
 <style scoped>
 .detail-container, .detail-basic, .detail-tabs, .relation-section { box-sizing: border-box; min-width: 0; }
 .height-limited { display: flex; flex-direction: column; overflow: hidden; }
-.detail-node-title { flex: none; margin: 0 0 8px; color: #303133; font-size: 14px; font-weight: 600; }
+.detail-node-title { flex: none; margin: 0 0 6px; color: #303133; font-size: 14px; font-weight: 600; }
 .detail-container-content { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: auto; }
-.detail-container, .detail-basic { margin-bottom: 14px; }
-.detail-grid { display: grid; overflow: hidden; border-top: 1px solid var(--el-border-color-lighter); border-left: 1px solid var(--el-border-color-lighter); border-radius: 4px; }
+.detail-container, .detail-basic { margin-bottom: 10px; }
+.detail-grid { display: grid; align-content: start; overflow: hidden; border-top: 1px solid var(--el-border-color-lighter); border-left: 1px solid var(--el-border-color-lighter); border-radius: 4px; }
 .detail-grid.height-limited { flex: 1; min-height: 0; overflow: auto; }
-.relation-section { margin-bottom: 14px; }
-.relation-section :deep(.el-card__header) { flex: none; }
-.relation-section :deep(.el-card__body) { flex: 1; min-height: 0; padding: 12px; overflow: auto; }
+.relation-section { margin-bottom: 10px; }
+.relation-section :deep(.el-card__header) { flex: none; padding: 10px 12px; }
+.relation-section :deep(.el-card__body) { flex: 1; min-height: 0; padding: 8px; overflow: auto; }
+.relation-section :deep(.relation-data-list > div > .el-card) { margin-top: 8px; }
+.relation-section :deep(.relation-data-list > div > .el-card:first-child) { margin-top: 0; }
+.relation-section :deep(.query-card .el-card__body) { padding: 10px 10px 0; }
 .relation-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; font-weight: 600; }
-.detail-tabs { margin-bottom: 14px; }
+.detail-tabs { margin-bottom: 10px; }
 .detail-tabs-inner { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .detail-tabs-inner :deep(.el-tabs__header) { flex: none; }
 .detail-tabs-inner :deep(.el-tabs__content) { flex: 1; min-height: 0; padding-top: 12px; overflow: auto; }

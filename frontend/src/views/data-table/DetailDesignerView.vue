@@ -76,7 +76,7 @@
                      item-key="id" class="root-canvas" :class="{ empty: !structure.length }" @change="structureChanged">
             <template #item="{ element }">
               <DetailDesignerNode :node="element" :relations="relations" :sections="previewSections"
-                                  :selected-id="selection?.node?.id"
+                                  :height-constrained="true" :selected-id="selection?.node?.id"
                                   :selected-item="selection?.item" :selected-tab="selection?.tab"
                                   @select="select" @remove="remove" @changed="structureChanged"
                                   @add-tab-content="addTabContent" />
@@ -123,6 +123,7 @@
               <el-input-number v-model="selection.node.height.px" :min="1" :max="10000" :step="20" controls-position="right" style="width: 100%" />
             </el-form-item>
             <el-alert v-if="selection.node.height.mode === 'FULL'" type="info" :closable="false" title="撑满父级可用空间；父级为适应高度时按内容展示。" />
+            <el-alert v-else-if="selection.node.height.mode === 'FIXED'" type="info" :closable="false" title="内容不足时保留所选高度；需要完全贴合请选择适应。" />
             <template v-if="selection.node.type === 'BASIC_DATA'">
               <el-form-item label="每行列数">
                 <el-radio-group v-model="selection.node.columns" size="small" @change="clampBasicSpans">
