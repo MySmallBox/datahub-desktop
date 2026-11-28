@@ -482,6 +482,113 @@ class TableRelationTests {
     }
 
     @Test
+    void oneToManyCanMatchRequiredUniqueNameAndLockItsValue() {
+        createTable("NPA", "name");
+        createTable("NPB", "title");
+        makeRequiredUnique("NPA", "name");
+        addRequiredUniqueField("NPA", "code", "编号");
+        Map<String, Object> created = relationService.create("NPA", Map.of(
+                "targetTableCode", "NPB", "relationType", "ONE_TO_MANY", "targetFieldCode", "name"));
+        String relationId = (String) created.get("id");
+        assertEquals("name", created.get("targetFieldCode"));
+        assertEquals("NPA", created.get("relatedTableCode"));
+
+        Map<String, Object> switched = relationService.updateOwnerField("NPB", relationId,
+                Map.of("ownerFieldCode", "npa_id", "targetFieldCode", "code"));
+        assertEquals("code", switched.get("targetFieldCode"));
+        assertEquals(true, switched.get("managedField"));
+        relationService.updateOwnerField("NPB", relationId,
+                Map.of("ownerFieldCode", "npa_id", "targetFieldCode", "name"));
+
+        String parentId = createRecord("NPA", Map.of("name", "员工甲", "code", "E001"));
+        String otherParentId = createRecord("NPA", Map.of("name", "员工乙", "code", "E002"));
+        String childId = createRecord("NPB", Map.of("title", "一月业绩", "npa_id", "员工甲"));
+        createRecord("NPB", Map.of("title", "其他业绩", "npa_id", "员工乙"));
+        assertThrows(BizException.class, () -> dataService.create("NPB",
+                Map.of("title", "错误关联", "npa_id", parentId)));
+        assertEquals("员工甲", map(dataService.get("NPB", childId).get("_display")).get("npa_id"));
+        assertTrue(dataService.relationOptions("NPB", "npa_id", "员工", 20).stream()
+                .anyMatch(option -> "员工甲".equals(option.get("id"))));
+
+        layoutService.saveDetail("NPA", Map.of("columns", 2,
+                "groups", List.of(Map.of("items", List.of())),
+                "relationLists", List.of(Map.of("relationId", relationId, "title", "业绩明细"))));
+        layoutService.saveDetail("NPB", Map.of("columns", 2,
+                "groups", List.of(Map.of("items", List.of())),
+                "relationLists", List.of(Map.of("relationId", relationId, "title", "所属员工"))));
+        Map<String, Object> section = onlySection(relationDataService.detail("NPA", parentId));
+        assertEquals("npa_id", map(section.get("listFilter")).get("fieldCode"));
+        assertEquals("员工甲", map(section.get("listFilter")).get("value"));
+        QueryRequest request = new QueryRequest();
+        request.page = 1;
+        request.size = 10;
+        assertEquals(1, relationDataService.queryList("NPA", parentId, relationId, request).getTotal());
+        Map<String, Object> parentSection = onlySection(relationDataService.detail("NPB", childId));
+        assertEquals("name", map(parentSection.get("listFilter")).get("fieldCode"));
+        assertEquals("员工甲", map(parentSection.get("listFilter")).get("value"));
+        assertEquals(parentId, parentSection.get("relatedRecordId"));
+
+        Map<String, Object> context = relationDataService.createContext("NPA", parentId, relationId);
+        assertEquals("员工甲", map(context.get("initial")).get("npa_id"));
+        assertEquals("员工甲", map(context.get("initialDisplay")).get("npa_id"));
+        Map<String, Object> locked = relationDataService.createRelated("NPA", parentId, relationId,
+                Map.of("title", "锁定业绩", "npa_id", "员工乙"));
+        assertEquals("员工甲", dataService.get("NPB", (String) locked.get("id")).get("npa_id"));
+        assertThrows(BizException.class, () -> dataService.delete("NPA", parentId));
+
+        jdbc.update("UPDATE data_npb SET npa_id=NULL");
+        relationService.delete("NPB", relationId);
+        tableService.delete("NPB", true);
+        tableService.delete("NPA", true);
+    }
+
+    @Test
+    void oneToOneCanMatchRequiredUniqueNameInBothDirections() {
+        createTable("OPA", "name");
+        createTable("OPB", "name");
+        makeRequiredUnique("OPB", "name");
+        Map<String, Object> created = relationService.create("OPA", Map.of(
+                "targetTableCode", "OPB", "relationType", "ONE_TO_ONE", "targetFieldCode", "name"));
+        String relationId = (String) created.get("id");
+        String targetId = createRecord("OPB", Map.of("name", "公司乙"));
+        String sourceId = createRecord("OPA", Map.of("name", "公司甲", "opb_id", "公司乙"));
+        assertEquals("公司乙", map(dataService.get("OPA", sourceId).get("_display")).get("opb_id"));
+
+        layoutService.saveDetail("OPA", Map.of("columns", 2,
+                "groups", List.of(Map.of("items", List.of())),
+                "relationLists", List.of(Map.of("relationId", relationId, "title", "兄弟表"))));
+        layoutService.saveDetail("OPB", Map.of("columns", 2,
+                "groups", List.of(Map.of("items", List.of())),
+                "relationLists", List.of(Map.of("relationId", relationId, "title", "关联方"))));
+        Map<String, Object> outgoing = onlySection(relationDataService.detail("OPA", sourceId));
+        assertEquals("name", map(outgoing.get("listFilter")).get("fieldCode"));
+        assertEquals("公司乙", map(outgoing.get("listFilter")).get("value"));
+        assertEquals(targetId, outgoing.get("relatedRecordId"));
+        Map<String, Object> incoming = onlySection(relationDataService.detail("OPB", targetId));
+        assertEquals("opb_id", map(incoming.get("listFilter")).get("fieldCode"));
+        assertEquals("公司乙", map(incoming.get("listFilter")).get("value"));
+        assertEquals(sourceId, incoming.get("relatedRecordId"));
+
+        String emptySourceId = createRecord("OPA", Map.of("name", "未关联公司"));
+        Map<String, Object> createdTarget = relationDataService.createRelated("OPA", emptySourceId, relationId,
+                Map.of("name", "新公司"));
+        assertEquals("新公司", dataService.get("OPA", emptySourceId).get("opb_id"));
+        assertEquals(createdTarget.get("id"), onlySection(relationDataService.detail("OPA", emptySourceId)).get("relatedRecordId"));
+
+        String otherTargetId = createRecord("OPB", Map.of("name", "公司丙"));
+        Map<String, Object> context = relationDataService.createContext("OPB", otherTargetId, relationId);
+        assertEquals("公司丙", map(context.get("initial")).get("opb_id"));
+        Map<String, Object> createdSource = relationDataService.createRelated("OPB", otherTargetId, relationId,
+                Map.of("name", "公司丁", "opb_id", "公司乙"));
+        assertEquals("公司丙", dataService.get("OPA", (String) createdSource.get("id")).get("opb_id"));
+
+        jdbc.update("UPDATE data_opa SET opb_id=NULL");
+        relationService.delete("OPB", relationId);
+        tableService.delete("OPA", true);
+        tableService.delete("OPB", true);
+    }
+
+    @Test
     void invalidRelationRequestsDoNotCreateMetadata() {
         createTable("TRE", "name");
         assertThrows(BizException.class, () -> relationService.create("TRE",
@@ -490,6 +597,13 @@ class TableRelationTests {
                 Map.of("targetTableCode", "TRE", "relationType", "INVALID")));
         assertTrue(relationService.list("TRE").isEmpty());
         assertEquals(0, columnCount("data_tre", "tre_id"));
+        createTable("TRF", "name");
+        assertThrows(BizException.class, () -> relationService.create("TRE", Map.of(
+                "targetTableCode", "TRF", "relationType", "ONE_TO_MANY", "targetFieldCode", "name")));
+        assertTrue(relationService.list("TRE").isEmpty());
+        assertEquals(0, columnCount("data_trf", "tre_id"));
+        tableService.delete("TRF", true);
+        tableService.delete("TRE", true);
     }
 
     private void createTable(String code, String... fieldCodes) {
@@ -504,6 +618,24 @@ class TableRelationTests {
             return field;
         }).toList();
         tableService.create(request);
+    }
+
+    private void makeRequiredUnique(String tableCode, String fieldCode) {
+        FieldUpdateRequest request = new FieldUpdateRequest();
+        request.required = true;
+        request.unique = true;
+        request.confirm = true;
+        fieldService.update(tableCode, fieldCode, request);
+    }
+
+    private void addRequiredUniqueField(String tableCode, String fieldCode, String fieldName) {
+        FieldRequest field = new FieldRequest();
+        field.fieldName = fieldName;
+        field.fieldCode = fieldCode;
+        field.fieldType = "TEXT";
+        field.required = true;
+        field.unique = true;
+        fieldService.addField(tableCode, field);
     }
 
     private void addRelationField(String tableCode, String fieldCode, String fieldName,

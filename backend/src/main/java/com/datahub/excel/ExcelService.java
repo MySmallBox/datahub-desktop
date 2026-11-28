@@ -261,18 +261,21 @@ public class ExcelService {
 
     private String resolveRelation(SysDataField f, String displayValue) {
         Map<String, Object> rel = jdbc.queryForMap(
-                "SELECT r.target_table_id, r.display_field_ids FROM sys_data_relation r WHERE r.field_id=?", f.id);
-        String targetPhysical = jdbc.queryForObject("SELECT physical_name FROM sys_data_table WHERE id=?",
-                String.class, rel.get("target_table_id"));
+                "SELECT pt.physical_name, r.display_field_ids, tf.field_code AS target_field_code "
+                        + "FROM sys_data_relation r JOIN sys_data_table pt ON r.target_table_id=pt.id "
+                        + "JOIN sys_data_field tf ON r.target_field_id=tf.id WHERE r.field_id=?", f.id);
+        String targetPhysical = (String) rel.get("physical_name");
+        String targetFieldCode = (String) rel.get("target_field_code");
         List<String> displayCodes = com.datahub.common.JsonUtil.toStringList((String) rel.get("display_field_ids"));
         List<Object> params = new ArrayList<>();
         String or = displayCodes.stream().map(c -> {
             params.add(displayValue);
             return SqlNames.quote(c) + " = ?";
         }).reduce((a, b) -> a + " OR " + b).orElseThrow();
-        List<String> ids = jdbc.queryForList("SELECT id FROM " + SqlNames.quote(targetPhysical)
-                + " WHERE is_deleted=0 AND (" + or + ") LIMIT 1", String.class, params.toArray());
-        return ids.isEmpty() ? null : ids.get(0);
+        List<String> values = jdbc.queryForList("SELECT " + SqlNames.quote(targetFieldCode) + " FROM "
+                + SqlNames.quote(targetPhysical) + " WHERE is_deleted=0 AND (" + or + ") LIMIT 1",
+                String.class, params.toArray());
+        return values.isEmpty() ? null : values.get(0);
     }
 
     private Map<String, Object> error(int row, String message) {

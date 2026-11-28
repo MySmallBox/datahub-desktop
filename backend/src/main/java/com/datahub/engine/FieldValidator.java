@@ -207,10 +207,13 @@ public class FieldValidator {
                 if (r == null) {
                     throw BizException.badRequest(f.fieldName + " 未配置关联关系");
                 }
-                String targetPhysical = jdbc.queryForObject("SELECT physical_name FROM sys_data_table WHERE id=?",
-                        String.class, r.targetTableId);
-                Long n = jdbc.queryForObject("SELECT COUNT(*) FROM " + SqlNames.quote(targetPhysical)
-                        + " WHERE id=? AND is_deleted=0", Long.class, str);
+                Map<String, Object> target = jdbc.queryForMap(
+                        "SELECT pt.physical_name, tf.field_code AS target_field_code FROM sys_data_relation r "
+                                + "JOIN sys_data_table pt ON r.target_table_id=pt.id "
+                                + "JOIN sys_data_field tf ON r.target_field_id=tf.id WHERE r.field_id=?", r.fieldId);
+                Long n = jdbc.queryForObject("SELECT COUNT(*) FROM " + SqlNames.quote((String) target.get("physical_name"))
+                        + " WHERE " + SqlNames.quote((String) target.get("target_field_code"))
+                        + "=? AND is_deleted=0", Long.class, str);
                 if (n == null || n == 0) {
                     throw BizException.badRequest(f.fieldName + " 关联的数据不存在或已删除");
                 }

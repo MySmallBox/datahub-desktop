@@ -74,6 +74,8 @@ public class TableRelationService {
 
         SysDataTable owner = "ONE_TO_ONE".equals(type) ? source : target;
         SysDataTable other = "ONE_TO_ONE".equals(type) ? target : source;
+        SysDataField targetField = requireTargetField(other,
+                Objects.toString(payload.getOrDefault("targetFieldCode", "id"), "id"));
         String selectedFieldCode = SqlNames.normalizeFieldCode(
                 Objects.toString(payload.get("ownerFieldCode"), ""));
         SysDataField ownerField;
@@ -90,7 +92,7 @@ public class TableRelationService {
             request.config = Map.of("tableRelationManaged", true);
             RelationRequest relation = new RelationRequest();
             relation.targetTableCode = other.tableCode;
-            relation.targetFieldCode = "id";
+            relation.targetFieldCode = targetField.fieldCode;
             relation.displayFieldCodes = List.of(defaultDisplayField(other));
             relation.onDelete = "RESTRICT";
             request.relation = relation;
@@ -99,7 +101,7 @@ public class TableRelationService {
             managedField = true;
         } else {
             ownerField = tableService.requireField(owner.id, selectedFieldCode);
-            validateOwnerField(ownerField, other, type, null);
+            validateOwnerField(ownerField, other, targetField, type, null);
             managedField = false;
         }
 
@@ -137,19 +139,29 @@ public class TableRelationService {
         SysDataField previous = tableService.fieldsOf(owner.id).stream()
                 .filter(field -> field.id.equals(entity.ownerFieldId)).findFirst()
                 .orElseThrow(() -> BizException.conflict("原关联维护字段不存在: " + relationId));
-        if (previous.fieldCode.equals(fieldCode)) {
+        Map<String, Object> previousRelation = tableService.relationDetail(previous.id);
+        String previousTargetFieldCode = previousRelation == null ? "id"
+                : Objects.toString(previousRelation.get("targetFieldCode"), "id");
+        SysDataField targetField = requireTargetField(other, Objects.toString(
+                payload.getOrDefault("targetFieldCode", previousTargetFieldCode), previousTargetFieldCode));
+        if (previous.fieldCode.equals(fieldCode) && previousTargetFieldCode.equals(targetField.fieldCode)) {
             return summarize(entity, current.id);
         }
         SysDataField selected = tableService.requireField(owner.id, fieldCode);
-        validateOwnerField(selected, other, entity.relationType, previous.id);
+        if (!previous.id.equals(selected.id)) {
+            validateOwnerField(selected, other, targetField, entity.relationType, previous.id);
+        }
 
         entity.ownerFieldId = selected.id;
-        entity.managedField = 0;
+        if (!previous.id.equals(selected.id)) entity.managedField = 0;
         entity.updateTime = Ids.now();
         relationMapper.updateById(entity);
-        releasePreviousManagedField(owner, previous);
+        jdbc.update("UPDATE sys_data_relation SET target_field_id=?, update_time=? WHERE field_id=?",
+                targetField.id, entity.updateTime, selected.id);
+        if (!previous.id.equals(selected.id)) releasePreviousManagedField(owner, previous);
         opLog.log("TABLE_ALTER", "TABLE", tableCode, current.id,
-                "修改表关联维护字段 " + relationId + " → " + owner.tableCode + "." + fieldCode);
+                "修改表关联维护字段 " + relationId + " → " + owner.tableCode + "." + fieldCode
+                        + "，匹配 " + other.tableCode + "." + targetField.fieldCode);
         return summarize(entity, current.id);
     }
 
@@ -233,6 +245,12 @@ public class TableRelationService {
                 ? entity.sourceTableId : entity.targetTableId);
         SysDataField ownerField = tableService.fieldsOf(owner.id).stream()
                 .filter(f -> f.id.equals(entity.ownerFieldId)).findFirst().orElse(null);
+        SysDataTable related = "ONE_TO_ONE".equals(entity.relationType) ? target : source;
+        Map<String, Object> ownerRelation = ownerField == null ? null : tableService.relationDetail(ownerField.id);
+        String targetFieldCode = ownerRelation == null ? "id"
+                : Objects.toString(ownerRelation.get("targetFieldCode"), "id");
+        SysDataField targetField = tableService.fieldsOf(related.id).stream()
+                .filter(field -> field.fieldCode.equals(targetFieldCode)).findFirst().orElse(null);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("id", entity.id);
         result.put("sourceTableCode", source.tableCode);
@@ -243,6 +261,10 @@ public class TableRelationService {
         result.put("direction", source.id.equals(currentTableId) ? "OUTGOING" : "INCOMING");
         result.put("ownerTableCode", owner.tableCode);
         result.put("ownerFieldCode", ownerField == null ? null : ownerField.fieldCode);
+        result.put("relatedTableCode", related.tableCode);
+        result.put("relatedTableName", related.tableName);
+        result.put("targetFieldCode", targetFieldCode);
+        result.put("targetFieldName", targetField == null ? targetFieldCode : targetField.fieldName);
         result.put("managedField", Integer.valueOf(1).equals(entity.managedField));
         result.put("displayItems", enrichItems(parseItems(entity.displayConfig), source, target));
         result.put("childItems", enrichItems(parseItems(entity.childConfig), source, target));
@@ -257,8 +279,8 @@ public class TableRelationService {
         return entity;
     }
 
-    private void validateOwnerField(SysDataField field, SysDataTable other, String relationType,
-                                    String currentOwnerFieldId) {
+    private void validateOwnerField(SysDataField field, SysDataTable other, SysDataField targetField,
+                                    String relationType, String currentOwnerFieldId) {
         if (!Integer.valueOf(1).equals(field.status) || Integer.valueOf(1).equals(field.isSystem)) {
             throw BizException.badRequest("关联维护字段不可用: " + field.fieldCode);
         }
@@ -267,8 +289,9 @@ public class TableRelationService {
         }
         Map<String, Object> relation = tableService.relationDetail(field.id);
         if (relation == null || !other.tableCode.equals(relation.get("targetTableCode"))
-                || !"id".equals(relation.get("targetFieldCode"))) {
-            throw BizException.badRequest("关联维护字段必须指向 " + other.tableCode + " 表的主键 id: " + field.fieldCode);
+                || !targetField.fieldCode.equals(relation.get("targetFieldCode"))) {
+            throw BizException.badRequest("关联维护字段必须指向 " + other.tableCode + "." + targetField.fieldCode
+                    + ": " + field.fieldCode);
         }
         boolean unique = Integer.valueOf(1).equals(field.isUnique);
         if ("ONE_TO_ONE".equals(relationType) != unique) {
@@ -284,6 +307,18 @@ public class TableRelationService {
         if (occupied != null && occupied > 0) {
             throw BizException.conflict("该字段已被其他表关联使用: " + field.fieldCode);
         }
+    }
+
+    private SysDataField requireTargetField(SysDataTable table, String fieldCode) {
+        String code = SqlNames.normalizeFieldCode(fieldCode);
+        SysDataField field = tableService.fieldsOf(table.id).stream()
+                .filter(item -> item.fieldCode.equals(code)).findFirst()
+                .orElseThrow(() -> BizException.badRequest("关联目标字段不存在: " + table.tableCode + "." + code));
+        boolean unique = Integer.valueOf(1).equals(field.isUnique) || "id".equals(field.fieldCode);
+        if (!Integer.valueOf(1).equals(field.status) || !Integer.valueOf(1).equals(field.isRequired) || !unique) {
+            throw BizException.badRequest("关联目标字段必须为启用、必填且唯一: " + table.tableCode + "." + code);
+        }
+        return field;
     }
 
     private void releasePreviousManagedField(SysDataTable owner, SysDataField previous) {

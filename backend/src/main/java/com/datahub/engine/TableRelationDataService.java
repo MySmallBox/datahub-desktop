@@ -76,11 +76,13 @@ public class TableRelationDataService {
                     .filter(f -> f.id.equals(relation.ownerFieldId)).findFirst()
                     .orElseThrow(() -> BizException.conflict("表关联维护字段不存在: " + relation.id));
             if ("ONE_TO_ONE".equals(relation.relationType)) {
-                sections.add(attachList(oneToOneSection(current, currentRecord, source, target, ownerField, summary),
-                        current, currentRecord, relation, ownerField));
+                sections.add(attachList(oneToOneSection(current, currentRecord, source, target, ownerField,
+                        targetFieldCode(ownerField), summary), current, currentRecord, relation, ownerField,
+                        targetFieldCode(ownerField)));
             } else {
-                sections.add(attachList(oneToManySection(current, currentRecord, source, target, ownerField, summary),
-                        current, currentRecord, relation, ownerField));
+                sections.add(attachList(oneToManySection(current, currentRecord, source, target, ownerField,
+                        targetFieldCode(ownerField), summary), current, currentRecord, relation, ownerField,
+                        targetFieldCode(ownerField)));
             }
         }
         return Map.of("sections", sections);
@@ -88,18 +90,19 @@ public class TableRelationDataService {
 
     private Map<String, Object> oneToOneSection(SysDataTable current, Map<String, Object> currentRecord,
                                                 SysDataTable source, SysDataTable target,
-                                                SysDataField ownerField, Map<String, Object> summary) {
+                                                SysDataField ownerField, String targetFieldCode,
+                                                Map<String, Object> summary) {
         boolean outgoing = current.id.equals(source.id);
         SysDataTable relatedTable = outgoing ? target : source;
-        Object relatedId = outgoing ? currentRecord.get(ownerField.fieldCode) : currentRecord.get("id");
+        Object relatedKey = outgoing ? currentRecord.get(ownerField.fieldCode) : currentRecord.get(targetFieldCode);
         Map<String, Object> relatedRecord = null;
-        if (relatedId != null && !relatedId.toString().isBlank()) {
+        if (relatedKey != null && !relatedKey.toString().isBlank()) {
             if (outgoing) {
-                relatedRecord = findById(relatedTable, relatedId.toString());
+                relatedRecord = findByIdentifier(relatedTable, targetFieldCode, relatedKey.toString());
             } else {
                 List<Map<String, Object>> rows = jdbc.queryForList("SELECT * FROM " + SqlNames.quote(relatedTable.physicalName)
                         + " WHERE is_deleted=0 AND " + SqlNames.quote(ownerField.fieldCode)
-                        + "=? ORDER BY update_time DESC LIMIT 1", relatedId);
+                        + "=? ORDER BY update_time DESC LIMIT 1", relatedKey);
                 if (!rows.isEmpty()) {
                     relatedRecord = rows.get(0);
                 }
@@ -121,10 +124,12 @@ public class TableRelationDataService {
     @SuppressWarnings("unchecked")
     private Map<String, Object> oneToManySection(SysDataTable current, Map<String, Object> currentRecord,
                                                  SysDataTable source, SysDataTable target,
-                                                 SysDataField ownerField, Map<String, Object> summary) {
+                                                 SysDataField ownerField, String targetFieldCode,
+                                                 Map<String, Object> summary) {
         if (!current.id.equals(source.id)) {
-            Object parentId = currentRecord.get(ownerField.fieldCode);
-            Map<String, Object> parent = parentId == null ? null : findById(source, parentId.toString());
+            Object parentKey = currentRecord.get(ownerField.fieldCode);
+            Map<String, Object> parent = parentKey == null ? null
+                    : findByIdentifier(source, targetFieldCode, parentKey.toString());
             if (parent != null) {
                 relationHandler.fillDisplays(tableService.fieldsOf(source.id), List.of(parent));
             }
@@ -137,11 +142,12 @@ public class TableRelationDataService {
             return section;
         }
 
+        Object parentKey = currentRecord.get(targetFieldCode);
         String where = "is_deleted=0 AND " + SqlNames.quote(ownerField.fieldCode) + "=?";
         Long total = jdbc.queryForObject("SELECT COUNT(*) FROM " + SqlNames.quote(target.physicalName)
-                + " WHERE " + where, Long.class, currentRecord.get("id"));
+                + " WHERE " + where, Long.class, parentKey);
         List<Map<String, Object>> children = jdbc.queryForList("SELECT * FROM " + SqlNames.quote(target.physicalName)
-                + " WHERE " + where + " ORDER BY update_time DESC LIMIT ?", currentRecord.get("id"), CHILD_LIMIT + 1);
+                + " WHERE " + where + " ORDER BY update_time DESC LIMIT ?", parentKey, CHILD_LIMIT + 1);
         boolean truncated = children.size() > CHILD_LIMIT;
         if (truncated) {
             children = children.subList(0, CHILD_LIMIT);
@@ -196,16 +202,17 @@ public class TableRelationDataService {
 
     private Map<String, Object> attachList(Map<String, Object> section, SysDataTable current,
                                            Map<String, Object> currentRecord, SysTableRelation relation,
-                                           SysDataField ownerField) {
+                                           SysDataField ownerField, String targetFieldCode) {
         if (!(section.get("listConfig") instanceof Map<?, ?> config) || !listVisible(config.get("visible"))) {
             return section;
         }
         String relatedTableCode = Objects.toString(section.get("relatedTableCode"), "");
         if (relatedTableCode.isBlank()) return section;
-        boolean outgoing = current.id.equals(relation.sourceTableId);
-        Object filterValue = relatedFilterValue(relation, outgoing, currentRecord, ownerField);
+        boolean ownerOnRelated = ownerField.tableId.equals(tableService.requireTable(relatedTableCode).id);
+        Object filterValue = ownerOnRelated ? currentRecord.get(targetFieldCode)
+                : currentRecord.get(ownerField.fieldCode);
         Map<String, Object> filter = new LinkedHashMap<>();
-        filter.put("fieldCode", relatedFilterFieldCode(relation, outgoing, ownerField));
+        filter.put("fieldCode", ownerOnRelated ? ownerField.fieldCode : targetFieldCode);
         filter.put("op", "EQ");
         filter.put("value", filterValue);
         section.put("listFilter", filter);
@@ -278,7 +285,8 @@ public class TableRelationDataService {
         Map<String, Object> initial = new LinkedHashMap<>();
         Map<String, Object> initialDisplay = new LinkedHashMap<>();
         if (context.ownerOnRelated()) {
-            initial.put(context.ownerField().fieldCode, context.currentRecord().get("id"));
+            Object currentKey = context.currentRecord().get(context.targetFieldCode());
+            initial.put(context.ownerField().fieldCode, currentKey);
             Map<String, Object> relation = tableService.relationDetail(context.ownerField().id);
             List<String> displayFields = relation == null ? List.of()
                     : ((List<?>) relation.getOrDefault("displayFieldCodes", List.of())).stream()
@@ -303,12 +311,14 @@ public class TableRelationDataService {
         }
         Map<String, Object> input = values == null ? new LinkedHashMap<>() : new LinkedHashMap<>(values);
         if (context.ownerOnRelated()) {
-            input.put(context.ownerField().fieldCode, context.currentRecord().get("id"));
+            input.put(context.ownerField().fieldCode, context.currentRecord().get(context.targetFieldCode()));
             return dataService.create(context.relatedTable().tableCode, input);
         }
         Map<String, Object> created = dataService.create(context.relatedTable().tableCode, input);
+        Map<String, Object> createdRecord = dataService.get(context.relatedTable().tableCode,
+                Objects.toString(created.get("id")));
         dataService.update(context.currentTable().tableCode, id,
-                Map.of(context.ownerField().fieldCode, created.get("id")));
+                Map.of(context.ownerField().fieldCode, createdRecord.get(context.targetFieldCode())));
         return created;
     }
 
@@ -317,7 +327,7 @@ public class TableRelationDataService {
             if ("ONE_TO_ONE".equals(context.relation().relationType) && !context.outgoing()) {
                 Long count = jdbc.queryForObject("SELECT COUNT(*) FROM " + SqlNames.quote(context.relatedTable().physicalName)
                         + " WHERE is_deleted=0 AND " + SqlNames.quote(context.ownerField().fieldCode) + "=?",
-                        Long.class, context.currentRecord().get("id"));
+                        Long.class, context.currentRecord().get(context.targetFieldCode()));
                 if (count != null && count > 0) {
                     return Map.of("canCreate", false, "reason", "当前记录已有关联数据，不能重复新增");
                 }
@@ -344,31 +354,39 @@ public class TableRelationDataService {
         SysDataField ownerField = tableService.fieldsOf(ownerTable.id).stream()
                 .filter(field -> field.id.equals(relation.ownerFieldId)).findFirst()
                 .orElseThrow(() -> BizException.conflict("表关联维护字段不存在: " + relation.id));
-        Object filterValue = relatedFilterValue(relation, outgoing, currentRecord, ownerField);
-        String filterFieldCode = relatedFilterFieldCode(relation, outgoing, ownerField);
+        String targetFieldCode = targetFieldCode(ownerField);
+        boolean ownerOnRelated = ownerField.tableId.equals(relatedTable.id);
+        Object filterValue = ownerOnRelated ? currentRecord.get(targetFieldCode)
+                : currentRecord.get(ownerField.fieldCode);
+        String filterFieldCode = ownerOnRelated ? ownerField.fieldCode : targetFieldCode;
         return new RelationListContext(current, currentRecord, relation, outgoing, relatedTable, ownerField,
-                filterValue, filterFieldCode);
+                targetFieldCode, filterValue, filterFieldCode);
     }
 
-    private Object relatedFilterValue(SysTableRelation relation, boolean outgoing,
-                                      Map<String, Object> currentRecord, SysDataField ownerField) {
-        if ("ONE_TO_ONE".equals(relation.relationType)) {
-            return outgoing ? currentRecord.get(ownerField.fieldCode) : currentRecord.get("id");
+    private String targetFieldCode(SysDataField ownerField) {
+        Map<String, Object> relation = tableService.relationDetail(ownerField.id);
+        if (relation == null || relation.get("targetFieldCode") == null) {
+            throw BizException.conflict("关联维护字段未配置目标字段: " + ownerField.fieldCode);
         }
-        return outgoing ? currentRecord.get("id") : currentRecord.get(ownerField.fieldCode);
-    }
-
-    private String relatedFilterFieldCode(SysTableRelation relation, boolean outgoing, SysDataField ownerField) {
-        if ("ONE_TO_ONE".equals(relation.relationType)) return outgoing ? "id" : ownerField.fieldCode;
-        return outgoing ? ownerField.fieldCode : "id";
+        return Objects.toString(relation.get("targetFieldCode"));
     }
 
     private record RelationListContext(SysDataTable currentTable, Map<String, Object> currentRecord,
                                        SysTableRelation relation, boolean outgoing, SysDataTable relatedTable,
-                                       SysDataField ownerField, Object filterValue, String filterFieldCode) {
+                                       SysDataField ownerField, String targetFieldCode, Object filterValue,
+                                       String filterFieldCode) {
         private boolean ownerOnRelated() {
             return ownerField.tableId.equals(relatedTable.id);
         }
+    }
+
+    private Map<String, Object> findByIdentifier(SysDataTable table, String fieldCode, String value) {
+        List<Map<String, Object>> rows = jdbc.queryForList("SELECT * FROM " + SqlNames.quote(table.physicalName)
+                + " WHERE " + SqlNames.quote(fieldCode) + "=? AND is_deleted=0", value);
+        if (rows.isEmpty()) {
+            throw BizException.notFound("关联数据不存在: " + table.tableCode + "." + fieldCode + "=" + value);
+        }
+        return rows.get(0);
     }
 
     private Map<String, Object> findById(SysDataTable table, String id) {

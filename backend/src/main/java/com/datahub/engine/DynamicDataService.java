@@ -342,11 +342,13 @@ public class DynamicDataService {
                 }
             }
             if (FieldType.of(f.fieldType) == FieldType.RELATION) {
-                String targetPhysical = jdbc.queryForObject(
-                        "SELECT pt.physical_name FROM sys_data_relation r JOIN sys_data_table pt ON r.target_table_id=pt.id WHERE r.field_id=?",
-                        String.class, f.id);
-                Long n = jdbc.queryForObject("SELECT COUNT(*) FROM " + SqlNames.quote(targetPhysical)
-                        + " WHERE id=? AND is_deleted=0", Long.class, v.toString());
+                Map<String, Object> target = jdbc.queryForMap(
+                        "SELECT pt.physical_name, tf.field_code AS target_field_code FROM sys_data_relation r "
+                                + "JOIN sys_data_table pt ON r.target_table_id=pt.id "
+                                + "JOIN sys_data_field tf ON r.target_field_id=tf.id WHERE r.field_id=?", f.id);
+                Long n = jdbc.queryForObject("SELECT COUNT(*) FROM " + SqlNames.quote((String) target.get("physical_name"))
+                        + " WHERE " + SqlNames.quote((String) target.get("target_field_code"))
+                        + "=? AND is_deleted=0", Long.class, v.toString());
                 if (n == null || n == 0) {
                     throw BizException.conflict("恢复失败：" + f.fieldName + " 关联的数据已被删除");
                 }
@@ -377,17 +379,19 @@ public class DynamicDataService {
             throw BizException.badRequest("字段不是关联字段: " + fieldCode);
         }
         Map<String, Object> rel = jdbc.queryForMap(
-                "SELECT r.target_table_id, r.display_field_ids, r.search_field_ids FROM sys_data_relation r WHERE r.field_id=?", f.id);
-        String targetPhysical = jdbc.queryForObject("SELECT physical_name FROM sys_data_table WHERE id=?",
-                String.class, rel.get("target_table_id"));
+                "SELECT pt.physical_name, r.display_field_ids, r.search_field_ids, tf.field_code AS target_field_code "
+                        + "FROM sys_data_relation r JOIN sys_data_table pt ON r.target_table_id=pt.id "
+                        + "JOIN sys_data_field tf ON r.target_field_id=tf.id WHERE r.field_id=?", f.id);
+        String targetPhysical = (String) rel.get("physical_name");
+        String targetFieldCode = (String) rel.get("target_field_code");
         List<String> displayCodes = com.datahub.common.JsonUtil.toStringList((String) rel.get("display_field_ids"));
         List<String> searchCodes = com.datahub.common.JsonUtil.toStringList((String) rel.get("search_field_ids"));
         if (searchCodes.isEmpty()) {
             searchCodes = displayCodes;
         }
         String displayCols = displayCodes.stream().map(SqlNames::quote).reduce((a, b) -> a + "," + b).orElseThrow();
-        StringBuilder sql = new StringBuilder("SELECT id, " + displayCols + " FROM "
-                + SqlNames.quote(targetPhysical) + " WHERE is_deleted=0");
+        StringBuilder sql = new StringBuilder("SELECT ").append(SqlNames.quote(targetFieldCode)).append(", ")
+                .append(displayCols).append(" FROM ").append(SqlNames.quote(targetPhysical)).append(" WHERE is_deleted=0");
         List<Object> params = new ArrayList<>();
         if (keyword != null && !keyword.isBlank()) {
             String escaped = "%" + escapeLike(keyword.trim()) + "%";
@@ -402,7 +406,8 @@ public class DynamicDataService {
         List<Map<String, Object>> rows = jdbc.queryForList(sql.toString(), params.toArray());
         List<Map<String, Object>> result = new ArrayList<>();
         for (Map<String, Object> row : rows) {
-            result.add(Map.of("id", row.get("id"), "display", RelationHandler.joinDisplay(row, displayCodes)));
+            result.add(Map.of("id", String.valueOf(row.get(targetFieldCode)), "display",
+                    RelationHandler.joinDisplay(row, displayCodes)));
         }
         return result;
     }

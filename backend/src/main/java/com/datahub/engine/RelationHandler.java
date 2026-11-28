@@ -28,19 +28,29 @@ public class RelationHandler {
         if (!visited.add(targetTable.id + ":" + targetId)) {
             return;
         }
+        List<Map<String, Object>> targetRows = jdbc.queryForList("SELECT * FROM " + SqlNames.quote(targetTable.physicalName)
+                + " WHERE id=?", targetId);
+        if (targetRows.isEmpty()) {
+            throw BizException.notFound("数据不存在: " + targetId);
+        }
+        Map<String, Object> targetRecord = targetRows.get(0);
         List<Map<String, Object>> refs = jdbc.queryForList(
-                "SELECT r.on_delete, f.field_code, f.is_required, t.physical_name, t.table_code, t.id AS table_id " +
-                        "FROM sys_data_relation r " +
-                        "JOIN sys_data_field f ON r.field_id = f.id " +
-                        "JOIN sys_data_table t ON f.table_id = t.id " +
-                        "WHERE r.target_table_id = ?", targetTable.id);
+                "SELECT r.on_delete, f.field_code, tf.field_code AS target_field_code, f.is_required, "
+                        + "t.physical_name, t.table_code, t.id AS table_id "
+                        + "FROM sys_data_relation r "
+                        + "JOIN sys_data_field f ON r.field_id = f.id "
+                        + "JOIN sys_data_field tf ON r.target_field_id = tf.id "
+                        + "JOIN sys_data_table t ON f.table_id = t.id "
+                        + "WHERE r.target_table_id = ?", targetTable.id);
         for (Map<String, Object> ref : refs) {
             String physical = (String) ref.get("physical_name");
             String fieldCode = (String) ref.get("field_code");
+            String targetFieldCode = (String) ref.get("target_field_code");
+            Object targetValue = targetRecord.get(targetFieldCode);
             String strategy = (String) ref.get("on_delete");
             String col = SqlNames.quote(fieldCode);
             Long count = jdbc.queryForObject("SELECT COUNT(*) FROM " + SqlNames.quote(physical)
-                    + " WHERE is_deleted=0 AND " + col + " = ?", Long.class, targetId);
+                    + " WHERE is_deleted=0 AND " + col + " = ?", Long.class, targetValue);
             long n = count == null ? 0 : count;
             if (n == 0) {
                 continue;
@@ -53,13 +63,13 @@ public class RelationHandler {
                         throw BizException.conflict("引用字段 " + fieldCode + " 为必填，无法置空，禁止删除");
                     }
                     jdbc.update("UPDATE " + SqlNames.quote(physical) + " SET " + col + " = NULL, update_time=? " +
-                            "WHERE is_deleted=0 AND " + col + " = ?", Ids.now(), targetId);
+                            "WHERE is_deleted=0 AND " + col + " = ?", Ids.now(), targetValue);
                 }
                 case "CASCADE" -> {
                     List<String> ids = jdbc.queryForList("SELECT id FROM " + SqlNames.quote(physical)
-                            + " WHERE is_deleted=0 AND " + col + " = ?", String.class, targetId);
+                            + " WHERE is_deleted=0 AND " + col + " = ?", String.class, targetValue);
                     jdbc.update("UPDATE " + SqlNames.quote(physical) + " SET is_deleted=1, update_time=? " +
-                            "WHERE is_deleted=0 AND " + col + " = ?", Ids.now(), targetId);
+                            "WHERE is_deleted=0 AND " + col + " = ?", Ids.now(), targetValue);
                     SysDataTable srcTable = new SysDataTable();
                     srcTable.id = (String) ref.get("table_id");
                     srcTable.physicalName = physical;
@@ -102,30 +112,32 @@ public class RelationHandler {
 
     private void fillRelationDisplay(SysDataField f, List<Map<String, Object>> records) {
         Map<String, Object> rel = jdbc.queryForMap(
-                "SELECT r.target_table_id, r.display_field_ids, r.list_field_ids FROM sys_data_relation r WHERE r.field_id=?",
+                "SELECT r.target_table_id, r.display_field_ids, tf.field_code AS target_field_code "
+                        + "FROM sys_data_relation r JOIN sys_data_field tf ON r.target_field_id=tf.id WHERE r.field_id=?",
                 f.id);
         String targetTableId = (String) rel.get("target_table_id");
+        String targetFieldCode = (String) rel.get("target_field_code");
         List<String> displayCodes = com.datahub.common.JsonUtil.toStringList((String) rel.get("display_field_ids"));
         String targetPhysical = jdbc.queryForObject("SELECT physical_name FROM sys_data_table WHERE id=?",
                 String.class, targetTableId);
-        Set<String> ids = new LinkedHashSet<>();
+        Set<String> values = new LinkedHashSet<>();
         for (Map<String, Object> record : records) {
             Object v = record.get(f.fieldCode);
             if (v != null && !v.toString().isBlank()) {
-                ids.add(v.toString());
+                values.add(v.toString());
             }
         }
-        if (ids.isEmpty()) {
+        if (values.isEmpty()) {
             return;
         }
         String cols = displayCodes.stream().map(SqlNames::quote).reduce((a, b) -> a + "," + b).orElseThrow();
-        String placeholders = String.join(",", Collections.nCopies(ids.size(), "?"));
-        List<Map<String, Object>> targets = jdbc.queryForList("SELECT id, " + cols
+        String placeholders = String.join(",", Collections.nCopies(values.size(), "?"));
+        List<Map<String, Object>> targets = jdbc.queryForList("SELECT " + SqlNames.quote(targetFieldCode) + ", " + cols
                 + " FROM " + SqlNames.quote(targetPhysical)
-                + " WHERE id IN (" + placeholders + ")", ids.toArray());
+                + " WHERE " + SqlNames.quote(targetFieldCode) + " IN (" + placeholders + ")", values.toArray());
         Map<String, String> displayMap = new HashMap<>();
         for (Map<String, Object> t : targets) {
-            displayMap.put((String) t.get("id"), joinDisplay(t, displayCodes));
+            displayMap.put(String.valueOf(t.get(targetFieldCode)), joinDisplay(t, displayCodes));
         }
         for (Map<String, Object> record : records) {
             Object v = record.get(f.fieldCode);

@@ -320,17 +320,19 @@ public class ReportService {
             String type = null;
             Map<String, Object> relInfo = null;
             List<Map<String, Object>> refs = jdbc.queryForList(
-                    "SELECT f.field_type, r.target_table_id, r.display_field_ids FROM sys_data_field f " +
-                            "LEFT JOIN sys_data_relation r ON r.field_id = f.id WHERE f.field_code=? LIMIT 1", fc);
+                    "SELECT f.field_type, pt.physical_name, r.display_field_ids, tf.field_code AS target_field_code "
+                            + "FROM sys_data_field f LEFT JOIN sys_data_relation r ON r.field_id = f.id "
+                            + "LEFT JOIN sys_data_table pt ON r.target_table_id=pt.id "
+                            + "LEFT JOIN sys_data_field tf ON r.target_field_id=tf.id WHERE f.field_code=? LIMIT 1", fc);
             if (refs.isEmpty()) {
                 continue;
             }
             type = (String) refs.get(0).get("field_type");
-            if (!"RELATION".equals(type) || refs.get(0).get("target_table_id") == null) {
+            if (!"RELATION".equals(type) || refs.get(0).get("physical_name") == null) {
                 continue;
             }
-            String targetPhysical = jdbc.queryForObject("SELECT physical_name FROM sys_data_table WHERE id=?",
-                    String.class, refs.get(0).get("target_table_id"));
+            String targetPhysical = (String) refs.get(0).get("physical_name");
+            String targetFieldCode = (String) refs.get(0).get("target_field_code");
             List<String> displayCodes = JsonUtil.toStringList((String) refs.get(0).get("display_field_ids"));
             String displayCols = displayCodes.stream().map(SqlNames::quote).reduce((a, b) -> a + "," + b).orElseThrow();
             String alias = "g" + i;
@@ -346,9 +348,11 @@ public class ReportService {
             }
             String placeholders = String.join(",", Collections.nCopies(ids.size(), "?"));
             Map<String, String> displayMap = new HashMap<>();
-            for (Map<String, Object> t : jdbc.queryForList("SELECT id, " + displayCols
-                    + " FROM " + SqlNames.quote(targetPhysical) + " WHERE id IN (" + placeholders + ")", ids.toArray())) {
-                displayMap.put((String) t.get("id"), com.datahub.engine.RelationHandler.joinDisplay(t, displayCodes));
+            for (Map<String, Object> t : jdbc.queryForList("SELECT " + SqlNames.quote(targetFieldCode) + ", "
+                    + displayCols + " FROM " + SqlNames.quote(targetPhysical) + " WHERE "
+                    + SqlNames.quote(targetFieldCode) + " IN (" + placeholders + ")", ids.toArray())) {
+                displayMap.put(String.valueOf(t.get(targetFieldCode)),
+                        com.datahub.engine.RelationHandler.joinDisplay(t, displayCodes));
             }
             for (Map<String, Object> row : rows) {
                 Object v = row.get(alias);
