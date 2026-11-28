@@ -12,6 +12,12 @@ import com.datahub.view.SqlSafetyValidator;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.Statement;
+import net.sf.jsqlparser.statement.select.LateralSubSelect;
+import net.sf.jsqlparser.statement.select.ParenthesedSelect;
+import net.sf.jsqlparser.statement.select.Select;
+import net.sf.jsqlparser.statement.select.SelectVisitor;
+import net.sf.jsqlparser.statement.select.SetOperationList;
+import net.sf.jsqlparser.statement.select.WithItem;
 import net.sf.jsqlparser.util.TablesNamesFinder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -19,8 +25,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -192,32 +200,37 @@ public class AppPackageService {
         Map<String, String> menuCodes = resolveCodes(data, "sys_menu", "menu_code", "菜单", conflict,
                 existingValues("sys_menu", "menu_code"), conflicts, renames, true);
 
-        Set<String> physicalNames = new HashSet<>(jdbc.queryForList(
-                "SELECT name FROM sqlite_master WHERE type='table'", String.class));
+        Set<String> physicalNames = new HashSet<>();
+        jdbc.queryForList("SELECT name FROM sqlite_master WHERE type='table'", String.class)
+                .forEach(name -> physicalNames.add(SqlNames.normalizeIdentifier(name)));
         Map<String, String> physicalTableCodes = new HashMap<>();
         jdbc.queryForList("SELECT table_code, physical_name FROM sys_data_table")
-                .forEach(row -> physicalTableCodes.put(string(row, "physical_name"), string(row, "table_code")));
+                .forEach(row -> physicalTableCodes.put(
+                        SqlNames.normalizeIdentifier(string(row, "physical_name")), string(row, "table_code")));
         Set<String> packagePhysicalNames = new HashSet<>();
         for (Map<String, Object> table : data.tables().get("sys_data_table")) {
             String oldCode = string(table, "table_code");
             String newCode = tableCodes.get(oldCode);
             String physicalName = SqlNames.physicalTableName(newCode);
-            if (!packagePhysicalNames.add(physicalName)) {
+            String normalizedName = SqlNames.normalizeIdentifier(physicalName);
+            if (!packagePhysicalNames.add(normalizedName)) {
                 throw BizException.badRequest("物理表名冲突: " + physicalName);
             }
-            if (physicalNames.contains(physicalName)) {
+            if (physicalNames.contains(normalizedName)) {
                 boolean previewingExistingTable = allowConflicts && oldCode.equals(newCode)
-                        && oldCode.equals(physicalTableCodes.get(physicalName));
+                        && oldCode.equals(physicalTableCodes.get(normalizedName));
                 if (!previewingExistingTable) throw BizException.badRequest("物理表名冲突: " + physicalName);
             } else {
-                physicalNames.add(physicalName);
+                physicalNames.add(normalizedName);
             }
         }
 
-        Set<String> sqliteIndexNames = new HashSet<>(jdbc.queryForList(
-                "SELECT name FROM sqlite_master WHERE type='index' AND name IS NOT NULL", String.class));
+        Set<String> sqliteIndexNames = new HashSet<>();
+        jdbc.queryForList("SELECT name FROM sqlite_master WHERE type='index' AND name IS NOT NULL", String.class)
+                .forEach(name -> sqliteIndexNames.add(SqlNames.normalizeIdentifier(name)));
         Set<String> indexNames = new HashSet<>(sqliteIndexNames);
-        indexNames.addAll(existingValues("sys_data_index", "index_name"));
+        existingValues("sys_data_index", "index_name")
+                .forEach(name -> indexNames.add(SqlNames.normalizeIdentifier(name)));
         for (Map<String, Object> table : data.tables().get("sys_data_table")) {
             String tableId = string(table, "id");
             String oldCode = string(table, "table_code");
@@ -227,9 +240,10 @@ public class AppPackageService {
                 if (tableId.equals(field.get("table_id")) && Integer.valueOf(1).equals(number(field.get("is_unique")))
                         && Integer.valueOf(0).equals(number(field.get("is_system")))) {
                     String automaticName = ddl.fieldIndexName(physicalName, string(field, "field_code"));
+                    String normalizedName = SqlNames.normalizeIdentifier(automaticName);
                     boolean previewingExistingIndex = allowConflicts && oldCode.equals(newCode)
-                            && sqliteIndexNames.contains(automaticName);
-                    if (!previewingExistingIndex && !indexNames.add(automaticName)) {
+                            && sqliteIndexNames.contains(normalizedName);
+                    if (!previewingExistingIndex && !indexNames.add(normalizedName)) {
                         throw BizException.badRequest("自动唯一索引名冲突: " + automaticName);
                     }
                 }
@@ -295,18 +309,19 @@ public class AppPackageService {
         Set<String> packageNames = new HashSet<>();
         for (Map<String, Object> row : data.tables().get("sys_data_index")) {
             String original = string(row, "index_name");
-            if (!packageNames.add(original)) {
+            String normalized = SqlNames.normalizeIdentifier(original);
+            if (!packageNames.add(normalized)) {
                 throw BizException.badRequest("应用包包含重复索引名: " + original);
             }
             String target = original;
-            if (reserved.contains(target)) {
+            if (reserved.contains(normalized)) {
                 addConflict(conflicts, "索引", original, conflict);
                 if ("RENAME".equals(conflict)) {
                     target = allocate(original, reserved, 120, false);
                     renames.put("索引:" + original, target);
                 }
             }
-            reserved.add(target);
+            reserved.add(SqlNames.normalizeIdentifier(target));
             result.put(original, target);
         }
         return result;
@@ -450,21 +465,129 @@ public class AppPackageService {
     private String remapSql(String sql, Map<String, String> tableCodes) {
         Map<String, String> physicalNames = new HashMap<>();
         tableCodes.forEach((oldCode, newCode) -> physicalNames.put(
-                SqlNames.physicalTableName(oldCode), SqlNames.physicalTableName(newCode)));
+                SqlNames.normalizeIdentifier(SqlNames.physicalTableName(oldCode)),
+                SqlNames.physicalTableName(newCode)));
         try {
             Statement statement = CCJSqlParserUtil.parseStatements(sql).get(0);
-            new TablesNamesFinder() {
-                @Override
-                public void visit(Table table) {
-                    String name = table.getName().replace("\"", "");
-                    String replacement = physicalNames.get(name.toLowerCase(Locale.ROOT));
-                    if (replacement != null) table.setName(replacement);
-                    super.visit(table);
-                }
-            }.getTableList(statement);
+            if (!(statement instanceof Select select)) {
+                throw new IllegalArgumentException("视图 SQL 必须是 SELECT");
+            }
+            new PhysicalTableRemapper(physicalNames).remap(select);
             return statement.toString();
         } catch (Exception e) {
             throw new IllegalStateException("应用包视图表名重映射失败", e);
+        }
+    }
+
+    private static final class PhysicalTableRemapper extends TablesNamesFinder {
+        private final Map<String, String> physicalNames;
+        private final Deque<Set<String>> cteScopes = new ArrayDeque<>();
+
+        private PhysicalTableRemapper(Map<String, String> physicalNames) {
+            this.physicalNames = physicalNames;
+            init(true);
+        }
+
+        private void remap(Select select) {
+            visit(select);
+        }
+
+        @Override
+        public void visit(Select select) {
+            pushScope();
+            try {
+                select.accept((SelectVisitor) this);
+            } finally {
+                cteScopes.pop();
+            }
+        }
+
+        @Override
+        public void visit(WithItem item) {
+            Set<String> outerScope = currentScope();
+            String alias = SqlNames.normalizeIdentifier(item.getAlias().getName());
+            pushScope();
+            try {
+                if (item.isRecursive()) currentScope().add(alias);
+                item.getSelect().accept((SelectVisitor) this);
+            } finally {
+                cteScopes.pop();
+            }
+            outerScope.add(alias);
+        }
+
+        @Override
+        public void visit(ParenthesedSelect select) {
+            pushScope();
+            try {
+                super.visit(select);
+            } finally {
+                cteScopes.pop();
+            }
+        }
+
+        @Override
+        public void visit(SetOperationList select) {
+            pushScope();
+            try {
+                if (select.getWithItemsList() != null) {
+                    for (WithItem item : select.getWithItemsList()) item.accept((SelectVisitor) this);
+                }
+                for (Select branch : select.getSelects()) {
+                    pushScope();
+                    try {
+                        branch.accept((SelectVisitor) this);
+                    } finally {
+                        cteScopes.pop();
+                    }
+                }
+            } finally {
+                cteScopes.pop();
+            }
+        }
+
+        @Override
+        public void visit(LateralSubSelect select) {
+            pushScope();
+            try {
+                super.visit(select);
+            } finally {
+                cteScopes.pop();
+            }
+        }
+
+        @Override
+        public void visit(Table table) {
+            String name = SqlNames.normalizeIdentifier(table.getName());
+            String databaseName = table.getDatabase() == null ? null : table.getDatabase().getDatabaseName();
+            boolean qualified = hasText(table.getSchemaName()) || hasText(databaseName);
+            if (!qualified && isCte(name)) {
+                super.visit(table);
+                return;
+            }
+            String replacement = physicalNames.get(name);
+            if (replacement != null) table.setName(replacement);
+            super.visit(table);
+        }
+
+        private boolean isCte(String name) {
+            for (Set<String> scope : cteScopes) {
+                if (scope.contains(name)) return true;
+            }
+            return false;
+        }
+
+        private void pushScope() {
+            Set<String> scope = cteScopes.isEmpty() ? new HashSet<>() : new HashSet<>(currentScope());
+            cteScopes.push(scope);
+        }
+
+        private Set<String> currentScope() {
+            return cteScopes.peek();
+        }
+
+        private static boolean hasText(String value) {
+            return value != null && !value.isBlank();
         }
     }
 
@@ -631,9 +754,16 @@ public class AppPackageService {
             }
         }
         for (Map<String, Object> button : data.tables().get("sys_table_button")) {
-            if (!tables.containsKey(string(button, "table_id"))
+            String tableId = string(button, "table_id");
+            String action = sourceString(button, "action");
+            String detailCode = sourceString(button, "detail_code");
+            boolean invalidDetail = "DETAIL".equals(action) && (detailCode == null
+                    || !validLayoutCode(detailCode, true)
+                    || !"DEFAULT".equals(detailCode) && !detailCodes.contains(tableId + ":" + detailCode));
+            if (!tables.containsKey(tableId)
                     || !List.of("TOP", "ROW").contains(string(button, "zone"))
-                    || !validLayoutCode(string(button, "list_code"), true)) {
+                    || !validLayoutCode(string(button, "list_code"), true)
+                    || invalidDetail) {
                 throw BizException.badRequest("按钮配置不合法");
             }
         }
@@ -819,8 +949,9 @@ public class AppPackageService {
             String suffix = "_" + i;
             String stem = base.substring(0, Math.min(base.length(), maxLength - suffix.length()));
             String candidate = stem + suffix;
-            if (upper) candidate = candidate.toUpperCase();
-            if (!reserved.contains(candidate)) return candidate;
+            if (upper) candidate = candidate.toUpperCase(Locale.ROOT);
+            String normalized = upper ? candidate : SqlNames.normalizeIdentifier(candidate);
+            if (!reserved.contains(normalized)) return candidate;
         }
     }
 

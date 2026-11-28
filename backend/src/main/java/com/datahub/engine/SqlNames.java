@@ -2,6 +2,7 @@ package com.datahub.engine;
 
 import com.datahub.common.BizException;
 
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -52,6 +53,23 @@ public final class SqlNames {
 
     public static String physicalTableName(String tableCode) {
         return "data_" + tableCode.toLowerCase();
+    }
+
+    public static String normalizeIdentifier(String identifier) {
+        if (identifier == null) return null;
+        String value = identifier.trim();
+        if (value.length() >= 2) {
+            char first = value.charAt(0);
+            char last = value.charAt(value.length() - 1);
+            if (first == '"' && last == '"') {
+                value = value.substring(1, value.length() - 1).replace("\"\"", "\"");
+            } else if (first == '`' && last == '`') {
+                value = value.substring(1, value.length() - 1).replace("``", "`");
+            } else if (first == '[' && last == ']') {
+                value = value.substring(1, value.length() - 1);
+            }
+        }
+        return value.toLowerCase(Locale.ROOT);
     }
 
     public static String quote(String identifier) {

@@ -7,6 +7,7 @@ import com.datahub.filter.SavedFilterService;
 import com.datahub.layout.ButtonService;
 import com.datahub.layout.LayoutService;
 import com.datahub.menu.MenuService;
+import com.datahub.metadata.DataIndexService;
 import com.datahub.metadata.DataTableService;
 import com.datahub.metadata.dto.TableDtos.CreateTableRequest;
 import com.datahub.metadata.dto.TableDtos.FieldRequest;
@@ -27,6 +28,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -51,6 +53,8 @@ class AppPackageTests {
     BuiltinTemplateService templates;
     @Autowired
     DataTableService tableService;
+    @Autowired
+    DataIndexService dataIndexService;
     @Autowired
     LayoutService layoutService;
     @Autowired
@@ -208,8 +212,9 @@ class AppPackageTests {
 
         var view = viewService.create(Map.of(
                 "viewName", "应用包视图", "viewCode", "APPVIEW",
-                "sqlText", "SELECT id AS row_id, name, state FROM data_appmeta "
-                        + "WHERE is_deleted=0 AND name <> 'data_appmeta'"));
+                "sqlText", "WITH data_appmeta AS ("
+                        + "SELECT id, name, state FROM main.`data_appmeta` WHERE is_deleted=0"
+                        + ") SELECT id AS row_id, name, state FROM data_appmeta WHERE name <> 'data_appmeta'"));
         viewService.detectFields("APPVIEW");
         viewService.saveMapping("APPVIEW", Map.of(
                 "targetTableCode", "APPMETA", "pkFieldCode", "row_id",
@@ -243,9 +248,13 @@ class AppPackageTests {
         assertEquals("APPDICT_2", JsonUtil.toMap(fieldConfig).get("dictCode"));
         String viewSql = jdbc.queryForObject(
                 "SELECT sql_text FROM sys_view WHERE id=?", String.class, importedViewId);
-        assertTrue(viewSql.contains("data_appmeta_3"), viewSql);
+        assertTrue(viewSql.contains("WITH data_appmeta AS"), viewSql);
+        assertFalse(viewSql.contains("WITH data_appmeta_3 AS"), viewSql);
+        assertTrue(viewSql.contains("FROM main.data_appmeta_3"), viewSql);
+        assertTrue(viewSql.contains("SELECT id AS row_id, name, state FROM data_appmeta WHERE"), viewSql);
         assertFalse(viewSql.contains("data_appmeta_3_3"), viewSql);
         assertTrue(viewSql.contains("'data_appmeta'"), viewSql);
+        assertEquals(3, viewService.detectFields("APPVIEW_2").size());
         assertEquals(1, count("sys_data_table", "table_code='APPMETA_2_2'"));
         String importedRelationTableId = jdbc.queryForObject(
                 "SELECT id FROM sys_data_table WHERE table_code='APPMETA_2_2'", String.class);
@@ -263,6 +272,50 @@ class AppPackageTests {
                 "SELECT target_id FROM sys_menu WHERE menu_code='APPMENU_2'", String.class));
         assertEquals(1, count("sys_saved_filter", "table_id='" + importedTableId + "'"));
         assertTrue(jdbc.queryForList("PRAGMA foreign_key_check").isEmpty());
+    }
+
+    @Test
+    @Order(4)
+    void indexNameConflictsAreCaseInsensitive() {
+        var request = new com.datahub.metadata.dto.TableDtos.IndexRequest();
+        request.fieldCodes = List.of("name");
+        request.unique = false;
+        request.confirm = true;
+        dataIndexService.create("APPMETA_3", request);
+        String tableId = jdbc.queryForObject(
+                "SELECT id FROM sys_data_table WHERE table_code='APPMETA_3'", String.class);
+        String indexName = jdbc.queryForObject(
+                "SELECT index_name FROM sys_data_index WHERE table_id=? ORDER BY create_time DESC LIMIT 1",
+                String.class, tableId);
+        byte[] exported = appPackages.export();
+        AppPackageCodec.PackageData data = AppPackageCodec.read(
+                new MockMultipartFile("file", "index.dhapp", null, exported));
+        String upperName = indexName.toUpperCase(Locale.ROOT);
+        data.tables().get("sys_data_index").stream()
+                .filter(row -> indexName.equals(row.get("index_name")))
+                .findFirst().orElseThrow()
+                .put("index_name", upperName);
+
+        Map<String, Object> imported = appPackages.importData(data, "RENAME");
+
+        assertTrue(((Map<?, ?>) imported.get("renames")).containsKey("索引:" + upperName));
+        assertEquals(1, count("sys_data_index", "index_name='" + upperName + "_2'"));
+    }
+
+    @Test
+    @Order(5)
+    void detailButtonsMustReferenceLayoutsOnTheSameTable() {
+        byte[] exported = appPackages.export();
+        AppPackageCodec.PackageData data = AppPackageCodec.read(
+                new MockMultipartFile("file", "button.dhapp", null, exported));
+        String customerId = jdbc.queryForObject(
+                "SELECT id FROM sys_data_table WHERE table_code='CUSTOMER'", String.class);
+        data.tables().get("sys_table_button").stream()
+                .filter(row -> "DETAIL".equals(row.get("action")) && customerId.equals(row.get("table_id")))
+                .findFirst().orElseThrow()
+                .put("detail_code", "brief");
+
+        assertThrows(BizException.class, () -> appPackages.importData(data, "RENAME"));
     }
 
     private void createButtonTable() {

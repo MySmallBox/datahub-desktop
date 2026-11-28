@@ -1,6 +1,7 @@
 package com.datahub.view;
 
 import com.datahub.common.BizException;
+import com.datahub.engine.SqlNames;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.Statement;
@@ -22,7 +23,7 @@ public class SqlSafetyValidator {
         if (sql == null || sql.isBlank()) {
             throw BizException.badRequest("SQL 不能为空");
         }
-        String lower = sql.toLowerCase();
+        String lower = sql.toLowerCase(Locale.ROOT);
         if (lower.contains("load_extension") || lower.contains("attach ") || lower.contains("pragma")) {
             throw BizException.forbidden("SQL 包含禁止的函数或命令");
         }
@@ -51,7 +52,7 @@ public class SqlSafetyValidator {
 
             private boolean isBlocked(String raw) {
                 if (raw == null) return false;
-                String name = raw.replace("\"", "").toLowerCase(Locale.ROOT);
+                String name = SqlNames.normalizeIdentifier(raw);
                 return BLOCKED_TABLES.contains(name) || name.startsWith("sqlite_") || name.startsWith("sys_");
             }
         }.getTableList(stmt);

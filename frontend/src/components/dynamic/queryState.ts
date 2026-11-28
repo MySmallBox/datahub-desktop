@@ -1,0 +1,48 @@
+export type QueryItem = {
+  fieldCode: string
+  queryOperator?: string
+}
+
+export type QueryCondition = {
+  fieldCode: string
+  op?: string
+  value?: any
+}
+
+function matches(item: QueryItem, condition: QueryCondition) {
+  return item.fieldCode === condition.fieldCode
+    && (item.queryOperator || 'EQ') === (condition.op || 'EQ')
+}
+
+export function restoreQuery(request: any, items: QueryItem[]) {
+  const values: Record<string, any> = {}
+  const hiddenConditions: QueryCondition[] = []
+  for (const condition of request?.conditions || []) {
+    if (!items.some(item => matches(item, condition))) {
+      hiddenConditions.push({ ...condition })
+      continue
+    }
+    const op = condition.op || 'EQ'
+    if (op === 'BETWEEN') {
+      values[condition.fieldCode] = Array.isArray(condition.value)
+        ? [...condition.value]
+        : [condition.value ?? '', '']
+    } else if (op === 'IN') {
+      values[condition.fieldCode] = Array.isArray(condition.value)
+        ? condition.value.join(', ')
+        : String(condition.value ?? '')
+    } else {
+      values[condition.fieldCode] = condition.value ?? true
+    }
+  }
+  return {
+    values,
+    hiddenConditions,
+    keyword: request?.keyword || '',
+    sorts: [...(request?.sorts || [])]
+  }
+}
+
+export function unrepresentedConditions(conditions: QueryCondition[], items: QueryItem[]) {
+  return conditions.filter(condition => !items.some(item => matches(item, condition)))
+}

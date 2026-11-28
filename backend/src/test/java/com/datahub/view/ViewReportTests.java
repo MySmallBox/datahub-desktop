@@ -103,6 +103,9 @@ class ViewReportTests {
         assertThrows(BizException.class, () -> safety.validate("SELECT * FROM main.sys_data_table"));
         assertThrows(BizException.class, () -> safety.validate("SELECT * FROM \"main\".\"sys_data_table\""));
         assertThrows(BizException.class, () -> safety.validate("SELECT * FROM main.\"sqlite_master\""));
+        assertThrows(BizException.class, () -> safety.validate("SELECT * FROM `sys_data_table`"));
+        assertThrows(BizException.class, () -> safety.validate("SELECT * FROM [sqlite_master]"));
+        assertThrows(BizException.class, () -> safety.validate("SELECT * FROM `main`.`sys_data_table`"));
         assertThrows(BizException.class, () -> safety.validate("UPDATE data_vrcust SET cname='x'"));
         safety.validate("SELECT cname FROM data_vrcust WHERE cname LIKE '%A%'");
     }

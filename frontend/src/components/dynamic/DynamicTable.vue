@@ -52,6 +52,13 @@
           </el-button>
         </el-form-item>
       </el-form>
+      <div v-if="activeHiddenConditions.length" class="hidden-query-conditions">
+        <span>已应用未显示字段条件：</span>
+        <el-tag v-for="condition in activeHiddenConditions" :key="`${condition.fieldCode}:${condition.op || 'EQ'}`" size="small">
+          {{ condition.fieldCode }} {{ condition.op || 'EQ' }}
+        </el-tag>
+        <el-button link type="primary" size="small" @click="clearHiddenConditions">清除</el-button>
+      </div>
     </el-card>
 
     <el-card class="table-card">
@@ -143,6 +150,7 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import DynamicField from './DynamicField.vue'
 import FileValue from './FileValue.vue'
+import { restoreQuery, unrepresentedConditions, type QueryCondition } from './queryState'
 import { dataApi, fileApi } from '@/api/meta'
 
 const props = defineProps<{
@@ -169,6 +177,7 @@ const selection = ref<any[]>([])
 const keyword = ref('')
 const expanded = ref(false)
 const queryValues = reactive<Record<string, any>>({})
+const hiddenConditions = ref<QueryCondition[]>([])
 const sorts = ref<any[]>([])
 const fileNames = reactive<Record<string, string>>({})
 let fileRequestVersion = 0
@@ -177,6 +186,7 @@ const queryItems = computed(() =>
   (props.layout.items || []).filter((i: any) => i.isQuery)
     .sort((a: any, b: any) => a.querySortNo - b.querySortNo))
 const shownQueryItems = computed(() => expanded.value ? queryItems.value : queryItems.value.slice(0, 3))
+const activeHiddenConditions = computed(() => unrepresentedConditions(hiddenConditions.value, queryItems.value))
 const visibleColumns = computed(() =>
   (props.layout.items || []).filter((i: any) => i.visible).sort((a: any, b: any) => a.sortNo - b.sortNo))
 const topButtons = computed(() => (props.layout.buttonConfig?.top || []).filter((b: any) => b.enabled !== false))
@@ -276,6 +286,7 @@ async function loadFileNames(rows: any[]) {
 
 function buildRequest(): any {
   const conditions: any[] = [...(props.extraConditions || [])]
+  conditions.push(...activeHiddenConditions.value.map(condition => ({ ...condition })))
   for (const item of queryItems.value) {
     const op = item.queryOperator || 'EQ'
     let value = queryValues[item.fieldCode]
@@ -328,22 +339,24 @@ function doQuery() {
 
 function doReset() {
   Object.keys(queryValues).forEach(k => delete queryValues[k])
+  hiddenConditions.value = []
   keyword.value = ''
   sorts.value = []
   doQuery()
 }
 
+function clearHiddenConditions() {
+  hiddenConditions.value = []
+  doQuery()
+}
+
 function applyRequest(request: any) {
+  const restored = restoreQuery(request, queryItems.value)
   Object.keys(queryValues).forEach(k => delete queryValues[k])
-  for (const condition of request?.conditions || []) {
-    const item = queryItems.value.find((entry: any) => entry.fieldCode === condition.fieldCode)
-    if (!item) continue
-    if (condition.op === 'BETWEEN') queryValues[condition.fieldCode] = [...(condition.value || [])]
-    else if (condition.op === 'IN') queryValues[condition.fieldCode] = (condition.value || []).join(', ')
-    else queryValues[condition.fieldCode] = condition.value ?? true
-  }
-  keyword.value = request?.keyword || ''
-  sorts.value = [...(request?.sorts || [])]
+  Object.assign(queryValues, restored.values)
+  hiddenConditions.value = restored.hiddenConditions
+  keyword.value = restored.keyword
+  sorts.value = restored.sorts
   expanded.value = (request?.conditions || []).length > 3
   page.value = 1
   load()
@@ -384,6 +397,7 @@ defineExpose({ reload: load, buildRequest, applyRequest })
 .toolbar { display: flex; justify-content: space-between; align-items: center; }
 .query-card :deep(.el-card__body) { padding: 12px 12px 0; }
 .query-card :deep(.el-form-item) { margin-bottom: 12px; margin-right: 12px; }
+.hidden-query-conditions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; color: #909399; font-size: 12px; }
 .query-card :deep(.el-input__wrapper), .query-card :deep(.el-select__wrapper) { height: 28px; min-height: 28px; }
 .table-card { margin-top: 12px; }
 .data-table { margin-top: 12px; }

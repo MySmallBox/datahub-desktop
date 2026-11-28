@@ -436,9 +436,8 @@ async function saveCurrentFilter() {
 }
 
 function applySavedFilter(id: string) {
-  if (!id) return
-  const filter = savedFilters.value.find((item: any) => item.id === id)
-  if (filter) tableRef.value?.applyRequest(filter.query)
+  const filter = id ? savedFilters.value.find((item: any) => item.id === id) : null
+  tableRef.value?.applyRequest(filter?.query || {})
 }
 
 async function deleteSavedFilter() {
@@ -447,6 +446,7 @@ async function deleteSavedFilter() {
   await dataApi.deleteFilter(code.value, activeFilterId.value)
   savedFilters.value = await dataApi.filters(code.value)
   activeFilterId.value = ''
+  tableRef.value?.applyRequest({})
   ElMessage.success('筛选方案已删除')
 }
 
