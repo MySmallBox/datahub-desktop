@@ -40,11 +40,6 @@
           <el-button size="small" type="primary" :loading="detailDesignerRef?.saving"
                      @click="detailDesignerRef?.save()">保存详情布局</el-button>
         </template>
-        <template v-else-if="tab === 'buttons'">
-          <el-button size="small" type="primary" plain @click="buttonPanelRef?.openCustom()">新建自定义按钮</el-button>
-          <el-button size="small" type="primary" :loading="buttonPanelRef?.saving"
-                     @click="buttonPanelRef?.saveButtons()">保存按钮配置</el-button>
-        </template>
         <template v-else-if="tab === 'indexes'">
           <el-button type="primary" size="small" @click="openIndex">
             <el-icon><Plus /></el-icon>&nbsp;新增索引
@@ -103,9 +98,6 @@
     </section>
     <section v-if="mountedTabs.includes('detail')" v-show="tab === 'detail'" class="detail-tab-content">
       <DetailDesignerView ref="detailDesignerRef" :table-code="code" embedded hide-actions />
-    </section>
-    <section v-if="mountedTabs.includes('buttons')" v-show="tab === 'buttons'" class="detail-tab-content">
-      <ButtonConfigPanel ref="buttonPanelRef" :table-code="code" hide-save hide-custom />
     </section>
     <section v-if="mountedTabs.includes('indexes')" v-show="tab === 'indexes'" class="detail-tab-content">
       <el-card>
@@ -371,7 +363,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { tableApi, dictApi, fileApi, FIELD_TYPES, fieldTypeLabel } from '@/api/meta'
 import { getApiBase, getToken } from '@/api/http'
-import ButtonConfigPanel from '@/components/button/ButtonConfigPanel.vue'
 import DetailDesignerView from '@/views/data-table/DetailDesignerView.vue'
 import FormDesignerView from '@/views/form-designer/FormDesignerView.vue'
 import ListDesignerView from '@/views/list-designer/ListDesignerView.vue'
@@ -389,7 +380,6 @@ const tabs = [
   { label: '表单设计', value: 'form' },
   { label: '列表设计', value: 'list' },
   { label: '详情设计', value: 'detail' },
-  { label: '按钮管理', value: 'buttons' },
   { label: '索引设置', value: 'indexes' },
   { label: '文件', value: 'files' }
 ]
@@ -397,10 +387,10 @@ const mountedTabs = ref(['fields'])
 const formDesignerRef = ref<any>(null)
 const listDesignerRef = ref<any>(null)
 const detailDesignerRef = ref<any>(null)
-const buttonPanelRef = ref<any>(null)
 const relationPanelRef = ref<any>(null)
 watch(() => route.query.tab, value => {
-  if (typeof value === 'string' && tabs.some(item => item.value === value)) tab.value = value
+  const requested = value === 'buttons' ? 'list' : value
+  if (typeof requested === 'string' && tabs.some(item => item.value === requested)) tab.value = requested
 }, { immediate: true })
 watch(tab, value => {
   if (!mountedTabs.value.includes(value)) mountedTabs.value.push(value)

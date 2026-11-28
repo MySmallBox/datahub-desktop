@@ -147,10 +147,10 @@
             <el-form-item label="关联方向">{{ selectedRelation?.direction === 'OUTGOING' ? '当前表发起' : '对方表发起' }}</el-form-item>
             <el-form-item label="显示列表"><el-switch v-model="selectedRelationList.visible" /></el-form-item>
             <el-form-item label="列表配置">
-              <el-button size="small" :loading="saving" @click="openRelatedDesigner('list')">配置目标表列表</el-button>
+              <el-button size="small" :loading="saving" @click="openRelatedDesigner()">配置目标表列表</el-button>
             </el-form-item>
             <el-form-item label="按钮配置">
-              <el-button size="small" :loading="saving" @click="openRelatedDesigner('buttons')">配置页头与行按钮</el-button>
+              <el-button size="small" :loading="saving" @click="openRelatedDesigner()">配置页头与行按钮</el-button>
             </el-form-item>
             <el-alert type="info" :closable="false" class="property-tip"
                       title="点击会先保存当前详情，再切换；目标表列表和按钮配置会立即用于这里。" />
@@ -501,11 +501,11 @@ function removeGroup(index: number) {
   syncFieldPalette()
 }
 
-async function openRelatedDesigner(targetTab: 'list' | 'buttons') {
+async function openRelatedDesigner() {
   const tableCode = selectedRelatedTable.value?.tableCode
   if (!tableCode || saving.value) return
   await save()
-  router.push(`/admin/tables/${tableCode}?tab=${targetTab}`)
+  router.push(`/admin/tables/${tableCode}?tab=list`)
 }
 
 async function load() {
