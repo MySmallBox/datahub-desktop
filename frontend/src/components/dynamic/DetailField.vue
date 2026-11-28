@@ -26,6 +26,7 @@
       compact
     />
     <el-icon v-if="designer" class="drag-handle"><Rank /></el-icon>
+    <el-icon v-if="designer" class="detail-remove" title="移除字段" @click.stop="emit('remove')"><Close /></el-icon>
   </div>
 </template>
 
@@ -50,7 +51,7 @@ const props = withDefaults(defineProps<{
   selected: false,
   designer: false
 })
-const emit = defineEmits(['select'])
+const emit = defineEmits(['select', 'remove'])
 const label = computed(() => props.label || props.field?.fieldName || props.field?.fieldCode || '')
 const isTextField = computed(() => !['IMAGE', 'FILE'].includes(props.field?.fieldType))
 const textValue = computed(() => {
@@ -69,5 +70,8 @@ const textValue = computed(() => {
 .detail-field.selected { z-index: 2; outline: 2px solid var(--el-color-primary); outline-offset: -2px; }
 .drag-handle { position: absolute; top: 2px; left: 2px; z-index: 3; padding: 2px; color: #909399; background: #fff; border-radius: 3px; cursor: move; opacity: 0; }
 .detail-field:hover .drag-handle, .detail-field.selected .drag-handle { opacity: 1; }
+.detail-remove { position: absolute; top: 2px; right: 2px; z-index: 3; padding: 2px; color: #f56c6c; background: #fff; border-radius: 3px; cursor: pointer; opacity: 0; }
+.detail-field:hover .detail-remove, .detail-field.selected .detail-remove { opacity: 1; }
+.detail-remove:hover { background: #fef0f0; }
 :global(.selectable-detail-tooltip) { max-width: min(640px, 70vw); max-height: 50vh; overflow: auto; color: #fff; line-height: 1.6; white-space: pre-wrap; word-break: break-word; user-select: text; cursor: text; }
 </style>

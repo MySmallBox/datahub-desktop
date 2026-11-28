@@ -89,6 +89,7 @@
                     :selected="selectedItem === element"
                     designer
                     @select="selectItem(element)"
+                    @remove="removeDisplayField(group, element)"
                   />
                 </div>
               </template>
@@ -116,6 +117,7 @@
                   <span>{{ relatedTable(relationById(element.relationId))?.tableName }}（{{ relatedTableCode(relationById(element.relationId)) }}）</span>
                 </div>
                 <el-switch v-model="element.visible" size="small" @click.stop />
+                <el-icon class="detail-remove" title="移除关联列表" @click.stop="removeRelationList(group, element)"><Close /></el-icon>
               </div>
             </template>
           </draggable>
@@ -439,6 +441,15 @@ function onFieldCanvasChange(event: any) {
   syncFieldPalette()
 }
 
+function removeDisplayField(group: any, item: any) {
+  const index = group.items.indexOf(item)
+  if (index < 0) return
+  group.items.splice(index, 1)
+  if (item.kind === 'RELATION_FIELD') syncRelationDisplayItems(item.relationId)
+  if (selectedItem.value === item) selectedItem.value = null
+  syncFieldPalette()
+}
+
 function addDisplayField(candidate: any) {
   if (!groups.value.length) return
   const item = buildDisplayItem(candidate)
@@ -469,6 +480,13 @@ function onRelationCandidateDrop(event: any) {
 
 function onRelationListRemove(event: any) {
   if (selectedRelationList.value === event.element) selectedRelationList.value = null
+}
+
+function removeRelationList(group: any, item: any) {
+  const index = group.relationLists.indexOf(item)
+  if (index < 0) return
+  group.relationLists.splice(index, 1)
+  if (selectedRelationList.value === item) selectedRelationList.value = null
 }
 
 function selectItem(item: any) {
@@ -734,6 +752,8 @@ onMounted(load)
 .relation-list-copy span { overflow: hidden; color: #909399; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .relation-list-empty { min-height: 70px; }
 .drag-handle { flex: none; cursor: move; color: #909399; }
+.detail-remove { flex: none; padding: 3px; color: #f56c6c; border-radius: 50%; cursor: pointer; }
+.detail-remove:hover { background: #fef0f0; }
 .property-tip { margin-bottom: 12px; }
 @media (max-width: 900px) {
   .toolbar-actions { margin-left: 0; }
