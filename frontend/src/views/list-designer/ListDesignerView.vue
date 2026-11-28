@@ -86,21 +86,30 @@
     <DesignerWorkspace class="columns-workspace">
       <template #left>
         <el-card class="pane column-palette-pane">
-          <template #header>列字段</template>
+          <template #header>列字段（拖入中间，拖回此处移除）</template>
           <div class="column-palette">
-            <div v-for="field in allFields" :key="field.fieldCode"
-                 class="column-candidate" :class="{ active: selectedColumn?.fieldCode === field.fieldCode }"
-                 @click="selectColumn(field)">
-              <span class="field-name">{{ field.fieldName }}</span>
-            </div>
+            <draggable :list="columnCandidates" :group="{ name: 'list-column-fields', pull: 'clone', put: true }"
+                       :clone="cloneColumnField" item-key="fieldCode" class="column-palette-list"
+                       :class="{ empty: !columnCandidates.length }">
+              <template #item="{ element }">
+                <div class="column-candidate" :class="{ active: selectedColumn?.fieldCode === element.fieldCode }"
+                     @click="addColumn(element)">
+                  <el-icon><Plus /></el-icon>
+                  <span class="field-name">{{ element.fieldName }}</span>
+                </div>
+              </template>
+            </draggable>
+            <el-empty v-if="!columnCandidates.length" description="全部字段已加入" :image-size="46" />
           </div>
         </el-card>
       </template>
 
       <el-card class="pane">
-        <template #header>列表列配置（拖拽排序；默认不可排序）</template>
+        <template #header>列表列配置（拖拽排序；点击 X 移除）</template>
         <div class="column-scroll">
-          <draggable v-model="columnItems" item-key="fieldCode" handle=".drag-handle" class="column-list">
+          <draggable v-model="columnItems" :group="{ name: 'list-column-fields' }" item-key="fieldCode"
+                     handle=".drag-handle" class="column-list" :class="{ empty: !columnItems.length }"
+                     @add="onColumnAdd" @remove="onColumnRemoved">
             <template #item="{ element }">
               <div class="column-card" :class="{ active: selectedColumn === element }" @click="selectedColumn = element">
                 <el-icon class="drag-handle"><Rank /></el-icon>
@@ -113,9 +122,11 @@
                 <el-tag v-else size="small" :type="element.sortable ? 'success' : 'info'">
                   {{ element.sortable ? '可排序' : '不可排序' }}
                 </el-tag>
+                <el-icon class="column-remove" title="移除列" @click.stop="removeColumn(element)"><Close /></el-icon>
               </div>
             </template>
           </draggable>
+          <el-empty v-if="!columnItems.length" description="从左侧拖入或点击添加列字段" :image-size="52" />
         </div>
       </el-card>
 
@@ -245,6 +256,8 @@ const queryCandidates = computed(() =>
   allFields.value.filter(f => !queryItems.value.some(q => q.fieldCode === f.fieldCode)))
 const keywordCandidates = computed(() =>
   textFields.value.filter(field => !layout.value.keywordFields.includes(field.fieldCode)))
+const columnCandidates = computed(() =>
+  allFields.value.filter(field => !columnItems.value.some(item => item.fieldCode === field.fieldCode)))
 
 function opLabel(op: string) {
   return QUERY_OPS.find(o => o.value === op)?.label || op
@@ -325,8 +338,48 @@ function selectQuery(item: any) {
   selectedQuery.value = item
 }
 
-function selectColumn(field: any) {
-  selectedColumn.value = columnItems.value.find(item => item.fieldCode === field.fieldCode) || null
+function buildColumnItem(field: any) {
+  return {
+    fieldCode: field.fieldCode,
+    field,
+    sortNo: columnItems.value.length * 10,
+    width: null,
+    align: 'left',
+    fixed: null,
+    sortable: false,
+    visible: true,
+    isQuery: false,
+    queryOperator: null,
+    querySortNo: columnItems.value.length * 10,
+    queryWidth: null,
+    defaultQueryValue: null,
+    displayFieldCode: null
+  }
+}
+
+function cloneColumnField(field: any) {
+  return buildColumnItem(field)
+}
+
+function addColumn(field: any) {
+  if (columnItems.value.some(item => item.fieldCode === field.fieldCode)) return
+  const item = buildColumnItem(field)
+  columnItems.value.push(item)
+  selectedColumn.value = item
+}
+
+function removeColumn(item: any) {
+  const index = columnItems.value.findIndex(column => column === item)
+  if (index >= 0) columnItems.value.splice(index, 1)
+  if (selectedColumn.value === item) selectedColumn.value = null
+}
+
+function onColumnAdd(event: any) {
+  selectedColumn.value = event.element
+}
+
+function onColumnRemoved(event: any) {
+  if (selectedColumn.value === event.element) selectedColumn.value = null
 }
 
 function removeQuery(item: any) {
@@ -419,6 +472,7 @@ onMounted(load)
 .keyword-palette,
 .keyword-selected { min-height: 140px; max-height: 480px; overflow-y: auto; }
 .query-palette-list { min-height: 120px; }
+.column-palette-list { min-height: 120px; }
 .query-candidate,
 .column-candidate,
 .keyword-candidate,
@@ -444,8 +498,10 @@ onMounted(load)
 .query-summary,
 .column-summary { max-width: 180px; overflow: hidden; color: #606266; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .query-remove,
+.column-remove,
 .keyword-remove { flex: none; padding: 3px; border-radius: 50%; color: #f56c6c; cursor: pointer; }
 .column-list { max-height: 480px; overflow-y: auto; }
+.column-list.empty { border: 1px dashed #dcdfe6; border-radius: 6px; }
 .keyword-selected-item { cursor: default; }
 .settings-form { max-width: 640px; }
 .drag-handle { cursor: move; color: #909399; }

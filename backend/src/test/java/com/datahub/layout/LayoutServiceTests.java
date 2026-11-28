@@ -151,6 +151,9 @@ class LayoutServiceTests {
         assertEquals(50, list.get("pageSize"));
         assertEquals(List.of("name"), list.get("keywordFields"));
         assertEquals(List.of(Map.of("fieldCode", "name", "dir", "ASC")), list.get("defaultSort"));
+        List<?> listItems = (List<?>) list.get("items");
+        assertEquals(1, listItems.size(), "未配置的列不应自动补回");
+        assertEquals("name", ((Map<?, ?>) listItems.get(0)).get("fieldCode"));
 
         layoutService.saveDetail("LAYTEST", Map.of("columns", 3,
                 "groups", List.of(Map.of(

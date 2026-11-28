@@ -248,6 +248,9 @@ public class LayoutService {
         int colIndex = 0;
         for (SysDataField f : fields) {
             SysListLayoutItem item = itemMap.get(f.id);
+            if (layout != null && item == null) {
+                continue;
+            }
             boolean defaultVisible = colIndex < 8;
             boolean defaultQuery = colIndex < 4 && FieldType.of(f.fieldType).isTextLike();
             Map<String, Object> m = new LinkedHashMap<>();
