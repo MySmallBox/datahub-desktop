@@ -32,7 +32,7 @@
     </div>
     <draggable v-model="node.items" :group="{ name: 'detail-fields', pull: true, put: true }"
                item-key="itemKey" class="designer-grid" :class="{ empty: !node.items?.length }"
-               :style="{ gridTemplateColumns: `repeat(${node.columns}, minmax(0, 1fr))` }"
+               :style="gridStyle(node)"
                @change="emit('changed')">
       <template #item="{ element }">
         <DetailField :field="element" :label="element.label || element.fieldName" value="示例内容"
@@ -107,6 +107,17 @@ const emit = defineEmits(['select', 'remove', 'changed', 'add-tab-content'])
 function selectNode(node: any) { emit('select', { type: 'node', node }) }
 function selectItem(node: any, item: any) { emit('select', { type: 'item', node, item }) }
 function selectTab(node: any, tab: any) { emit('select', { type: 'tab', node, tab }) }
+function gridStyle(node: any) {
+  const columns = Math.max(1, Number(node.columns) || 1)
+  const count = node.items?.length || 0
+  const rows = Math.floor(count / columns) + (count % columns === 0 ? 1 : 0)
+  const rowHeight = columns >= 4 ? 32 : 38
+  return {
+    gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+    gridAutoRows: `minmax(${rowHeight}px, auto)`,
+    minHeight: `${Math.max(58, rows * rowHeight + 1)}px`
+  }
+}
 function removeNode(node: any) { emit('remove', { type: 'node', node }) }
 function removeItem(node: any, item: any) { emit('remove', { type: 'item', node, item }) }
 function relationById(id?: string) { return props.relations.find(relation => relation.id === id) }
@@ -141,7 +152,7 @@ function removeTab(node: any, tab: any) {
 .node-children.empty, .designer-grid.empty, .tab-content.empty { border: 1px dashed #dcdfe6; border-radius: 5px; }
 .node-children > :last-child, .designer-tab:last-child { margin-bottom: 0; }
 .node-empty { padding: 18px 10px 7px; color: #909399; font-size: 12px; text-align: center; }
-.designer-grid { display: grid; min-height: 58px; overflow: visible; border-top: 1px solid var(--el-border-color-lighter); border-left: 1px solid var(--el-border-color-lighter); }
+.designer-grid { display: grid; min-height: 58px; align-content: start; overflow: visible; border-top: 1px solid var(--el-border-color-lighter); border-left: 1px solid var(--el-border-color-lighter); }
 .designer-grid.empty { margin: 9px; }
 .designer-grid > :last-child { margin-bottom: 0; }
 .relation-node { padding-bottom: 2px; }
