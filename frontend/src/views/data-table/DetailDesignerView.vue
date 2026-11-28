@@ -98,8 +98,14 @@
               </el-select>
             </el-form-item>
           </el-form>
-          <el-form v-else-if="selection?.type === 'tab'" label-width="80px" size="small">
+          <el-form v-else-if="selection?.type === 'tab'" label-width="90px" size="small">
             <el-form-item label="标签名称"><el-input v-model="selection.tab.title" maxlength="50" show-word-limit /></el-form-item>
+            <el-form-item label="标签内容">
+              <el-button size="small" type="primary" plain :disabled="selection.tab.nodes?.length"
+                         @click="addTabContent({ tab: selection.tab, type: 'BASIC_DATA' })">添加基础数据</el-button>
+              <el-button size="small" plain :disabled="selection.tab.nodes?.length"
+                         @click="addTabContent({ tab: selection.tab, type: 'RELATION_LIST' })">添加关联列表</el-button>
+            </el-form-item>
             <el-alert type="info" :closable="false" title="每个标签只能放一个基础数据或关联列表组件。" />
           </el-form>
           <el-form v-else-if="selection?.type === 'node'" label-width="90px" size="small">
