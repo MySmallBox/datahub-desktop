@@ -106,7 +106,8 @@
       <el-form label-width="100px">
         <el-form-item label="模板类型">{{ templateType === 'IMPORT' ? '导入' : '导出' }}</el-form-item>
         <el-form-item label="模板编码" required>
-          <el-input v-model="createForm.templateCode" placeholder="小写字母开头，仅含小写字母/数字/下划线" />
+          <el-input v-model="createForm.templateCode" placeholder="小写字母开头，仅含小写字母/数字/下划线"
+                    @input="createForm.templateCode = ($event.target as HTMLInputElement).value.toLowerCase().replace(/\s+/g, '')" />
         </el-form-item>
         <el-form-item label="模板名称" required><el-input v-model="createForm.templateName" /></el-form-item>
         <el-form-item label="克隆来源">
