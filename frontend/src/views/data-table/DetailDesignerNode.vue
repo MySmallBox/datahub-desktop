@@ -65,15 +65,22 @@
       <span class="muted">{{ node.tabs?.length || 0 }} 个标签</span>
       <el-icon class="node-remove" title="移除多标签栏" @click.stop="removeNode(node)"><Close /></el-icon>
     </div>
-    <div v-for="tab in node.tabs || []" :key="tab.id" class="designer-tab"
-         :class="{ active: selectedTab === tab }" @click.stop="selectTab(node, tab)">
-      <div class="tab-heading">
-        <el-input v-model="tab.title" size="small" placeholder="标签名称" @click.stop />
-        <span class="muted">一个标签仅一种内容</span>
-        <el-icon class="node-remove" title="移除标签" @click.stop="removeTab(node, tab)"><Close /></el-icon>
-      </div>
-      <draggable v-model="tab.nodes" :group="{ name: 'detail-structure', pull: true, put: true }"
-                 item-key="id" class="tab-content" :class="{ empty: !tab.nodes?.length }"
+    <div class="tab-bar" @click.stop>
+      <el-tabs v-model="activeTabId" class="detail-tabs" @tab-change="activateTab">
+        <el-tab-pane v-for="tab in node.tabs || []" :key="tab.id" :name="tab.id">
+          <template #label>
+            <span class="tab-label">{{ tab.title || '未命名标签' }}</span>
+            <el-icon v-if="node.tabs.length > 1" class="tab-remove" title="移除标签"
+                     @click.stop.prevent="removeTab(node, tab)"><Close /></el-icon>
+          </template>
+        </el-tab-pane>
+      </el-tabs>
+      <el-button size="small" plain @click="addTab(node)">新增标签</el-button>
+    </div>
+    <div v-if="currentTab" class="designer-tab" :class="{ active: selectedTab === currentTab }"
+         @click.stop="selectTab(node, currentTab)">
+      <draggable v-model="currentTab.nodes" :group="{ name: 'detail-structure', pull: true, put: true }"
+                 item-key="id" class="tab-content" :class="{ empty: !currentTab.nodes?.length }"
                  @change="emit('changed')">
         <template #item="{ element }">
           <DetailDesignerNode :node="element" :relations="relations" :selected-id="selectedId"
@@ -82,16 +89,16 @@
                               @changed="emit('changed')" @add-tab-content="emit('add-tab-content', $event)" />
         </template>
       </draggable>
-      <div v-if="!tab.nodes?.length" class="tab-empty">
-        <el-button size="small" plain @click.stop="emit('add-tab-content', { tab, type: 'BASIC_DATA' })">添加基础数据</el-button>
-        <el-button size="small" plain @click.stop="emit('add-tab-content', { tab, type: 'RELATION_LIST' })">添加关联列表</el-button>
+      <div v-if="!currentTab.nodes?.length" class="tab-empty">
+        <el-button size="small" plain @click.stop="emit('add-tab-content', { tab: currentTab, type: 'BASIC_DATA' })">添加基础数据</el-button>
+        <el-button size="small" plain @click.stop="emit('add-tab-content', { tab: currentTab, type: 'RELATION_LIST' })">添加关联列表</el-button>
       </div>
     </div>
-    <el-button size="small" plain class="add-tab" @click.stop="addTab(node)">新增标签</el-button>
   </div>
 </template>
 
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue'
 import DetailField from '@/components/dynamic/DetailField.vue'
 import draggable from 'vuedraggable'
 
@@ -103,6 +110,12 @@ const props = defineProps<{
   selectedTab?: any
 }>()
 const emit = defineEmits(['select', 'remove', 'changed', 'add-tab-content'])
+const activeTabId = ref(props.node.tabs?.[0]?.id)
+const currentTab = computed(() => props.node.tabs?.find((tab: any) => tab.id === activeTabId.value)
+  || props.node.tabs?.[0])
+watch(() => props.selectedTab, tab => {
+  if (tab && props.node.tabs?.some((candidate: any) => candidate.id === tab.id)) activeTabId.value = tab.id
+})
 
 function selectNode(node: any) { emit('select', { type: 'node', node }) }
 function selectItem(node: any, item: any) { emit('select', { type: 'item', node, item }) }
@@ -129,13 +142,22 @@ function relatedTableCode(relation?: any) {
   return relation?.direction === 'OUTGOING' ? relation.targetTableCode : relation?.sourceTableCode
 }
 function addTab(node: any) {
-  node.tabs.push({ id: `tab-${crypto.randomUUID()}`, title: `标签${node.tabs.length + 1}`, nodes: [] })
+  const tab = { id: `tab-${crypto.randomUUID()}`, title: `标签${node.tabs.length + 1}`, nodes: [] }
+  node.tabs.push(tab)
+  activeTabId.value = tab.id
+  selectTab(node, tab)
   emit('changed')
 }
 function removeTab(node: any, tab: any) {
   if (node.tabs.length === 1) return
-  node.tabs.splice(node.tabs.indexOf(tab), 1)
+  const index = node.tabs.indexOf(tab)
+  if (activeTabId.value === tab.id) activeTabId.value = node.tabs[index === 0 ? 1 : index - 1].id
+  node.tabs.splice(index, 1)
   emit('changed')
+}
+function activateTab(tabId: string) {
+  const tab = props.node.tabs?.find((candidate: any) => candidate.id === tabId)
+  if (tab) selectTab(props.node, tab)
 }
 </script>
 
@@ -156,15 +178,19 @@ function removeTab(node: any, tab: any) {
 .designer-grid.empty { margin: 9px; }
 .designer-grid > :last-child { margin-bottom: 0; }
 .relation-node { padding-bottom: 2px; }
+.tab-bar { display: flex; align-items: center; gap: 8px; padding: 6px 9px 0; border-bottom: 1px solid var(--el-border-color-lighter); }
+.detail-tabs { flex: 1; min-width: 0; }
+.detail-tabs :deep(.el-tabs__header) { margin: 0; }
+.detail-tabs :deep(.el-tabs__nav-wrap::after) { height: 1px; }
+.detail-tabs :deep(.el-tabs__item) { height: 32px; line-height: 32px; }
+.tab-label { display: inline-block; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+.tab-remove { margin-left: 6px; border-radius: 50%; color: #909399; vertical-align: middle; }
+.tab-remove:hover { color: #f56c6c; background: #fef0f0; }
 .designer-tab { margin: 9px; border: 1px solid #ebeef5; border-radius: 6px; }
 .designer-tab.active { border-color: #79bbff; }
-.tab-heading { display: flex; align-items: center; gap: 8px; padding: 6px; border-bottom: 1px solid #ebeef5; }
-.tab-heading .el-input { width: 180px; }
-.tab-heading .muted { flex: 1; }
 .tab-content { min-height: 55px; padding: 7px; }
 .tab-content > :last-child { margin-bottom: 0; }
 .tab-empty { display: flex; justify-content: center; gap: 8px; padding: 0 7px 9px; }
-.add-tab { margin: 0 9px 9px; }
 @media (max-width: 1100px) {
   .node-heading .muted { display: none; }
 }
