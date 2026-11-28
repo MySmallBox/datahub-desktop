@@ -36,6 +36,10 @@
           <el-icon><Setting /></el-icon>&nbsp;配置后台
         </el-button>
       </el-header>
+      <el-tabs :model-value="route.path" class="menu-tabs" @tab-change="switchTab" @tab-remove="closeTab">
+        <el-tab-pane v-for="item in openedTabs" :key="item.path" :name="item.path" :label="item.title"
+                     :closable="openedTabs.length > 1" />
+      </el-tabs>
       <el-main class="main">
         <router-view />
       </el-main>
@@ -44,8 +48,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { ref, computed, watch, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { get, getApiBase, getToken } from '@/api/http'
 import { fileApi } from '@/api/meta'
 
@@ -59,8 +63,15 @@ interface MenuNode {
   children?: MenuNode[]
 }
 
+interface MenuTab {
+  path: string
+  title: string
+}
+
 const route = useRoute()
+const router = useRouter()
 const menus = ref<MenuNode[]>([])
+const openedTabs = ref<MenuTab[]>([])
 const pageTitle = computed(() => {
   if (route.path === '/front') return '首页'
   const findMenu = (items: MenuNode[]): MenuNode | undefined => {
@@ -71,8 +82,32 @@ const pageTitle = computed(() => {
     }
     return undefined
   }
-  return findMenu(menus.value)?.menuName || route.meta.title || '展示前台'
+  return findMenu(menus.value)?.menuName || String(route.meta.title || '展示前台')
 })
+
+function syncCurrentTab() {
+  const index = openedTabs.value.findIndex(item => item.path === route.path)
+  const current = { path: route.path, title: pageTitle.value }
+  if (index >= 0) openedTabs.value[index] = current
+  else openedTabs.value.push(current)
+}
+
+function switchTab(name: string | number) {
+  const path = String(name)
+  if (path !== route.path) router.push(path)
+}
+
+function closeTab(name: string | number) {
+  const path = String(name)
+  const index = openedTabs.value.findIndex(item => item.path === path)
+  if (index < 0) return
+  const next = openedTabs.value[index + 1] || openedTabs.value[index - 1]
+  openedTabs.value.splice(index, 1)
+  if (path === route.path && next) router.push(next.path)
+}
+
+watch(() => route.path, syncCurrentTab, { immediate: true })
+watch(pageTitle, syncCurrentTab)
 
 function menuPath(m: MenuNode): string {
   if (m.menuType === 'REPORT') return '/front/report/' + m.targetCode
@@ -111,5 +146,7 @@ onMounted(async () => {
 .menu-img-icon { width: 16px; height: 16px; object-fit: contain; margin-right: 6px; }
 .header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #e4e7ed; background: #fff; }
 .title { font-size: 16px; font-weight: 600; }
+.menu-tabs { flex: none; padding: 6px 16px 0; border-bottom: 1px solid #e4e7ed; background: #fff; }
+.menu-tabs :deep(.el-tabs__header) { margin: 0; }
 .main { background: #f5f7fa; padding: 16px; overflow: auto; }
 </style>
