@@ -1,13 +1,14 @@
 <template>
   <div
     class="detail-field"
-    :class="{ selected, designer, dense: columns >= 4 }"
+    :class="{ selected, designer, multiline: isMultiline, dense: columns >= 4 }"
     :style="{ gridColumn: `span ${span}` }"
     @click.stop="designer && emit('select')"
   >
     <div class="detail-label" :title="label">{{ label }}</div>
+    <div v-if="isMultiline" class="detail-value text-value multiline">{{ textValue }}</div>
     <el-tooltip
-      v-if="isTextField"
+      v-else-if="isTextField"
       :content="textValue"
       placement="top"
       effect="dark"
@@ -54,6 +55,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits(['select', 'remove'])
 const label = computed(() => props.label || props.field?.fieldName || props.field?.fieldCode || '')
 const isTextField = computed(() => !['IMAGE', 'FILE'].includes(props.field?.fieldType))
+const isMultiline = computed(() => props.field?.fieldType === 'TEXTAREA')
 const textValue = computed(() => {
   const value = props.display ?? props.value
   return value === null || value === undefined || value === '' ? '-' : String(value)
@@ -62,8 +64,10 @@ const textValue = computed(() => {
 
 <style scoped>
 .detail-field { position: relative; display: flex; align-items: center; min-width: 0; min-height: 38px; box-sizing: border-box; border-right: 1px solid var(--el-border-color-lighter); border-bottom: 1px solid var(--el-border-color-lighter); background: #fff; font-size: 13px; }
+.detail-field.multiline { align-items: stretch; }
 .detail-label { display: flex; align-items: center; flex: none; width: 92px; min-height: 38px; padding: 7px 9px; box-sizing: border-box; color: #606266; background: #fafafa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .detail-value { display: flex; align-items: center; flex: 1; min-width: 0; padding: 6px 9px; overflow: hidden; color: #303133; line-height: 20px; white-space: nowrap; text-overflow: ellipsis; }
+.detail-value.multiline { display: block; height: auto; overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
 .detail-field.dense { min-height: 32px; font-size: 12px; }
 .detail-field.dense .detail-label { width: 64px; min-height: 32px; padding: 4px 6px; }
 .detail-field.dense .detail-value { padding: 4px 6px; line-height: 16px; }

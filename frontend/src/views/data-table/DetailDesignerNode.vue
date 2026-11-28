@@ -37,7 +37,8 @@
                item-key="itemKey" :style="gridStyle(node)" class="designer-grid" :class="{ empty: !node.items?.length }"
                @change="emit('changed')">
       <template #item="{ element }">
-        <DetailField :field="element" :label="element.label || element.fieldName" value="示例内容"
+        <DetailField :field="element" :label="element.label || element.fieldName"
+                     :value="element.fieldType === 'TEXTAREA' ? '第一行示例内容\n第二行示例内容，用于预览多行展示效果' : '示例内容'"
                      :span="Math.min(element.span || 1, node.columns)" :columns="node.columns"
                      :selected="selectedItem === element" designer
                      @select="selectItem(node, element)" @remove="removeItem(node, element)" />
