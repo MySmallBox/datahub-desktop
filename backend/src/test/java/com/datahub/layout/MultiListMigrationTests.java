@@ -71,4 +71,39 @@ class MultiListMigrationTests {
             }
         }
     }
+
+    @Test
+    void historicalDetailGroupsAreResetToBlankComponentTree() throws Exception {
+        try (Connection connection = DriverManager.getConnection("jdbc:sqlite::memory:");
+             Statement statement = connection.createStatement()) {
+            for (int version = 1; version <= 7; version++) {
+                ScriptUtils.executeSqlScript(connection,
+                        new ClassPathResource("db/migration/V" + version + "__"
+                                + switch (version) {
+                            case 1 -> "init.sql";
+                            case 2 -> "relation_multi_display.sql";
+                            case 3 -> "form_create_mode.sql";
+                            case 4 -> "multi_form_and_buttons.sql";
+                            case 5 -> "table_relation.sql";
+                            case 6 -> "multi_detail.sql";
+                            default -> "multi_list.sql";
+                        }));
+            }
+            statement.executeUpdate("INSERT INTO sys_data_table "
+                    + "(id, table_name, table_code, physical_name, create_time, update_time) "
+                    + "VALUES ('t1', '迁移测试', 'MIGRATE', 'data_migrate', 'now', 'now')");
+            statement.executeUpdate("INSERT INTO sys_detail_layout "
+                    + "(id, table_id, detail_code, detail_name, config, create_time, update_time) "
+                    + "VALUES ('d1', 't1', 'DEFAULT', '默认详情', "
+                    + "'{\"columns\":2,\"groups\":[{\"fields\":[\"name\"]}]}', 'now', 'now')");
+
+            ScriptUtils.executeSqlScript(connection,
+                    new ClassPathResource("db/migration/V8__detail_structure.sql"));
+
+            try (ResultSet result = statement.executeQuery("SELECT config FROM sys_detail_layout WHERE id='d1'")) {
+                assertTrue(result.next());
+                assertEquals("{\"structure\":[],\"relations\":{},\"relationLists\":[]}", result.getString("config"));
+            }
+        }
+    }
 }

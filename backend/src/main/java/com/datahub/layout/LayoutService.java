@@ -483,12 +483,7 @@ public class LayoutService {
                     .relationsOf(tableService.requireTableById(detail.tableId).tableCode).stream()
                     .collect(java.util.stream.Collectors.toMap(relation -> relation.id, relation -> relation));
             List<Map<String, Object>> lists = new ArrayList<>();
-            collectRelationLists(config.get("relationLists"), lists);
-            if (config.get("groups") instanceof List<?> groups) {
-                for (Object rawGroup : groups) {
-                    if (rawGroup instanceof Map<?, ?> group) collectRelationLists(group.get("relationLists"), lists);
-                }
-            }
+            collectDetailRelationLists(config.get("structure"), lists);
             for (Map<String, Object> item : lists) {
                 var relation = relations.get(item.get("relationId"));
                 if (relation == null) continue;
@@ -501,10 +496,19 @@ public class LayoutService {
     }
 
     @SuppressWarnings("unchecked")
-    private void collectRelationLists(Object raw, List<Map<String, Object>> target) {
-        if (raw instanceof List<?> list) {
-            for (Object value : list) {
-                if (value instanceof Map<?, ?> item) target.add((Map<String, Object>) item);
+    private static void collectDetailRelationLists(Object raw, List<Map<String, Object>> target) {
+        if (!(raw instanceof List<?> nodes)) return;
+        for (Object value : nodes) {
+            if (!(value instanceof Map<?, ?> node)) continue;
+            String type = Objects.toString(node.get("type"), "");
+            if ("RELATION_LIST".equals(type)) {
+                target.add((Map<String, Object>) node);
+            } else if ("CONTAINER".equals(type)) {
+                collectDetailRelationLists(node.get("children"), target);
+            } else if ("TABS".equals(type) && node.get("tabs") instanceof List<?> tabs) {
+                for (Object rawTab : tabs) {
+                    if (rawTab instanceof Map<?, ?> tab) collectDetailRelationLists(tab.get("nodes"), target);
+                }
             }
         }
     }
@@ -522,12 +526,10 @@ public class LayoutService {
                 .eq("table_id", table.id).orderByAsc("create_time"));
         List<Map<String, Object>> result = new ArrayList<>();
         for (SysDetailLayout layout : layouts) {
-            Map<String, Object> config = JsonUtil.toMap(layout.config);
-            result.add(Map.of("detailCode", layout.detailCode, "detailName", layout.detailName,
-                    "columns", config.getOrDefault("columns", 2)));
+            result.add(Map.of("detailCode", layout.detailCode, "detailName", layout.detailName));
         }
         if (result.stream().noneMatch(item -> "DEFAULT".equals(item.get("detailCode")))) {
-            result.add(0, Map.of("detailCode", "DEFAULT", "detailName", "默认详情", "columns", 2));
+            result.add(0, Map.of("detailCode", "DEFAULT", "detailName", "默认详情"));
         }
         return result;
     }
@@ -643,22 +645,15 @@ public class LayoutService {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("detailCode", "DEFAULT");
         result.put("detailName", "默认详情");
-        result.put("columns", 2);
-        result.put("groups", List.of(Map.of(
-                "title", "基本信息", "items", List.of(), "fields", List.of(), "fieldSpans", Map.of(),
-                "relationLists", List.of())));
+        result.put("structure", List.of());
         result.put("relations", Map.of());
         result.put("relationLists", List.of());
         return result;
     }
 
     private Map<String, Object> normalizeDetailConfig(SysDataTable table, Map<String, Object> config) {
-        int columns = config.get("columns") instanceof Number n ? n.intValue() : 2;
-        if (columns < 1 || columns > 7) {
-            throw BizException.badRequest("详情布局列数必须为 1-7");
-        }
-        if (!(config.get("groups") instanceof List<?> rawGroups) || rawGroups.isEmpty()) {
-            throw BizException.badRequest("详情布局至少需要一个分组");
+        if (!(config.get("structure") instanceof List<?> structure)) {
+            throw BizException.badRequest("详情结构必须是组件列表");
         }
         Map<String, SysDataField> available = new HashMap<>();
         for (SysDataField field : userFields(table)) {
@@ -668,114 +663,178 @@ public class LayoutService {
         }
         Map<String, com.datahub.metadata.entity.SysTableRelation> relationById = relationService.relationsOf(table.tableCode).stream()
                 .collect(java.util.stream.Collectors.toMap(relation -> relation.id, relation -> relation));
-        Set<String> relationIds = relationById.keySet();
-        Set<String> usedFields = new HashSet<>();
-        Set<String> usedRelationLists = new HashSet<>();
-        boolean hasNestedRelationLists = false;
-        Map<String, List<Map<String, Object>>> derivedRelationItems = new LinkedHashMap<>();
-        List<Map<String, Object>> groups = new ArrayList<>();
-        for (Object rawGroup : rawGroups) {
-            if (!(rawGroup instanceof Map<?, ?> group)) {
-                throw BizException.badRequest("详情分组格式不正确");
-            }
-            String title = group.get("title") instanceof String s && !s.isBlank() ? s : "基本信息";
-            List<?> rawItems;
-            if (group.get("items") != null) {
-                if (!(group.get("items") instanceof List<?> items)) {
-                    throw BizException.badRequest("详情字段配置格式不正确: " + title);
-                }
-                rawItems = items;
-            } else {
-                if (!(group.get("fields") instanceof List<?> fields)) {
-                    throw BizException.badRequest("详情分组字段格式不正确: " + title);
-                }
-                Object rawSpans = group.get("fieldSpans");
-                if (rawSpans != null && !(rawSpans instanceof Map<?, ?>)) {
-                    throw BizException.badRequest("详情字段占用列数格式不正确: " + title);
-                }
-                Map<?, ?> spans = rawSpans instanceof Map<?, ?> m ? m : Map.of();
-                rawItems = fields.stream().map(fieldCode -> {
-                    String code = Objects.toString(fieldCode, "");
-                    Map<String, Object> item = new LinkedHashMap<>();
-                    item.put("kind", "FIELD");
-                    item.put("fieldCode", code);
-                    item.put("span", spans.get(code));
-                    return item;
-                }).toList();
-            }
-            List<Map<String, Object>> items = new ArrayList<>();
-            List<String> fieldCodes = new ArrayList<>();
-            Map<String, Object> fieldSpans = new LinkedHashMap<>();
-            for (Object rawItem : rawItems) {
-                if (!(rawItem instanceof Map<?, ?> item)) {
-                    throw BizException.badRequest("详情字段配置格式不正确: " + title);
-                }
-                String kind = Objects.toString(item.get("kind"), "FIELD");
-                int span = item.get("span") instanceof Number n ? n.intValue() : 1;
-                if (span < 1 || span > columns) {
-                    throw BizException.badRequest("详情字段占用列数必须为 1-" + columns + ": " + title);
-                }
-                Map<String, Object> normalized = new LinkedHashMap<>();
-                normalized.put("kind", kind);
-                normalized.put("span", span);
-                String label = Objects.toString(item.get("label"), "").trim();
-                if (!label.isEmpty()) normalized.put("label", label);
-                if ("FIELD".equals(kind)) {
-                    String fieldCode = Objects.toString(item.get("fieldCode"), "");
-                    if (!available.containsKey(fieldCode)) {
-                        throw BizException.badRequest("详情字段不存在或不可用: " + fieldCode);
-                    }
-                    if (!usedFields.add(fieldCode)) {
-                        throw BizException.badRequest("详情字段不能重复: " + fieldCode);
-                    }
-                    normalized.put("fieldCode", fieldCode);
-                    fieldCodes.add(fieldCode);
-                    fieldSpans.put(fieldCode, span);
-                } else if ("RELATION_FIELD".equals(kind)) {
-                    String relationId = Objects.toString(item.get("relationId"), "");
-                    if (!relationIds.contains(relationId)) {
-                        throw BizException.badRequest("详情字段包含无关表关联: " + relationId);
-                    }
-                    String tableCode = Objects.toString(item.get("tableCode"), "");
-                    String fieldCode = Objects.toString(item.get("fieldCode"), "");
-                    if (tableCode.isBlank() || fieldCode.isBlank()) {
-                        throw BizException.badRequest("关联详情字段格式不正确: " + relationId);
-                    }
-                    normalized.put("relationId", relationId);
-                    normalized.put("tableCode", tableCode);
-                    normalized.put("fieldCode", fieldCode);
-                    Map<String, Object> relationItem = new LinkedHashMap<>();
-                    relationItem.put("tableCode", tableCode);
-                    relationItem.put("fieldCode", fieldCode);
-                    if (!label.isEmpty()) relationItem.put("label", label);
-                    derivedRelationItems.computeIfAbsent(relationId, key -> new ArrayList<>()).add(relationItem);
-                } else {
-                    throw BizException.badRequest("未知详情字段类型: " + kind);
-                }
-                items.add(normalized);
-            }
-            Map<String, Object> normalizedGroup = new LinkedHashMap<>();
-            normalizedGroup.put("title", title);
-            normalizedGroup.put("items", items);
-            normalizedGroup.put("fields", fieldCodes);
-            normalizedGroup.put("fieldSpans", fieldSpans);
-            hasNestedRelationLists |= group.containsKey("relationLists");
-            normalizedGroup.put("relationLists", normalizeRelationLists(
-                    group.get("relationLists"), table.id, relationById, usedRelationLists));
-            groups.add(normalizedGroup);
-        }
+        DetailNormalization context = new DetailNormalization(table, available, relationById);
+        List<Map<String, Object>> nodes = normalizeDetailNodes(structure, context, false);
+        context.structure.addAll(nodes);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("structure", nodes);
+        result.put("relations", normalizeDetailRelations(config.get("relations"), context));
+        result.put("relationLists", context.relationLists());
+        return result;
+    }
 
-        Object rawRelations = config.get("relations");
-        if (rawRelations != null && !(rawRelations instanceof Map<?, ?>)) {
+    private List<Map<String, Object>> normalizeDetailNodes(Object raw, DetailNormalization context,
+                                                            boolean tabContent) {
+        if (!(raw instanceof List<?> list)) {
+            throw BizException.badRequest("详情组件格式不正确");
+        }
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Object value : list) {
+            if (!(value instanceof Map<?, ?> node)) {
+                throw BizException.badRequest("详情组件格式不正确");
+            }
+            String type = Objects.toString(node.get("type"), "");
+            if (!List.of("CONTAINER", "BASIC_DATA", "RELATION_LIST", "TABS").contains(type)) {
+                throw BizException.badRequest("未知详情组件类型: " + type);
+            }
+            if (tabContent && !List.of("BASIC_DATA", "RELATION_LIST").contains(type)) {
+                throw BizException.badRequest("多标签内容仅支持基础数据或关联列表");
+            }
+            String id = Objects.toString(node.get("id"), "").trim();
+            if (id.isEmpty() || !context.nodeIds.add(id)) {
+                throw BizException.badRequest("详情组件 ID 不能为空或重复");
+            }
+            String title = Objects.toString(node.get("title"), "").trim();
+            if (title.length() > 50) {
+                throw BizException.badRequest("详情组件标题不能超过 50 个字符");
+            }
+            Map<String, Object> normalized = new LinkedHashMap<>();
+            normalized.put("id", id);
+            normalized.put("type", type);
+            normalized.put("title", title);
+            if ("CONTAINER".equals(type)) {
+                normalized.put("children", normalizeDetailNodes(node.get("children"), context, false));
+            } else if ("BASIC_DATA".equals(type)) {
+                normalized.putAll(normalizeBasicData(node, context));
+            } else if ("RELATION_LIST".equals(type)) {
+                normalized.putAll(normalizeRelationList(node, context));
+            } else {
+                normalized.put("tabs", normalizeDetailTabs(node.get("tabs"), context));
+            }
+            result.add(normalized);
+        }
+        return result;
+    }
+
+    private Map<String, Object> normalizeBasicData(Map<?, ?> node, DetailNormalization context) {
+        int columns = node.get("columns") instanceof Number n ? n.intValue() : 2;
+        if (columns < 1 || columns > 7) {
+            throw BizException.badRequest("基础数据组件列数必须为 1-7");
+        }
+        if (!(node.get("items") instanceof List<?> rawItems)) {
+            throw BizException.badRequest("基础数据组件字段必须是列表");
+        }
+        List<Map<String, Object>> items = new ArrayList<>();
+        Set<String> used = new HashSet<>();
+        for (Object value : rawItems) {
+            if (!(value instanceof Map<?, ?> item)) {
+                throw BizException.badRequest("基础数据组件字段格式不正确");
+            }
+            String kind = Objects.toString(item.get("kind"), "FIELD");
+            int span = item.get("span") instanceof Number n ? n.intValue() : 1;
+            if (span < 1 || span > columns) {
+                throw BizException.badRequest("基础数据字段占用列数必须为 1-" + columns);
+            }
+            String fieldCode = Objects.toString(item.get("fieldCode"), "");
+            String uniqueKey;
+            if ("FIELD".equals(kind)) {
+                if (!context.available.containsKey(fieldCode)) {
+                    throw BizException.badRequest("详情字段不存在或不可用: " + fieldCode);
+                }
+                uniqueKey = context.table.tableCode + "." + fieldCode;
+            } else if ("RELATION_FIELD".equals(kind)) {
+                String relationId = Objects.toString(item.get("relationId"), "");
+                String tableCode = Objects.toString(item.get("tableCode"), "");
+                if (!context.relationById.containsKey(relationId) || tableCode.isBlank() || fieldCode.isBlank()) {
+                    throw BizException.badRequest("关联详情字段格式不正确: " + relationId);
+                }
+                uniqueKey = tableCode + "." + fieldCode;
+                context.addRelationItem(relationId, tableCode, fieldCode,
+                        Objects.toString(item.get("label"), "").trim());
+            } else {
+                throw BizException.badRequest("未知详情字段类型: " + kind);
+            }
+            if (!used.add(uniqueKey)) {
+                throw BizException.badRequest("同一基础数据组件内字段不能重复: " + fieldCode);
+            }
+            Map<String, Object> normalized = new LinkedHashMap<>();
+            normalized.put("kind", kind);
+            normalized.put("fieldCode", fieldCode);
+            normalized.put("span", span);
+            if ("RELATION_FIELD".equals(kind)) {
+                normalized.put("relationId", item.get("relationId"));
+                normalized.put("tableCode", item.get("tableCode"));
+            }
+            String label = Objects.toString(item.get("label"), "").trim();
+            if (!label.isEmpty()) normalized.put("label", label);
+            items.add(normalized);
+        }
+        return Map.of("columns", columns, "items", items);
+    }
+
+    private Map<String, Object> normalizeRelationList(Map<?, ?> node, DetailNormalization context) {
+        String relationId = Objects.toString(node.get("relationId"), "");
+        if (!context.relationById.containsKey(relationId)) {
+            throw BizException.badRequest("关联列表包含无关表关联: " + relationId);
+        }
+        if (!context.usedRelationLists.add(relationId)) {
+            throw BizException.badRequest("同一表关联不能重复配置列表: " + relationId);
+        }
+        String listCode = Objects.toString(node.get("listCode"), "DEFAULT");
+        validateListCode(listCode);
+        var relation = context.relationById.get(relationId);
+        String relatedTableId = context.table.id.equals(relation.sourceTableId)
+                ? relation.targetTableId : relation.sourceTableId;
+        if (findListLayout(relatedTableId, listCode) == null && !"DEFAULT".equals(listCode)) {
+            throw BizException.badRequest("关联列表设计不存在: " + listCode);
+        }
+        Map<String, Object> normalized = new LinkedHashMap<>();
+        normalized.put("relationId", relationId);
+        normalized.put("listCode", listCode);
+        normalized.put("visible", boolValue(node.get("visible"), true));
+        return normalized;
+    }
+
+    private List<Map<String, Object>> normalizeDetailTabs(Object raw, DetailNormalization context) {
+        if (!(raw instanceof List<?> list) || list.isEmpty()) {
+            throw BizException.badRequest("多标签栏至少需要一个标签");
+        }
+        List<Map<String, Object>> tabs = new ArrayList<>();
+        Set<String> ids = new HashSet<>();
+        for (Object value : list) {
+            if (!(value instanceof Map<?, ?> tab)) {
+                throw BizException.badRequest("多标签栏标签格式不正确");
+            }
+            String id = Objects.toString(tab.get("id"), "").trim();
+            String title = Objects.toString(tab.get("title"), "").trim();
+            if (id.isEmpty() || !ids.add(id)) {
+                throw BizException.badRequest("多标签栏标签 ID 不能为空或重复");
+            }
+            if (title.length() > 50) {
+                throw BizException.badRequest("多标签栏标签标题不能超过 50 个字符");
+            }
+            Object rawNodes = tab.get("nodes");
+            List<Map<String, Object>> nodes = rawNodes == null ? List.of()
+                    : normalizeDetailNodes(rawNodes, context, true);
+            if (nodes.size() > 1) {
+                throw BizException.badRequest("每个标签只能配置一个内容组件");
+            }
+            tabs.add(Map.of("id", id, "title", title, "nodes", nodes));
+        }
+        return tabs;
+    }
+
+    private Map<String, Object> normalizeDetailRelations(Object raw, DetailNormalization context) {
+        if (raw != null && !(raw instanceof Map<?, ?>)) {
             throw BizException.badRequest("关联详情配置格式不正确");
         }
-        Map<?, ?> relationConfigs = rawRelations instanceof Map<?, ?> m ? m : Map.of();
+        Map<?, ?> relationConfigs = raw instanceof Map<?, ?> m ? m : Map.of();
         Set<String> configuredRelationIds = new LinkedHashSet<>(relationConfigs.keySet().stream()
                 .map(Objects::toString).toList());
-        configuredRelationIds.addAll(derivedRelationItems.keySet());
+        configuredRelationIds.addAll(context.derivedRelationItems.keySet());
         Map<String, Object> normalizedRelations = new LinkedHashMap<>();
         for (String relationId : configuredRelationIds) {
-            if (!relationIds.contains(relationId)) {
+            if (!context.relationById.containsKey(relationId)) {
                 throw BizException.badRequest("关联详情配置包含无关表关联: " + relationId);
             }
             Object rawConfig = relationConfigs.get(relationId);
@@ -783,61 +842,48 @@ public class LayoutService {
                 throw BizException.badRequest("关联详情配置格式不正确: " + relationId);
             }
             Map<?, ?> relationConfig = rawConfig instanceof Map<?, ?> m ? m : Map.of();
-            Object displayItems = derivedRelationItems.containsKey(relationId)
-                    ? derivedRelationItems.get(relationId) : relationConfig.get("displayItems");
+            Object displayItems = context.derivedRelationItems.containsKey(relationId)
+                    ? new ArrayList<>(context.derivedRelationItems.get(relationId).values())
+                    : relationConfig.get("displayItems");
             normalizedRelations.put(relationId, relationService.normalizeDetailRelationConfig(
                     relationId, displayItems, relationConfig.get("childItems")));
         }
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("columns", columns);
-        result.put("groups", groups);
-        result.put("relations", normalizedRelations);
-        result.put("relationLists", hasNestedRelationLists
-                ? groups.stream().flatMap(group -> ((List<Map<String, Object>>) group.get("relationLists")).stream()).toList()
-                : normalizeRelationLists(config.get("relationLists"), table.id, relationById, new HashSet<>()));
-        return result;
+        return normalizedRelations;
     }
 
-    private List<Map<String, Object>> normalizeRelationLists(Object raw,
-                                                            String tableId,
-                                                            Map<String, com.datahub.metadata.entity.SysTableRelation> relationById,
-                                                            Set<String> used) {
-        if (raw == null) return List.of();
-        if (!(raw instanceof List<?> list)) {
-            throw BizException.badRequest("关联列表配置格式不正确");
+    private static final class DetailNormalization {
+        private final SysDataTable table;
+        private final Map<String, SysDataField> available;
+        private final Map<String, com.datahub.metadata.entity.SysTableRelation> relationById;
+        private final List<Map<String, Object>> structure = new ArrayList<>();
+        private final Set<String> nodeIds = new HashSet<>();
+        private final Set<String> usedRelationLists = new HashSet<>();
+        private final Map<String, Map<String, Map<String, Object>>> derivedRelationItems = new LinkedHashMap<>();
+
+        private DetailNormalization(SysDataTable table, Map<String, SysDataField> available,
+                                    Map<String, com.datahub.metadata.entity.SysTableRelation> relationById) {
+            this.table = table;
+            this.available = available;
+            this.relationById = relationById;
         }
-        List<Map<String, Object>> result = new ArrayList<>();
-        for (Object value : list) {
-            if (!(value instanceof Map<?, ?> item)) {
-                throw BizException.badRequest("关联列表配置格式不正确");
-            }
-            String relationId = Objects.toString(item.get("relationId"), "");
-            if (!relationById.containsKey(relationId)) {
-                throw BizException.badRequest("关联列表包含无关表关联: " + relationId);
-            }
-            if (!used.add(relationId)) {
-                throw BizException.badRequest("同一表关联不能重复配置列表: " + relationId);
-            }
-            String title = Objects.toString(item.get("title"), "").trim();
-            if (title.length() > 50) {
-                throw BizException.badRequest("关联列表标题不能超过 50 个字符");
-            }
-            String listCode = Objects.toString(item.get("listCode"), "DEFAULT");
-            validateListCode(listCode);
-            var relation = relationById.get(relationId);
-            String relatedTableId = tableId.equals(relation.sourceTableId)
-                    ? relation.targetTableId : relation.sourceTableId;
-            if (findListLayout(relatedTableId, listCode) == null && !"DEFAULT".equals(listCode)) {
-                throw BizException.badRequest("关联列表设计不存在: " + listCode);
-            }
-            Map<String, Object> normalized = new LinkedHashMap<>();
-            normalized.put("relationId", relationId);
-            normalized.put("title", title);
-            normalized.put("listCode", listCode);
-            normalized.put("visible", boolValue(item.get("visible"), true));
-            result.add(normalized);
+
+        private void addRelationItem(String relationId, String tableCode, String fieldCode, String label) {
+            String key = tableCode + "." + fieldCode;
+            Map<String, Map<String, Object>> items = derivedRelationItems.computeIfAbsent(relationId,
+                    ignored -> new LinkedHashMap<>());
+            if (items.containsKey(key)) return;
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("tableCode", tableCode);
+            item.put("fieldCode", fieldCode);
+            if (!label.isEmpty()) item.put("label", label);
+            items.put(key, item);
         }
-        return result;
+
+        private List<Map<String, Object>> relationLists() {
+            List<Map<String, Object>> lists = new ArrayList<>();
+            collectDetailRelationLists(structure, lists);
+            return lists;
+        }
     }
 
     private boolean boolValue(Object v, boolean def) {

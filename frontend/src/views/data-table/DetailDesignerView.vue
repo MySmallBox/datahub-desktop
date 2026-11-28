@@ -7,10 +7,6 @@
       </el-select>
       <el-button size="small" @click="newDetailVisible = true">新建详情</el-button>
       <el-button size="small" type="danger" plain :disabled="currentDetail === 'DEFAULT'" @click="removeDetail">删除详情</el-button>
-      <span class="toolbar-label">每行展示</span>
-      <el-radio-group v-model="columns" size="small">
-        <el-radio-button v-for="n in 7" :key="n" :value="n">{{ n }} 列</el-radio-button>
-      </el-radio-group>
       <div v-if="!hideActions" class="toolbar-actions">
         <el-button size="small" @click="previewVisible = true">预览</el-button>
         <el-button size="small" type="primary" :loading="saving" @click="save">保存详情布局</el-button>
@@ -20,13 +16,25 @@
     <DesignerWorkspace>
       <template #left>
         <el-card class="pane palette-pane">
-          <template #header>可用配置</template>
           <el-tabs v-model="paletteTab" class="palette-tabs">
-            <el-tab-pane label="展示字段" name="fields">
+            <el-tab-pane label="结构组件" name="structure">
+              <div class="palette-hint">拖到画布或容器中。容器既能上下排列，也能内部嵌套。</div>
+              <draggable :list="structurePalette" :group="{ name: 'detail-structure', pull: 'clone', put: false }"
+                         :clone="cloneStructure" item-key="type" class="structure-palette" @change="structureChanged">
+                <template #item="{ element }">
+                  <div class="structure-item" @click="addStructure(element.type)">
+                    <el-icon><Plus /></el-icon>
+                    <div><strong>{{ element.label }}</strong><span>{{ element.hint }}</span></div>
+                  </div>
+                </template>
+              </draggable>
+            </el-tab-pane>
+            <el-tab-pane label="基础字段" name="fields">
+              <div class="palette-hint">{{ selectedBasic ? `配置「${selectedBasic.title || '基础数据'}」；字段只在该组件内去重。` : '先选择画布中的基础数据组件。' }}</div>
               <div v-for="section in fieldPaletteSections" :key="section.key" class="palette-section">
                 <div class="palette-section-title">{{ section.title }}</div>
                 <draggable :list="section.items" :group="{ name: 'detail-fields', pull: 'clone', put: true }"
-                           :clone="cloneDisplayField" item-key="itemKey" class="field-palette">
+                           :clone="cloneDisplayField" item-key="itemKey" class="field-palette" @change="fieldsChanged">
                   <template #item="{ element }">
                     <div class="available-field" @click="addDisplayField(element)">
                       <el-icon><Plus /></el-icon>
@@ -36,17 +44,16 @@
                   </template>
                 </draggable>
               </div>
-              <el-empty v-if="!fieldPaletteSections.length" description="字段已全部加入" :image-size="46" />
+              <el-empty v-if="!fieldPaletteSections.length" description="当前组件已加入全部可用字段" :image-size="46" />
             </el-tab-pane>
             <el-tab-pane label="关联列表" name="relations">
-              <div class="palette-hint">关联列表直接使用目标表的列表列、搜索、分页和按钮配置。</div>
+              <div class="palette-hint">每个关联只能配置一个列表组件。目标表可有多套列表设计。</div>
               <div v-for="section in relationListCandidates" :key="section.key" class="palette-section">
                 <div class="palette-section-title">{{ section.title }}</div>
-                <draggable :list="section.items" :group="{ name: 'detail-relation-lists', pull: 'clone', put: true }"
-                           :clone="cloneRelationList" item-key="relationId" class="field-palette"
-                           @add="onRelationCandidateDrop">
+                <draggable :list="section.items" :group="{ name: 'detail-structure', pull: 'clone', put: false }"
+                           :clone="cloneRelationList" item-key="relationId" class="field-palette" @change="structureChanged">
                   <template #item="{ element }">
-                    <div class="available-field relation-candidate" @click="addRelationList(element)">
+                    <div class="available-field" @click="addRelationList(element)">
                       <el-icon><Plus /></el-icon>
                       <span class="field-name">{{ element.title }}</span>
                       <el-tag size="small" type="info">{{ element.relatedTableCode }}</el-tag>
@@ -61,108 +68,77 @@
       </template>
 
       <div class="designer-main">
-        <el-card v-for="(group, index) in groups" :key="index" class="pane group-pane"
-                 :class="{ active: activeGroupIndex === index }" @click="activeGroupIndex = index">
+        <el-card class="pane canvas-pane">
           <template #header>
-            <div class="group-header">
-              <el-input v-model="group.title" size="small" class="group-title-input" placeholder="分组名称" />
-              <span class="muted">{{ group.items.length }} 个字段</span>
-              <el-tag size="small" type="success">{{ group.relationLists.length }} 个关联列表</el-tag>
-              <el-button size="small" type="danger" link :disabled="groups.length === 1" @click="removeGroup(index)">删除分组</el-button>
-            </div>
+            <div class="canvas-heading"><span>设计画布</span><span class="muted">默认空白 · 点击 X 移除 · 点击配置属性</span></div>
           </template>
-          <div class="canvas-dropzone">
-            <draggable v-model="group.items" :group="{ name: 'detail-fields' }" handle=".drag-handle"
-                       item-key="itemKey" class="detail-grid designer-grid"
-                       :class="{ empty: !group.items.length }"
-                       :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }"
-                       @change="onFieldCanvasChange">
-              <template #item="{ element }">
-                <div class="detail-canvas-cell"
-                     :style="{ width: (fieldSpan(element) / columns * 100) + '%' }">
-                  <DetailField
-                    :field="element"
-                    :label="element.label || element.fieldName"
-                    :value="sampleValue(element)"
-                    :span="fieldSpan(element)"
-                    :columns="columns"
-                    :selected="selectedItem === element"
-                    designer
-                    @select="selectItem(element)"
-                    @remove="removeDisplayField(group, element)"
-                  />
-                </div>
-              </template>
-            </draggable>
-            <el-empty v-if="!group.items.length" class="canvas-empty"
-                      description="从左侧拖入当前表或关联展示字段" :image-size="52" />
-          </div>
-          <div class="group-relation-heading">
-            <strong>关联列表</strong>
-            <span>从左侧拖入；拖回左侧移除。未配置的关联列表不会展示。</span>
-          </div>
-          <draggable v-model="group.relationLists" :group="{ name: 'detail-relation-lists' }" handle=".drag-handle"
-                     item-key="relationId" class="relation-list-canvas"
-                     :class="{ empty: !group.relationLists.length }"
-                     @add="onRelationListAdd" @remove="onRelationListRemove">
+          <draggable v-model="structure" :group="{ name: 'detail-structure', pull: true, put: true }"
+                     item-key="id" class="root-canvas" :class="{ empty: !structure.length }" @change="structureChanged">
             <template #item="{ element }">
-              <div class="relation-list-item" :class="{ active: selectedRelationList === element }"
-                   @click.stop="selectRelationList(element)">
-                <el-icon class="drag-handle"><Rank /></el-icon>
-                <el-tag size="small" :type="relationListKind(relationById(element.relationId)) === 'CHILD_LIST' ? 'success' : 'primary'">
-                  {{ relationListKindLabel(relationById(element.relationId)) }}
-                </el-tag>
-                <div class="relation-list-copy">
-                  <strong>{{ element.title || defaultRelationListTitle(relationById(element.relationId)) }}</strong>
-                  <span>{{ relatedTable(relationById(element.relationId))?.tableName }}（{{ relatedTableCode(relationById(element.relationId)) }}）</span>
-                </div>
-                <el-switch v-model="element.visible" size="small" @click.stop />
-                <el-icon class="detail-remove" title="移除关联列表" @click.stop="removeRelationList(group, element)"><Close /></el-icon>
-              </div>
+              <DetailDesignerNode :node="element" :relations="relations" :selected-id="selection?.node?.id"
+                                  :selected-item="selection?.item" :selected-tab="selection?.tab"
+                                  @select="select" @remove="remove" @changed="structureChanged"
+                                  @add-tab-content="addTabContent" />
             </template>
           </draggable>
-          <el-empty v-if="!group.relationLists.length" class="relation-list-empty"
-                    description="拖入关联列表后才会在此分组展示" :image-size="42" />
+          <el-empty v-if="!structure.length" description="从左侧拖入布局容器、基础数据、多标签栏或关联列表" :image-size="58" />
         </el-card>
-        <el-button class="add-group" size="small" plain @click="addGroup">新增分组</el-button>
       </div>
 
       <template #right>
         <el-card class="pane property-pane">
-          <template #header>{{ selectedRelationList ? '关联列表属性' : '字段属性' }}</template>
-          <el-form v-if="selectedItem" label-width="80px" size="small">
-            <el-form-item label="字段">{{ selectedItem.fieldName }}</el-form-item>
-            <el-form-item label="来源">{{ selectedSource }}</el-form-item>
-            <el-form-item label="显示标签"><el-input v-model="selectedItem.label" /></el-form-item>
+          <template #header>{{ propertyTitle }}</template>
+          <el-form v-if="selection?.type === 'item'" label-width="80px" size="small">
+            <el-form-item label="字段">{{ selection.item.fieldName }}</el-form-item>
+            <el-form-item label="所属组件">{{ selection.node.title || '基础数据' }}</el-form-item>
+            <el-form-item label="显示标签"><el-input v-model="selection.item.label" placeholder="留空使用字段名称" /></el-form-item>
             <el-form-item label="占用列数">
-              <el-select v-model="selectedItem.span" style="width: 100%">
-                <el-option v-for="n in columns" :key="n" :label="`占 ${n} 列`" :value="n" />
+              <el-select v-model="selection.item.span" style="width: 100%">
+                <el-option v-for="n in selection.node.columns" :key="n" :label="`占 ${n} 列`" :value="n" />
               </el-select>
             </el-form-item>
           </el-form>
-          <el-form v-else-if="selectedRelationList" label-width="90px" size="small">
-            <el-form-item label="列表标题">
-              <el-input v-model="selectedRelationList.title" maxlength="50" show-word-limit placeholder="留空使用默认标题" />
-            </el-form-item>
-            <el-form-item label="列表类型">{{ relationListKindLabel(selectedRelation) }}</el-form-item>
-            <el-form-item label="目标表">{{ selectedRelatedTable?.tableName }}（{{ selectedRelatedTable?.tableCode }}）</el-form-item>
-            <el-form-item label="关联方向">{{ selectedRelation?.direction === 'OUTGOING' ? '当前表发起' : '对方表发起' }}</el-form-item>
-            <el-form-item label="列表设计">
-              <el-select v-model="selectedRelationList.listCode" style="width: 100%" @change="loadSelectedListLayout">
-                <el-option v-for="item in selectedRelatedLists" :key="item.listCode" :label="item.listName" :value="item.listCode" />
-              </el-select>
-            </el-form-item>
-            <el-form-item label="显示列表"><el-switch v-model="selectedRelationList.visible" /></el-form-item>
-            <el-form-item label="列表配置">
-              <el-button size="small" :loading="saving" @click="openRelatedDesigner()">配置目标表列表</el-button>
-            </el-form-item>
-            <el-form-item label="按钮配置">
-              <el-button size="small" :loading="saving" @click="openRelatedDesigner()">配置页头与行按钮</el-button>
-            </el-form-item>
-            <el-alert type="info" :closable="false" class="property-tip"
-                      title="点击会先保存当前详情，再切换；目标表列表和按钮配置会立即用于这里。" />
+          <el-form v-else-if="selection?.type === 'tab'" label-width="80px" size="small">
+            <el-form-item label="标签名称"><el-input v-model="selection.tab.title" maxlength="50" show-word-limit /></el-form-item>
+            <el-alert type="info" :closable="false" title="每个标签只能放一个基础数据或关联列表组件。" />
           </el-form>
-          <el-empty v-else description="点击画布中的字段或关联列表" :image-size="46" />
+          <el-form v-else-if="selection?.type === 'node'" label-width="90px" size="small">
+            <el-form-item label="组件类型">{{ nodeTypeLabel(selection.node.type) }}</el-form-item>
+            <el-form-item label="组件标题"><el-input v-model="selection.node.title" maxlength="50" show-word-limit placeholder="留空不显示标题" /></el-form-item>
+            <template v-if="selection.node.type === 'BASIC_DATA'">
+              <el-form-item label="每行列数">
+                <el-radio-group v-model="selection.node.columns" size="small" @change="clampBasicSpans">
+                  <el-radio-button v-for="n in 7" :key="n" :value="n">{{ n }}</el-radio-button>
+                </el-radio-group>
+              </el-form-item>
+              <el-alert type="info" :closable="false" title="列数仅影响当前基础数据组件；其他组件可独立设置。" />
+            </template>
+            <template v-if="selection.node.type === 'RELATION_LIST'">
+              <el-form-item label="表关联">
+                <el-select v-model="selection.node.relationId" style="width: 100%" @change="relationChanged">
+                  <el-option v-for="relation in availableRelations" :key="relation.id"
+                             :label="relationLabel(relation)" :value="relation.id" />
+                </el-select>
+              </el-form-item>
+              <template v-if="selectedRelation">
+                <el-form-item label="列表类型">{{ relationListKindLabel(selectedRelation) }}</el-form-item>
+                <el-form-item label="目标表">{{ selectedRelatedTable?.tableName }}（{{ selectedRelatedTable?.tableCode }}）</el-form-item>
+                <el-form-item label="列表设计">
+                  <el-select v-model="selection.node.listCode" style="width: 100%" @change="loadSelectedListLayout">
+                    <el-option v-for="item in selectedRelatedLists" :key="item.listCode" :label="item.listName" :value="item.listCode" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="显示列表"><el-switch v-model="selection.node.visible" /></el-form-item>
+                <el-form-item label="列表配置"><el-button size="small" @click="openRelatedDesigner">配置目标表列表</el-button></el-form-item>
+                <el-form-item label="按钮配置"><el-button size="small" @click="openRelatedDesigner">配置页头与行按钮</el-button></el-form-item>
+              </template>
+            </template>
+            <template v-if="selection.node.type === 'TABS'">
+              <el-form-item label="标签管理"><el-button size="small" @click="addTab(selection.node)">新增标签</el-button></el-form-item>
+            </template>
+            <el-form-item label="操作"><el-button size="small" type="danger" plain @click="remove(selection)">移除组件</el-button></el-form-item>
+          </el-form>
+          <el-empty v-else description="点击画布中的组件、标签或字段" :image-size="46" />
         </el-card>
       </template>
     </DesignerWorkspace>
@@ -174,12 +150,8 @@
 
     <el-dialog v-model="newDetailVisible" title="新建详情" width="440px">
       <el-form label-width="90px">
-        <el-form-item label="详情编码" required>
-          <el-input v-model="newDetail.detailCode" placeholder="小写字母/数字/下划线" />
-        </el-form-item>
-        <el-form-item label="详情名称" required>
-          <el-input v-model="newDetail.detailName" />
-        </el-form-item>
+        <el-form-item label="详情编码" required><el-input v-model="newDetail.detailCode" placeholder="小写字母/数字/下划线" /></el-form-item>
+        <el-form-item label="详情名称" required><el-input v-model="newDetail.detailName" /></el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="newDetailVisible = false">取消</el-button>
@@ -195,9 +167,9 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import draggable from 'vuedraggable'
 import { tableApi, layoutApi, fieldTypeLabel } from '@/api/meta'
-import DetailField from '@/components/dynamic/DetailField.vue'
 import DataDetailContent from '@/components/dynamic/DataDetailContent.vue'
 import DesignerWorkspace from '@/components/designer/DesignerWorkspace.vue'
+import DetailDesignerNode from './DetailDesignerNode.vue'
 
 const props = withDefaults(defineProps<{ tableCode: string; embedded?: boolean; hideActions?: boolean }>(), {
   embedded: false,
@@ -209,351 +181,370 @@ const saving = ref(false)
 const creatingDetail = ref(false)
 const previewVisible = ref(false)
 const tableName = ref('')
-const columns = ref(2)
-const groups = ref<any[]>([])
-const activeGroupIndex = ref(0)
+const structure = ref<any[]>([])
+const selection = ref<any>(null)
 const allFields = ref<any[]>([])
-const selectedItem = ref<any>(null)
-const selectedRelationList = ref<any>(null)
 const relations = ref<any[]>([])
 const relationFields = ref<any[]>([])
 const relationConfigs = ref<Record<string, any>>({})
-const relationLists = computed(() => groups.value.flatMap(group => group.relationLists))
 const relationListLayouts = ref<Record<string, any>>({})
 const relatedListsByTable = ref<Record<string, any[]>>({})
-const fieldPaletteSections = ref<any[]>([])
-const paletteTab = ref('fields')
+const paletteTab = ref('structure')
 const details = ref<any[]>([])
 const currentDetail = ref('DEFAULT')
 const newDetailVisible = ref(false)
 const newDetail = ref<any>({ detailCode: '', detailName: '' })
+const structurePalette = [
+  { type: 'CONTAINER', label: '布局容器', hint: '组织组件，可内部或上下嵌套' },
+  { type: 'BASIC_DATA', label: '基础数据', hint: '独立列数，配置当前表与关联字段' },
+  { type: 'TABS', label: '多标签栏', hint: '每个标签配置一种内容' },
+  { type: 'RELATION_LIST', label: '关联列表', hint: '一个组件对应一个表关联' }
+]
 
-const selectedRelation = computed(() => relationById(selectedRelationList.value?.relationId))
+const selectedBasic = computed(() => selection.value?.node?.type === 'BASIC_DATA' ? selection.value.node : null)
+const selectedNode = computed(() => selection.value?.type === 'node' ? selection.value.node : null)
+const selectedRelation = computed(() => relationById(selectedNode.value?.relationId))
 const selectedRelatedTable = computed(() => relatedTable(selectedRelation.value))
 const selectedRelatedLists = computed(() => relatedListsByTable.value[selectedRelatedTable.value?.tableCode] || [])
-const selectedSource = computed(() => {
-  const item = selectedItem.value
-  if (!item) return ''
-  return item.kind === 'RELATION_FIELD' ? relationLabel(item.relation) : `${tableName.value}（${props.tableCode}）`
+const propertyTitle = computed(() => {
+  if (selection.value?.type === 'item') return '字段属性'
+  if (selection.value?.type === 'tab') return '标签属性'
+  return selection.value ? '组件属性' : '配置属性'
+})
+const allNodes = computed(() => collectNodes(structure.value))
+const relationListNodes = computed(() => allNodes.value.filter(node => node.type === 'RELATION_LIST'))
+const usedRelationIds = computed(() => new Set(relationListNodes.value.map(node => node.relationId).filter(Boolean)))
+const availableRelations = computed(() => relations.value.filter(relation =>
+  !usedRelationIds.value.has(relation.id) || relation.id === selectedNode.value?.relationId))
+const availableFields = computed(() => {
+  const used = new Set((selectedBasic.value?.items || []).map(fieldIdentity))
+  return displayCandidates().filter(item => !used.has(fieldIdentity(item)))
+})
+const fieldPaletteSections = computed(() => {
+  const used = new Set((selectedBasic.value?.items || []).map(fieldIdentity))
+  const candidates = availableFields.value
+  const sections: any[] = []
+  const base = candidates.filter(item => item.kind === 'FIELD')
+  if (base.length) sections.push({ key: 'base', title: `${tableName.value}（${props.tableCode}）`, items: base })
+  for (const relation of relations.value) {
+    const items = candidates.filter(item => item.kind === 'RELATION_FIELD' && item.relationId === relation.id)
+    if (items.length) sections.push({ key: relation.id, title: relationLabel(relation), items })
+  }
+  return sections
 })
 const relationListCandidates = computed(() => {
-  const configured = new Set(relationLists.value.map(item => item.relationId))
   const definitions = [
+    { key: 'CHILD_LIST', title: '子表列表', matches: (relation: any) => relation.relationType === 'ONE_TO_MANY' && relation.direction === 'OUTGOING' },
     { key: 'PARENT', title: '父表列表', matches: (relation: any) => relation.relationType === 'ONE_TO_MANY' && relation.direction === 'INCOMING' },
-    { key: 'SIBLING', title: '一对一兄弟表', matches: (relation: any) => relation.relationType === 'ONE_TO_ONE' },
-    { key: 'CHILD_LIST', title: '子表列表', matches: (relation: any) => relation.relationType === 'ONE_TO_MANY' && relation.direction === 'OUTGOING' }
+    { key: 'ONE_TO_ONE', title: '一对一关联列表', matches: (relation: any) => relation.relationType === 'ONE_TO_ONE' }
   ]
   return definitions.map(definition => ({
     key: definition.key,
     title: definition.title,
-    items: relations.value.filter(relation => !configured.has(relation.id) && definition.matches(relation)).map(relation => ({
-      relationId: relation.id,
-      title: defaultRelationListTitle(relation),
-      relatedTableCode: relatedTableCode(relation)
-    }))
+    items: relations.value.filter(relation => !usedRelationIds.value.has(relation.id) && definition.matches(relation))
+      .map(relation => ({ relationId: relation.id, title: defaultRelationListTitle(relation), relatedTableCode: relatedTableCode(relation) }))
   })).filter(section => section.items.length)
 })
-const previewLayout = computed(() => ({
-  columns: columns.value,
-  groups: groups.value.map(group => ({
-    title: group.title,
-    items: group.items.map((item: any) => ({
-      kind: item.kind,
-      fieldCode: item.fieldCode,
-      span: fieldSpan(item),
-      ...(item.label ? { label: item.label } : {}),
-      ...(item.kind === 'RELATION_FIELD' ? {
-        relationId: item.relationId,
-        tableCode: item.tableCode
-      } : {})
-    })),
-    relationLists: group.relationLists.map((item: any) => ({
-      relationId: item.relationId,
-      title: item.title || '',
-      listCode: item.listCode || 'DEFAULT',
-      visible: item.visible !== false
-    }))
-  }))
-}))
-const previewRecord = computed(() => Object.fromEntries(allFields.value.map(field => [field.fieldCode, sampleValue(field)])))
+const previewLayout = computed(() => ({ structure: serializeNodes(structure.value) }))
+const previewRecord = computed(() => {
+  const record = Object.fromEntries(allFields.value.map(field => [field.fieldCode, sampleValue(field)]))
+  return { ...record, id: 'preview', _display: { ...record } }
+})
 const previewSections = computed(() => relations.value.map(relation => {
   const config = relationConfigFor(relation.id)
-  const kind = relationListKind(relation)
-  const displayItems = displayItemsForRelation(relation).map((item: any) => ({
-    ...item, value: sampleRelationValue(item), displayValue: sampleRelationValue(item)
-  }))
-  const listConfig = relationLists.value.find(item => item.relationId === relation.id)
+  const listConfig = relationListNodes.value.find(node => node.relationId === relation.id)
   const relatedCode = relatedTableCode(relation)
-  const childItems = config.childItems
+  const displayItems = inlineRelationItems(relation.id).map((item: any) => ({
+    tableCode: item.tableCode, fieldCode: item.fieldCode, fieldType: item.fieldType,
+    label: item.label || item.fieldName, key: `${item.tableCode}.${item.fieldCode}`,
+    value: sampleRelationValue(item), displayValue: sampleRelationValue(item)
+  }))
+  const childItems = config.childItems || []
   const values = Object.fromEntries(childItems.map((item: any) => [item.key, sampleRelationValue(item)]))
+  const listLayout = relationListLayouts.value[`${relatedCode}:${listConfig?.listCode || 'DEFAULT'}`]
   return {
     id: relation.id,
-    kind,
+    kind: relationListKind(relation),
     direction: relation.direction,
     title: listConfig?.title || defaultRelationListTitle(relation),
     relatedTableCode: relatedCode,
     relatedTableName: relatedTable(relation)?.tableName,
     ...(listConfig ? { listConfig } : {}),
-    ...(listConfig?.visible ? { listLayout: relationListLayouts.value[`${relatedCode}:${listConfig.listCode || 'DEFAULT'}`] } : {}),
+    ...(listConfig?.visible !== false ? { listLayout } : {}),
     displayItems,
     columns: childItems,
-    rows: kind === 'CHILD_LIST' ? [{ id: 'preview', values, displays: values }] : [],
-    total: kind === 'CHILD_LIST' ? 1 : 0,
+    rows: relationListKind(relation) === 'CHILD_LIST' ? [{ id: 'preview', values, displays: values }] : [],
+    total: relationListKind(relation) === 'CHILD_LIST' ? 1 : 0,
     empty: false,
     truncated: false
   }
 }))
 
-function fieldSpan(item: any) {
-  return Math.min(columns.value, Math.max(1, Number(item.span) || 1))
+function collectNodes(nodes: any[]): any[] {
+  return nodes.flatMap(node => [node,
+    ...(node.type === 'CONTAINER' ? collectNodes(node.children || []) : []),
+    ...(node.type === 'TABS' ? (node.tabs || []).flatMap((tab: any) => collectNodes(tab.nodes || [])) : [])])
 }
-
-function sampleValue(field: any) {
-  if (field.fieldType === 'NUMBER') return 128
-  if (field.fieldType === 'DATE') return '2026-11-27'
-  if (field.fieldType === 'DATETIME') return '2026-11-27 10:30:00'
-  if (field.fieldType === 'TIME') return '09:00:00'
-  if (field.fieldType === 'TEXTAREA') return '这是一段较长的示例文本，用于确认详情中保持单行并在空间不足时显示省略号。'
-  if (field.fieldType === 'ENUM' || field.fieldType === 'RELATION') return '示例选项'
-  if (field.fieldType === 'IMAGE' || field.fieldType === 'FILE') return ''
-  return '示例文本'
+function serializeNodes(nodes: any[]): any[] {
+  return nodes.map(node => {
+    const result: any = { id: node.id, type: node.type, title: String(node.title || '').trim() }
+    if (node.type === 'CONTAINER') result.children = serializeNodes(node.children || [])
+    if (node.type === 'BASIC_DATA') result.items = (node.items || []).map((item: any) => ({
+      kind: item.kind, fieldCode: item.fieldCode, span: Math.min(node.columns, Math.max(1, Number(item.span) || 1)),
+      ...(item.label ? { label: item.label } : {}),
+      ...(item.kind === 'RELATION_FIELD' ? { relationId: item.relationId, tableCode: item.tableCode } : {})
+    }))
+    if (node.type === 'BASIC_DATA') result.columns = node.columns
+    if (node.type === 'RELATION_LIST') Object.assign(result, {
+      relationId: node.relationId, listCode: node.listCode || 'DEFAULT', visible: node.visible !== false
+    })
+    if (node.type === 'TABS') result.tabs = (node.tabs || []).map((tab: any) => ({
+      id: tab.id, title: String(tab.title || '').trim(), nodes: serializeNodes(tab.nodes || [])
+    }))
+    return result
+  })
 }
-
-function sampleRelationValue(item: any) {
-  return sampleValue({ fieldType: item.fieldType })
+function hydrateNodes(nodes: any[]): any[] {
+  return (Array.isArray(nodes) ? nodes : []).filter(node => node && node.id).map(node => {
+    const result: any = { ...node, title: String(node.title || '') }
+    if (node.type === 'CONTAINER') result.children = hydrateNodes(node.children)
+    if (node.type === 'BASIC_DATA') {
+      result.columns = Math.min(7, Math.max(1, Number(node.columns) || 2))
+      result.items = (node.items || []).map((item: any) => hydrateField(item)).filter(Boolean)
+    }
+    if (node.type === 'RELATION_LIST') Object.assign(result, {
+      relationId: node.relationId || '', listCode: node.listCode || 'DEFAULT', visible: node.visible !== false
+    })
+    if (node.type === 'TABS') result.tabs = (node.tabs || []).map((tab: any) => ({
+      ...tab, title: String(tab.title || ''), nodes: hydrateNodes(tab.nodes || [])
+    }))
+    return result
+  })
 }
-
-function relationById(id?: string) {
-  return relations.value.find(relation => relation.id === id)
+function hydrateField(item: any) {
+  if (item.kind === 'RELATION_FIELD') {
+    const relation = relationById(item.relationId)
+    const field = relationFields.value.find(candidate => candidate.tableCode === item.tableCode && candidate.fieldCode === item.fieldCode)
+    if (!relation || !field) return null
+    return { ...relationCandidate(relation, field), label: item.label || '', span: item.span || 1 }
+  }
+  const field = allFields.value.find(candidate => candidate.fieldCode === item.fieldCode)
+  return field ? { ...baseCandidate(field), label: item.label || '', span: item.span || 1 } : null
 }
-
-function relationLabel(item: any) {
-  const direction = item.direction === 'OUTGOING' ? '当前表发起' : '对方发起'
-  return `${item.sourceTableName} → ${item.targetTableName} · ${item.relationType === 'ONE_TO_ONE' ? '一对一' : '一对多'} · ${direction}`
+function makeNode(type: string, relation?: any): any {
+  const node: any = { id: `node-${crypto.randomUUID()}`, type, title: '' }
+  if (type === 'CONTAINER') node.children = []
+  if (type === 'BASIC_DATA') Object.assign(node, { title: '基础数据', columns: 2, items: [] })
+  if (type === 'RELATION_LIST') Object.assign(node, {
+    title: relation ? defaultRelationListTitle(relation) : '', relationId: relation?.id || '',
+    listCode: 'DEFAULT', visible: true
+  })
+  if (type === 'TABS') node.tabs = [{ id: `tab-${crypto.randomUUID()}`, title: '标签1', nodes: [] }]
+  return node
 }
-
+function cloneStructure(candidate: any) { return makeNode(candidate.type) }
+function cloneRelationList(candidate: any) { return makeNode('RELATION_LIST', relationById(candidate.relationId)) }
+function addStructure(type: string) {
+  const node = makeNode(type)
+  structure.value.push(node)
+  select({ type: 'node', node })
+  if (type === 'BASIC_DATA') paletteTab.value = 'fields'
+  structureChanged()
+}
+function addRelationList(candidate: any) {
+  if (usedRelationIds.value.has(candidate.relationId)) return
+  const node = cloneRelationList(candidate)
+  structure.value.push(node)
+  select({ type: 'node', node })
+  structureChanged()
+}
+function addTabContent(payload: any) {
+  if (payload.tab.nodes.length) return
+  const node = makeNode(payload.type)
+  payload.tab.nodes.push(node)
+  select({ type: 'node', node })
+  if (node.type === 'BASIC_DATA') paletteTab.value = 'fields'
+  structureChanged()
+}
+function addTab(node: any) {
+  node.tabs.push({ id: `tab-${crypto.randomUUID()}`, title: `标签${node.tabs.length + 1}`, nodes: [] })
+  structureChanged()
+}
+function select(payload: any) {
+  selection.value = payload
+  if (payload.type === 'node' && payload.node.type === 'BASIC_DATA') paletteTab.value = 'fields'
+}
+function remove(payload: any) {
+  if (payload.type === 'item') {
+    payload.node.items.splice(payload.node.items.indexOf(payload.item), 1)
+  } else {
+    removeFromList(structure.value, payload.node)
+    for (const node of allNodes.value.filter(item => item.type === 'TABS')) {
+      for (const tab of node.tabs) removeFromList(tab.nodes, payload.node)
+    }
+  }
+  selection.value = null
+  structureChanged()
+}
+function removeFromList(list: any[], target: any) {
+  const index = list.indexOf(target)
+  if (index >= 0) list.splice(index, 1)
+  for (const node of list) {
+    if (node.type === 'CONTAINER') removeFromList(node.children || [], target)
+    if (node.type === 'TABS') for (const tab of node.tabs) removeFromList(tab.nodes || [], target)
+  }
+}
+function structureChanged() {
+  const seen = new Set<string>()
+  const dedupe = (nodes: any[]) => {
+    for (let index = nodes.length - 1; index >= 0; index--) {
+      const node = nodes[index]
+      if (node.type === 'RELATION_LIST' && node.relationId) {
+        if (seen.has(node.relationId)) nodes.splice(index, 1)
+        else seen.add(node.relationId)
+      }
+      if (node.type === 'CONTAINER') dedupe(node.children || [])
+      if (node.type === 'TABS') {
+        for (const tab of node.tabs || []) {
+          tab.nodes = (tab.nodes || []).filter((item: any) => ['BASIC_DATA', 'RELATION_LIST'].includes(item.type)).slice(0, 1)
+          dedupe(tab.nodes)
+        }
+      }
+    }
+  }
+  dedupe(structure.value)
+  const current = selection.value
+  if (current?.node && !allNodes.value.includes(current.node)) selection.value = null
+  if (current?.item && !(current.node.items || []).includes(current.item)) selection.value = null
+  if (current?.tab && !allNodes.value.some(node => (node.tabs || []).includes(current.tab))) selection.value = null
+}
+function fieldsChanged() {
+  const current = selection.value
+  if (current?.item && !(current.node.items || []).includes(current.item)) selection.value = null
+}
+function clampBasicSpans() {
+  for (const item of selectedBasic.value?.items || []) item.span = Math.min(item.span || 1, selectedBasic.value.columns)
+}
+function baseCandidate(field: any) {
+  return {
+    kind: 'FIELD', fieldCode: field.fieldCode, field, fieldName: field.fieldName, fieldType: field.fieldType,
+    label: '', itemKey: `field:${props.tableCode}.${field.fieldCode}`
+  }
+}
+function relationCandidate(relation: any, field: any) {
+  return {
+    kind: 'RELATION_FIELD', relationId: relation.id, tableCode: field.tableCode, tableName: field.tableName,
+    fieldCode: field.fieldCode, fieldName: field.fieldName, fieldType: field.fieldType, label: '',
+    itemKey: `relation:${relation.id}:${field.tableCode}.${field.fieldCode}`
+  }
+}
+function displayCandidates(): any[] {
+  const result: any[] = allFields.value.map(baseCandidate)
+  for (const relation of relations.value) {
+    if (relation.relationType !== 'ONE_TO_ONE') continue
+    const relatedCode = relatedTableCode(relation)
+    const candidates = relationFields.value.filter(field => field.tableCode === relatedCode)
+    result.push(...candidates.map(field => relationCandidate(relation, field)))
+  }
+  return result
+}
+function fieldIdentity(item: any) {
+  return `${item.tableCode || props.tableCode}.${item.fieldCode}`
+}
+function cloneDisplayField(candidate: any) {
+  return { ...candidate, span: ['TEXTAREA', 'IMAGE', 'FILE'].includes(candidate.fieldType)
+    ? Math.min(2, selectedBasic.value?.columns || 2) : 1 }
+}
+function addDisplayField(candidate: any) {
+  const basic = selectedBasic.value || allNodes.value.find(node => node.type === 'BASIC_DATA')
+  if (!basic) {
+    ElMessage.warning('请先添加并选择基础数据组件')
+    return
+  }
+  if (basic.items.some((item: any) => fieldIdentity(item) === fieldIdentity(candidate))) return
+  const item = cloneDisplayField(candidate)
+  basic.items.push(item)
+  select({ type: 'item', node: basic, item })
+}
+function inlineRelationItems(relationId: string) {
+  return allNodes.value.filter(node => node.type === 'BASIC_DATA')
+    .flatMap(node => node.items || []).filter(item => item.kind === 'RELATION_FIELD' && item.relationId === relationId)
+}
+function relationConfigFor(id: string) {
+  if (!relationConfigs.value[id]) relationConfigs.value[id] = { displayItems: [], childItems: [] }
+  return relationConfigs.value[id]
+}
+function relationChanged() {
+  if (!selectedNode.value) return
+  selectedNode.value.listCode = 'DEFAULT'
+  selectedNode.value.title = defaultRelationListTitle(selectedRelation.value)
+  loadSelectedListLayout()
+}
+async function loadSelectedListLayout() {
+  const tableCode = selectedRelatedTable.value?.tableCode
+  const listCode = selectedNode.value?.listCode || 'DEFAULT'
+  if (!tableCode || relationListLayouts.value[`${tableCode}:${listCode}`]) return
+  relationListLayouts.value[`${tableCode}:${listCode}`] = await layoutApi.getList(tableCode, listCode)
+}
+async function openRelatedDesigner() {
+  const tableCode = selectedRelatedTable.value?.tableCode
+  const listCode = selectedNode.value?.listCode || 'DEFAULT'
+  if (!tableCode || saving.value) return
+  await save()
+  router.push(`/admin/tables/${tableCode}?tab=list&list=${encodeURIComponent(listCode)}`)
+}
+function relationById(id?: string) { return relations.value.find(relation => relation.id === id) }
+function relationLabel(relation: any) {
+  const direction = relation.direction === 'OUTGOING' ? '当前表发起' : '对方表发起'
+  return `${relation.sourceTableName} → ${relation.targetTableName} · ${relation.relationType === 'ONE_TO_ONE' ? '一对一' : '一对多'} · ${direction}`
+}
 function relatedTable(relation?: any) {
   if (!relation) return null
   const outgoing = relation.direction === 'OUTGOING'
-  return {
-    tableCode: outgoing ? relation.targetTableCode : relation.sourceTableCode,
-    tableName: outgoing ? relation.targetTableName : relation.sourceTableName
-  }
+  return { tableCode: outgoing ? relation.targetTableCode : relation.sourceTableCode,
+    tableName: outgoing ? relation.targetTableName : relation.sourceTableName }
 }
-
-function relatedTableCode(relation?: any) {
-  return relatedTable(relation)?.tableCode || ''
-}
-
+function relatedTableCode(relation?: any) { return relatedTable(relation)?.tableCode || '' }
 function relationListKind(relation?: any) {
   if (relation?.relationType === 'ONE_TO_MANY') return relation.direction === 'OUTGOING' ? 'CHILD_LIST' : 'PARENT'
   return 'ONE_TO_ONE'
 }
-
 function relationListKindLabel(relation?: any) {
   if (relationListKind(relation) === 'CHILD_LIST') return '子表列表'
   if (relationListKind(relation) === 'PARENT') return '父表列表'
   return '兄弟表列表'
 }
-
 function defaultRelationListTitle(relation?: any) {
   if (!relation) return ''
   if (relationListKind(relation) === 'CHILD_LIST') return `${relation.targetTableName}明细`
   if (relationListKind(relation) === 'PARENT') return `所属${relation.sourceTableName}`
   return `关联${relatedTable(relation)?.tableName}`
 }
-
-function relationConfigFor(id: string) {
-  if (!relationConfigs.value[id]) relationConfigs.value[id] = { displayItems: [], childItems: [] }
-  return relationConfigs.value[id]
+function nodeTypeLabel(type: string) {
+  return structurePalette.find(item => item.type === type)?.label || type
 }
-
-function displayItemsForRelation(relation: any, inlineOnly = false) {
-  const inlineItems = groups.value.flatMap((group: any) => group.items || [])
-    .filter((item: any) => item.kind === 'RELATION_FIELD' && item.relationId === relation.id)
-  if (inlineItems.length || inlineOnly) {
-    return inlineItems.map((item: any) => ({
-      tableCode: item.tableCode,
-      fieldCode: item.fieldCode,
-      fieldType: item.fieldType,
-      label: item.label || ''
-    }))
-  }
-  return relationConfigFor(relation.id).displayItems
+function sampleValue(field: any) {
+  if (field.fieldType === 'NUMBER') return 128
+  if (field.fieldType === 'DATE') return '2026-11-27'
+  if (field.fieldType === 'DATETIME') return '2026-11-27 10:30:00'
+  if (field.fieldType === 'TIME') return '09:00:00'
+  if (field.fieldType === 'TEXTAREA') return '这是一段较长的示例文本，用于确认详情中保持单行并在空间不足时显示省略号。'
+  if (['ENUM', 'RELATION'].includes(field.fieldType)) return '示例选项'
+  if (['IMAGE', 'FILE'].includes(field.fieldType)) return ''
+  return '示例文本'
 }
-
-function syncRelationDisplayItems(relationId: string) {
-  const relation = relationById(relationId)
-  if (relation) relationConfigFor(relationId).displayItems = displayItemsForRelation(relation, true)
-}
-
-function baseCandidate(field: any) {
-  return {
-    kind: 'FIELD', fieldCode: field.fieldCode, field, fieldName: field.fieldName,
-    fieldType: field.fieldType, label: '', key: `field:${props.tableCode}.${field.fieldCode}`,
-    itemKey: `field:${props.tableCode}.${field.fieldCode}`
-  }
-}
-
-function relationCandidate(relation: any, field: any) {
-  return {
-    kind: 'RELATION_FIELD', relationId: relation.id, relation,
-    tableCode: field.tableCode, tableName: field.tableName, fieldCode: field.fieldCode,
-    fieldName: field.fieldName, fieldType: field.fieldType, label: '',
-    key: `relation:${relation.id}:${field.key}`,
-    itemKey: `relation:${relation.id}:${field.key}`
-  }
-}
-
-function buildDisplayItem(candidate: any) {
-  return {
-    ...candidate,
-    span: ['TEXTAREA', 'IMAGE', 'FILE'].includes(candidate.fieldType) ? Math.min(2, columns.value) : 1
-  }
-}
-
-function cloneDisplayField(candidate: any) {
-  return buildDisplayItem(candidate)
-}
-
-function cloneRelationList(candidate: any) {
-  return { relationId: candidate.relationId, title: candidate.title || '', visible: true, listCode: 'DEFAULT' }
-}
-
-function displayCandidates() {
-  const sections: any[] = []
-  const baseItems = allFields.value.map(baseCandidate)
-  if (baseItems.length) sections.push({ key: 'base', title: `${tableName.value}（${props.tableCode}）`, items: baseItems })
-  for (const relation of relations.value) {
-    const candidates = relationFields.value.filter(field => relation.relationType === 'ONE_TO_ONE'
-      || field.tableCode === relation.sourceTableCode).map(field => relationCandidate(relation, field))
-    if (candidates.length) sections.push({ key: relation.id, title: relationLabel(relation), items: candidates })
-  }
-  return sections
-}
-
-function syncFieldPalette() {
-  const used = new Set(groups.value.flatMap(group => group.items.map((item: any) => item.itemKey)))
-  fieldPaletteSections.value = displayCandidates().map(section => ({
-    ...section, items: section.items.filter((item: any) => !used.has(item.itemKey))
-  })).filter(section => section.items.length)
-  if (selectedItem.value && !groups.value.some(group => group.items.includes(selectedItem.value))) {
-    selectedItem.value = null
-  }
-}
-
-function onFieldCanvasChange(event: any) {
-  for (const change of [event.added, event.removed]) {
-    if (change?.element?.kind === 'RELATION_FIELD') syncRelationDisplayItems(change.element.relationId)
-  }
-  syncFieldPalette()
-}
-
-function removeDisplayField(group: any, item: any) {
-  const index = group.items.indexOf(item)
-  if (index < 0) return
-  group.items.splice(index, 1)
-  if (item.kind === 'RELATION_FIELD') syncRelationDisplayItems(item.relationId)
-  if (selectedItem.value === item) selectedItem.value = null
-  syncFieldPalette()
-}
-
-function addDisplayField(candidate: any) {
-  if (!groups.value.length) return
-  const item = buildDisplayItem(candidate)
-  if (groups.value[0].items.some((configured: any) => configured.itemKey === item.itemKey)) return
-  groups.value[0].items.push(item)
-  if (item.kind === 'RELATION_FIELD') syncRelationDisplayItems(item.relationId)
-  selectItem(item)
-  syncFieldPalette()
-}
-
-function addRelationList(candidate: any) {
-  if (relationLists.value.some(item => item.relationId === candidate.relationId)) return
-  const item = cloneRelationList(candidate)
-  const group = groups.value[activeGroupIndex.value] || groups.value[groups.value.length - 1]
-  if (!group) return
-  group.relationLists.push(item)
-  selectRelationList(item)
-}
-
-function onRelationListAdd(event: any) {
-  if (!relationLists.value.includes(event.element)) return
-  selectRelationList(event.element)
-}
-
-function onRelationCandidateDrop(event: any) {
-  if (selectedRelationList.value?.relationId === event.element?.relationId) selectedRelationList.value = null
-}
-
-function onRelationListRemove(event: any) {
-  if (selectedRelationList.value === event.element) selectedRelationList.value = null
-}
-
-function removeRelationList(group: any, item: any) {
-  const index = group.relationLists.indexOf(item)
-  if (index < 0) return
-  group.relationLists.splice(index, 1)
-  if (selectedRelationList.value === item) selectedRelationList.value = null
-}
-
-function selectItem(item: any) {
-  selectedItem.value = item
-  selectedRelationList.value = null
-}
-
-function selectRelationList(item: any) {
-  selectedRelationList.value = item
-  selectedItem.value = null
-}
-
-function addGroup() {
-  activeGroupIndex.value = groups.value.length
-  groups.value.push({ title: `分组${groups.value.length + 1}`, items: [], relationLists: [] })
-}
-
-function removeGroup(index: number) {
-  if (groups.value.length === 1) return
-  const [removed] = groups.value.splice(index, 1)
-  for (const relationId of new Set<string>(removed.items
-    .filter((item: any) => item.kind === 'RELATION_FIELD')
-    .map((item: any) => item.relationId))) {
-    syncRelationDisplayItems(relationId)
-  }
-  if (removed.relationLists.some((item: any) => item === selectedRelationList.value)) selectedRelationList.value = null
-  activeGroupIndex.value = Math.min(activeGroupIndex.value, groups.value.length - 1)
-  selectedItem.value = null
-  syncFieldPalette()
-}
-
-async function loadSelectedListLayout() {
-  const tableCode = selectedRelatedTable.value?.tableCode
-  const listCode = selectedRelationList.value?.listCode || 'DEFAULT'
-  if (!tableCode || relationListLayouts.value[`${tableCode}:${listCode}`]) return
-  relationListLayouts.value[`${tableCode}:${listCode}`] = await layoutApi.getList(tableCode, listCode)
-}
-
-async function openRelatedDesigner() {
-  const tableCode = selectedRelatedTable.value?.tableCode
-  const listCode = selectedRelationList.value?.listCode || 'DEFAULT'
-  if (!tableCode || saving.value) return
-  await save()
-  router.push(`/admin/tables/${tableCode}?tab=list&list=${encodeURIComponent(listCode)}`)
-}
+function sampleRelationValue(item: any) { return sampleValue({ fieldType: item.fieldType }) }
 
 async function load() {
   loading.value = true
   try {
     const [detail, layout, items, detailList] = await Promise.all([
-      tableApi.detail(props.tableCode),
-      layoutApi.getDetail(props.tableCode, currentDetail.value),
-      tableApi.relations(props.tableCode),
-      layoutApi.listDetails(props.tableCode)
+      tableApi.detail(props.tableCode), layoutApi.getDetail(props.tableCode, currentDetail.value),
+      tableApi.relations(props.tableCode), layoutApi.listDetails(props.tableCode)
     ])
     tableName.value = detail.table.tableName
-    allFields.value = (detail.fields || [])
-      .filter((entry: any) => !entry.field.isSystem && entry.field.status === 1 && !entry.tableRelationManaged)
-      .map((entry: any) => entry.field)
+    allFields.value = (detail.fields || []).filter((entry: any) =>
+      !entry.field.isSystem && entry.field.status === 1 && !entry.tableRelationManaged).map((entry: any) => entry.field)
     relations.value = items
     details.value = detailList
     const tableCodes = [...new Set(items.flatMap((relation: any) => [relation.sourceTableCode, relation.targetTableCode]))]
@@ -561,20 +552,15 @@ async function load() {
     relationFields.value = relatedDetails.flatMap((related: any) => (related.fields || [])
       .filter((entry: any) => !entry.tableRelationManaged && !entry.field.isSystem && entry.field.status === 1)
       .map((entry: any) => ({
-        key: `${related.table.tableCode}.${entry.field.fieldCode}`,
-        tableCode: related.table.tableCode,
-        tableName: related.table.tableName,
-        fieldCode: entry.field.fieldCode,
-        fieldName: entry.field.fieldName,
-        fieldType: entry.field.fieldType,
-        label: entry.field.fieldName
+        key: `${related.table.tableCode}.${entry.field.fieldCode}`, tableCode: related.table.tableCode,
+        tableName: related.table.tableName, fieldCode: entry.field.fieldCode, fieldName: entry.field.fieldName,
+        fieldType: entry.field.fieldType
       })))
     const relatedListOptions = await Promise.all(tableCodes.map(code => layoutApi.listLists(code)))
     relatedListsByTable.value = Object.fromEntries(tableCodes.map((code, index) => [code, relatedListOptions[index]]))
-    const relatedLayoutRequests = tableCodes.flatMap((code, index) =>
-      relatedListOptions[index].map((item: any) => layoutApi.getList(code, item.listCode)
-        .then((listLayout: any) => [`${code}:${item.listCode}`, listLayout] as const)))
-    relationListLayouts.value = Object.fromEntries(await Promise.all(relatedLayoutRequests))
+    const requests = tableCodes.flatMap((code, index) => relatedListOptions[index].map((item: any) =>
+      layoutApi.getList(code, item.listCode).then((listLayout: any) => [`${code}:${item.listCode}`, listLayout] as const)))
+    relationListLayouts.value = Object.fromEntries(await Promise.all(requests))
     relationConfigs.value = Object.fromEntries(items.map((relation: any) => {
       const saved = layout.relations?.[relation.id]
       return [relation.id, saved ? {
@@ -585,64 +571,9 @@ async function load() {
         childItems: (relation.childItems || []).map((item: any) => ({ ...item }))
       }]
     }))
-    const legacyRelationLists = (Array.isArray(layout.relationLists) ? layout.relationLists : [])
-      .filter((item: any) => relationById(item.relationId))
-      .map((item: any) => ({
-        relationId: item.relationId,
-        title: String(item.title || ''),
-        listCode: item.listCode || 'DEFAULT',
-        visible: ![false, 0, 'false', '0'].includes(item.visible)
-      }))
-    columns.value = Number(layout.columns) >= 1 && Number(layout.columns) <= 7 ? Number(layout.columns) : 2
-    const savedGroups = Array.isArray(layout.groups) && layout.groups.length
-      ? layout.groups : [{ title: '基本信息', fields: [] }]
-    groups.value = savedGroups.map((group: any) => {
-      const sourceItems = Array.isArray(group.items) ? group.items : (group.fields || []).map((fieldCode: string) => ({
-        kind: 'FIELD', fieldCode, span: group.fieldSpans?.[fieldCode] || 1
-      }))
-      return {
-        title: group.title || '基本信息',
-        relationLists: (Array.isArray(group.relationLists) ? group.relationLists : [])
-          .filter((item: any) => relationById(item.relationId))
-          .map((item: any) => ({
-            relationId: item.relationId,
-            title: String(item.title || ''),
-            listCode: item.listCode || 'DEFAULT',
-            visible: ![false, 0, 'false', '0'].includes(item.visible)
-          })),
-        items: sourceItems.map((item: any) => {
-          if (item.kind === 'RELATION_FIELD') {
-            const relation = relationById(item.relationId)
-            const field = relationFields.value.find(candidate => candidate.tableCode === item.tableCode
-              && candidate.fieldCode === item.fieldCode)
-            if (!relation || !field) return null
-            return { ...relationCandidate(relation, field), label: item.label || '', span: item.span || 1 }
-          }
-          const field = allFields.value.find(candidate => candidate.fieldCode === item.fieldCode)
-          if (!field) return null
-          return { ...baseCandidate(field), label: item.label || '', span: item.span || 1 }
-        }).filter(Boolean)
-      }
-    })
-    if (!savedGroups.some((group: any) => Array.isArray(group.items))) {
-      const legacyItems = items.flatMap((relation: any) => (relationConfigs.value[relation.id].displayItems || [])
-        .map((item: any) => ({ relation, item })))
-        .filter(({ relation, item }: any) => relation.relationType === 'ONE_TO_ONE'
-          || item.tableCode === relation.sourceTableCode)
-        .map(({ relation, item }: any) => {
-          const field = relationFields.value.find(candidate => candidate.tableCode === item.tableCode
-            && candidate.fieldCode === item.fieldCode)
-          return field ? { ...relationCandidate(relation, field), label: item.label || '', span: 1 } : null
-        }).filter(Boolean)
-      if (legacyItems.length) groups.value.push({ title: '关联展示', items: legacyItems, relationLists: [] })
-    }
-    if (legacyRelationLists.length && !groups.value.some((group: any) => group.relationLists.length)) {
-      groups.value.push({ title: '关联列表', items: [], relationLists: legacyRelationLists })
-    }
-    activeGroupIndex.value = Math.max(0, groups.value.length - 1)
-    selectedItem.value = null
-    selectedRelationList.value = null
-    syncFieldPalette()
+    structure.value = hydrateNodes(layout.structure)
+    selection.value = null
+    paletteTab.value = 'structure'
   } finally {
     loading.value = false
   }
@@ -665,7 +596,6 @@ async function createDetail() {
     creatingDetail.value = false
   }
 }
-
 async function removeDetail() {
   if (currentDetail.value === 'DEFAULT') return
   await ElMessageBox.confirm(`确认删除详情「${currentDetail.value}」？`, '删除详情', { type: 'warning' })
@@ -674,44 +604,26 @@ async function removeDetail() {
   ElMessage.success('详情已删除')
   await load()
 }
-
 async function save() {
+  const unconfigured = relationListNodes.value.find(node => !node.relationId)
+  if (unconfigured) {
+    ElMessage.warning('请先为关联列表组件选择表关联')
+    selection.value = { type: 'node', node: unconfigured }
+    return
+  }
   saving.value = true
   try {
     await layoutApi.saveDetail(props.tableCode, {
       detailName: details.value.find(item => item.detailCode === currentDetail.value)?.detailName,
-      columns: columns.value,
-      groups: groups.value.map(group => ({
-        title: group.title || '基本信息',
-        items: group.items.map((item: any) => ({
-          kind: item.kind,
-          span: fieldSpan(item),
-          ...(item.label ? { label: item.label } : {}),
-          ...(item.kind === 'RELATION_FIELD' ? {
-            relationId: item.relationId,
-            tableCode: item.tableCode,
-            fieldCode: item.fieldCode
-          } : { fieldCode: item.fieldCode })
-        })),
-        relationLists: group.relationLists.map((item: any) => ({
-          relationId: item.relationId,
-          title: String(item.title || '').trim(),
-          listCode: item.listCode || 'DEFAULT',
-          visible: item.visible !== false
-        }))
-      })),
+      structure: serializeNodes(structure.value),
       relations: Object.fromEntries(Object.entries(relationConfigs.value).map(([relationId, config]: [string, any]) => [
         relationId, {
-          displayItems: displayItemsForRelation(relationById(relationId)),
+          displayItems: inlineRelationItems(relationId).map(item => ({
+            tableCode: item.tableCode, fieldCode: item.fieldCode, ...(item.label ? { label: item.label } : {})
+          })),
           childItems: config.childItems
         }
-      ])),
-      relationLists: relationLists.value.map(item => ({
-        relationId: item.relationId,
-        title: String(item.title || '').trim(),
-        listCode: item.listCode || 'DEFAULT',
-        visible: item.visible !== false
-      }))
+      ]))
     }, currentDetail.value)
     ElMessage.success('详情布局已保存')
     await load()
@@ -720,16 +632,10 @@ async function save() {
   }
 }
 
-watch(columns, value => {
-  for (const group of groups.value) {
-    for (const item of group.items) item.span = Math.min(Number(item.span) || 1, value)
-  }
-})
 watch(() => props.tableCode, () => {
   currentDetail.value = 'DEFAULT'
   load()
 })
-
 defineExpose({ save, preview: () => { previewVisible.value = true }, saving })
 onMounted(load)
 </script>
@@ -738,48 +644,31 @@ onMounted(load)
 .detail-toolbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; padding: 10px 0; background: #f5f7fa; }
 .detail-toolbar.embedded { position: static; }
 .toolbar-title { color: #303133; font-size: 15px; font-weight: 600; }
-.toolbar-label { color: #606266; font-size: 13px; font-weight: 600; }
 .toolbar-actions { display: flex; gap: 8px; margin-left: auto; }
-.muted { color: #909399; font-size: 12px; }
-.pane { min-height: 420px; }
+.pane { min-height: 480px; }
 .palette-tabs :deep(.el-tabs__header) { margin-bottom: 8px; }
 .palette-tabs :deep(.el-tabs__content) { overflow: visible; }
 .palette-hint { margin-bottom: 10px; color: #909399; font-size: 12px; line-height: 1.6; }
+.structure-item { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; padding: 10px; border: 1px dashed #dcdfe6; border-radius: 6px; background: #fff; cursor: grab; }
+.structure-item:hover { border-color: #409eff; color: #409eff; }
+.structure-item .el-icon { margin-top: 2px; }
+.structure-item div { display: flex; flex-direction: column; gap: 3px; }
+.structure-item strong { color: #303133; font-size: 13px; }
+.structure-item span { color: #909399; font-size: 12px; line-height: 1.5; }
 .palette-section { margin-bottom: 12px; }
-.palette-section-title { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; color: #606266; font-size: 12px; font-weight: 600; line-height: 1.5; }
-.field-palette { max-height: calc(100vh - 300px); overflow-y: auto; padding-right: 4px; }
+.palette-section-title { margin-bottom: 6px; color: #606266; font-size: 12px; font-weight: 600; line-height: 1.5; }
+.field-palette { max-height: calc(100vh - 320px); overflow-y: auto; padding-right: 4px; }
 .available-field { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; padding: 8px; border: 1px dashed #dcdfe6; border-radius: 5px; background: #fff; font-size: 13px; cursor: grab; }
 .available-field:hover { border-color: #409eff; color: #409eff; }
 .field-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .designer-main { width: 100%; }
-.group-pane { margin-bottom: 12px; }
-.group-pane.active { border-color: #c6e2ff; }
-.group-header { display: flex; align-items: center; gap: 10px; }
-.group-title-input { max-width: 280px; }
-.group-relation-heading { display: flex; align-items: baseline; gap: 10px; margin: 14px 0 8px; }
-.group-relation-heading strong { color: #303133; font-size: 13px; }
-.group-relation-heading span { color: #909399; font-size: 12px; }
-.canvas-dropzone { position: relative; min-height: 120px; }
-.designer-grid { display: flex; flex-wrap: wrap; align-items: stretch; overflow: visible; border-top: 1px solid var(--el-border-color-lighter); border-left: 1px solid var(--el-border-color-lighter); }
-.designer-grid.empty { min-height: 120px; border: 1px dashed #dcdfe6; }
-.detail-canvas-cell { box-sizing: border-box; min-width: 0; padding: 2px; }
-.detail-canvas-cell :deep(.detail-field) { height: 100%; }
-.canvas-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
-.add-group { margin-bottom: 12px; }
-.relation-list-canvas { min-height: 70px; max-height: 480px; overflow-y: auto; }
-.relation-list-canvas.empty { border: 1px dashed #dcdfe6; border-radius: 6px; }
-.relation-list-item { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; padding: 10px; border: 1px solid #ebeef5; border-radius: 6px; background: #fff; cursor: pointer; }
-.relation-list-item:hover, .relation-list-item.active { border-color: #409eff; }
-.relation-list-item.active { background: #f4f9ff; }
-.relation-list-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 3px; }
-.relation-list-copy strong { overflow: hidden; color: #303133; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
-.relation-list-copy span { overflow: hidden; color: #909399; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.relation-list-empty { min-height: 70px; }
-.drag-handle { flex: none; cursor: move; color: #909399; }
-.detail-remove { flex: none; padding: 3px; color: #f56c6c; border-radius: 50%; cursor: pointer; }
-.detail-remove:hover { background: #fef0f0; }
-.property-tip { margin-bottom: 12px; }
+.canvas-pane { min-height: calc(100vh - 170px); }
+.canvas-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.muted { color: #909399; font-size: 12px; }
+.root-canvas { min-height: 420px; padding: 10px; border: 1px dashed #dcdfe6; border-radius: 7px; background: #f8fafc; }
+.root-canvas.empty { display: flex; align-items: center; justify-content: center; }
 @media (max-width: 900px) {
   .toolbar-actions { margin-left: 0; }
+  .canvas-heading .muted { display: none; }
 }
 </style>
