@@ -3,6 +3,7 @@ package com.datahub.layout;
 import com.datahub.common.BizException;
 import com.datahub.metadata.DataTableService;
 import com.datahub.metadata.TableRelationService;
+import com.datahub.metadata.entity.SysDataField;
 import com.datahub.metadata.dto.TableDtos.CreateTableRequest;
 import com.datahub.metadata.dto.TableDtos.FieldRequest;
 import org.junit.jupiter.api.BeforeEach;
@@ -77,6 +78,10 @@ class LayoutServiceTests {
         assertEquals(1, defaultSort.size());
         assertEquals("update_time", ((Map<?, ?>) defaultSort.get(0)).get("fieldCode"));
         assertEquals("DESC", ((Map<?, ?>) defaultSort.get(0)).get("dir"));
+        assertTrue(((List<?>) list.get("items")).stream()
+                .map(item -> (Map<?, ?>) item)
+                .allMatch(item -> Integer.valueOf(0).equals(((SysDataField) item.get("field")).isSystem)),
+                "默认列表不应自动添加系统字段");
         Map<?, ?> btn = (Map<?, ?>) list.get("buttonConfig");
         assertTrue(((List<?>) btn.get("top")).isEmpty(), "默认顶部按钮应为空");
         assertTrue(((List<?>) btn.get("row")).isEmpty(), "默认行按钮应为空");
@@ -154,14 +159,22 @@ class LayoutServiceTests {
                 "pageSize", 50,
                 "keywordFields", List.of("name"),
                 "defaultSort", List.of(Map.of("fieldCode", "name", "dir", "ASC")),
-                "items", List.of(Map.of("fieldCode", "name", "visible", true, "isQuery", true, "queryOperator", "LIKE"))));
+                "items", List.of(
+                        Map.of("fieldCode", "name", "visible", true, "isQuery", true, "queryOperator", "LIKE"),
+                        Map.of("fieldCode", "create_time", "visible", true, "isQuery", true,
+                                "queryOperator", "GE", "sortable", true))));
         Map<String, Object> list = layoutService.getList("LAYTEST");
         assertEquals(50, list.get("pageSize"));
         assertEquals(List.of("name"), list.get("keywordFields"));
         assertEquals(List.of(Map.of("fieldCode", "name", "dir", "ASC")), list.get("defaultSort"));
         List<?> listItems = (List<?>) list.get("items");
-        assertEquals(1, listItems.size(), "未配置的列不应自动补回");
+        assertEquals(2, listItems.size(), "未配置的列不应自动补回");
         assertEquals("name", ((Map<?, ?>) listItems.get(0)).get("fieldCode"));
+        Map<?, ?> systemItem = (Map<?, ?>) listItems.get(1);
+        assertEquals("create_time", systemItem.get("fieldCode"));
+        assertEquals(true, systemItem.get("isQuery"));
+        assertEquals("GE", systemItem.get("queryOperator"));
+        assertEquals(1, ((SysDataField) systemItem.get("field")).isSystem);
 
         layoutService.saveDetail("LAYTEST", Map.of("columns", 3,
                 "groups", List.of(Map.of(

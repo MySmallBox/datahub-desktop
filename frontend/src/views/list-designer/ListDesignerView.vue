@@ -251,12 +251,13 @@ const sortField = ref('update_time')
 const sortDir = ref('DESC')
 
 const textFields = computed(() => allFields.value.filter(f => ['TEXT', 'TEXTAREA', 'SERIAL'].includes(f.fieldType)))
+const selectableFields = computed(() => [...allFields.value, ...sysFields.value])
 const queryCandidates = computed(() =>
-  allFields.value.filter(f => !queryItems.value.some(q => q.fieldCode === f.fieldCode)))
+  selectableFields.value.filter(f => !queryItems.value.some(q => q.fieldCode === f.fieldCode)))
 const keywordCandidates = computed(() =>
   textFields.value.filter(field => !layout.value.keywordFields.includes(field.fieldCode)))
 const columnCandidates = computed(() =>
-  allFields.value.filter(field => !columnItems.value.some(item => item.fieldCode === field.fieldCode)))
+  selectableFields.value.filter(field => !columnItems.value.some(item => item.fieldCode === field.fieldCode)))
 
 function opLabel(op: string) {
   return QUERY_OPS.find(o => o.value === op)?.label || op

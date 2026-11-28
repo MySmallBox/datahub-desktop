@@ -234,7 +234,9 @@ public class LayoutService {
     public Map<String, Object> getList(String tableCode) {
         SysDataTable t = tableService.requireTable(tableCode);
         SysListLayout layout = listMapper.selectOne(new QueryWrapper<SysListLayout>().eq("table_id", t.id));
-        List<SysDataField> fields = userFields(t);
+        List<SysDataField> fields = layout == null ? userFields(t) : tableService.fieldsOf(t.id).stream()
+                .filter(f -> Integer.valueOf(1).equals(f.status))
+                .toList();
         Map<String, SysListLayoutItem> itemMap = new HashMap<>();
         if (layout != null) {
             for (SysListLayoutItem item : listItemMapper.selectList(
