@@ -6,6 +6,7 @@ import com.datahub.dictionary.DictionaryService;
 import com.datahub.engine.dto.QueryRequest;
 import com.datahub.metadata.DataFieldService;
 import com.datahub.metadata.DataTableService;
+import com.datahub.metadata.TableRelationService;
 import com.datahub.metadata.dto.TableDtos.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,6 +41,8 @@ class DynamicEngineTests {
     DataTableService tableService;
     @Autowired
     DataFieldService fieldService;
+    @Autowired
+    TableRelationService relationService;
     @Autowired
     DynamicDataService dataService;
     @Autowired
@@ -427,5 +430,119 @@ class DynamicEngineTests {
                 Map.of("customer_id", cid, "amount", -5, "sign_date", "2024-01-01")));
         assertThrows(BizException.class, () -> dataService.create("CONTRACT",
                 Map.of("customer_id", cid, "amount", "abc", "sign_date", "2024-01-01")));
+    }
+
+    @Test
+    void oneToOneRelationColumnsQueryBothDirectionsAndKeepSameNamedFieldsSeparate() {
+        CreateTableRequest target = new CreateTableRequest();
+        target.tableName = "关联列目标";
+        target.tableCode = "RCOLTGT";
+        FieldRequest name = new FieldRequest();
+        name.fieldName = "名称";
+        name.fieldCode = "name";
+        name.fieldType = "TEXT";
+        FieldRequest active = new FieldRequest();
+        active.fieldName = "状态";
+        active.fieldCode = "is_active";
+        active.fieldType = "ENUM";
+        active.config = Map.of("dictCode", "YESNO");
+        target.fields = List.of(name, active);
+        tableService.create(target);
+
+        CreateTableRequest source = new CreateTableRequest();
+        source.tableName = "关联列源表";
+        source.tableCode = "RCOLSRC";
+        FieldRequest sourceName = new FieldRequest();
+        sourceName.fieldName = "当前表名称";
+        sourceName.fieldCode = "name";
+        sourceName.fieldType = "TEXT";
+        source.fields = List.of(sourceName);
+        tableService.create(source);
+
+        Map<String, Object> relation = relationService.create("RCOLSRC", Map.of(
+                "targetTableCode", "RCOLTGT", "relationType", "ONE_TO_ONE"));
+        String relationId = (String) relation.get("id");
+        try {
+            String firstTargetId = (String) dataService.create("RCOLTGT",
+                    Map.of("name", "目标甲", "is_active", "1")).get("id");
+            String secondTargetId = (String) dataService.create("RCOLTGT",
+                    Map.of("name", "目标乙", "is_active", "0")).get("id");
+            String firstSourceId = (String) dataService.create("RCOLSRC",
+                    Map.of("name", "当前甲", "rcoltgt_id", firstTargetId)).get("id");
+            String secondSourceId = (String) dataService.create("RCOLSRC",
+                    Map.of("name", "当前乙", "rcoltgt_id", secondTargetId)).get("id");
+            String emptySourceId = (String) dataService.create("RCOLSRC", Map.of("name", "未关联")).get("id");
+
+            QueryRequest outgoing = relationRequest(relationColumn(relationId, "name"),
+                    relationColumn(relationId, "is_active"));
+            Map<String, Object> firstSource = recordById(dataService.query("RCOLSRC", outgoing), firstSourceId);
+            assertEquals("当前甲", firstSource.get("name"));
+            assertEquals("目标甲", relatedCell(firstSource, relationId + ":name").get("value"));
+            assertEquals("目标甲", relatedCell(firstSource, relationId + ":name").get("displayValue"));
+            assertEquals("1", relatedCell(firstSource, relationId + ":is_active").get("value"));
+            assertEquals("是", relatedCell(firstSource, relationId + ":is_active").get("displayValue"));
+            assertNull(relatedCell(recordById(dataService.query("RCOLSRC", outgoing), emptySourceId),
+                    relationId + ":name").get("value"));
+
+            QueryRequest incoming = relationRequest(relationColumn(relationId, "name"));
+            Map<String, Object> firstTarget = recordById(dataService.query("RCOLTGT", incoming), firstTargetId);
+            assertEquals("目标甲", firstTarget.get("name"));
+            assertEquals("当前甲", relatedCell(firstTarget, relationId + ":name").get("value"));
+            assertEquals("当前甲", relatedCell(firstTarget, relationId + ":name").get("displayValue"));
+
+            String olderSourceId = (String) dataService.create("RCOLSRC",
+                    Map.of("name", "较旧关联", "rcoltgt_id", firstTargetId)).get("id");
+            String latestSourceId = (String) dataService.create("RCOLSRC",
+                    Map.of("name", "最新关联", "rcoltgt_id", firstTargetId)).get("id");
+            jdbc.update("UPDATE data_rcolsrc SET update_time='2026-01-01 00:00:00' WHERE id IN (?,?)",
+                    firstSourceId, olderSourceId);
+            jdbc.update("UPDATE data_rcolsrc SET update_time='2026-01-02 00:00:00' WHERE id=?", latestSourceId);
+            Map<String, Object> latestTarget = recordById(dataService.query("RCOLTGT", incoming), firstTargetId);
+            assertEquals("最新关联", relatedCell(latestTarget, relationId + ":name").get("value"));
+            assertEquals("最新关联", relatedCell(latestTarget, relationId + ":name").get("displayValue"));
+
+            dataService.update("RCOLSRC", secondSourceId, Map.of("rcoltgt_id", ""));
+            dataService.delete("RCOLTGT", secondTargetId);
+            assertNull(relatedCell(recordById(dataService.query("RCOLSRC", outgoing), secondSourceId),
+                    relationId + ":name").get("value"));
+
+            assertThrows(BizException.class, () -> dataService.query("RCOLSRC",
+                    relationRequest(relationColumn("missing", "name"))));
+            assertThrows(BizException.class, () -> dataService.query("RCOLSRC",
+                    relationRequest(relationColumn(relationId, "missing"))));
+        } finally {
+            jdbc.update("UPDATE data_rcolsrc SET rcoltgt_id=NULL");
+            relationService.delete("RCOLTGT", relationId);
+            tableService.delete("RCOLSRC", true);
+            tableService.delete("RCOLTGT", true);
+        }
+    }
+
+    private QueryRequest relationRequest(QueryRequest.RelationColumn... columns) {
+        QueryRequest request = new QueryRequest();
+        request.relationColumns = List.of(columns);
+        request.page = 1;
+        request.size = 100;
+        return request;
+    }
+
+    private QueryRequest.RelationColumn relationColumn(String relationId, String fieldCode) {
+        QueryRequest.RelationColumn column = new QueryRequest.RelationColumn();
+        column.relationId = relationId;
+        column.fieldCode = fieldCode;
+        return column;
+    }
+
+    private Map<String, Object> recordById(PageResult<Map<String, Object>> page, String id) {
+        return page.getRecords().stream().filter(record -> id.equals(record.get("id"))).findFirst().orElseThrow();
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> relatedCell(Map<String, Object> record, String key) {
+        Map<String, Object> related = (Map<String, Object>) record.get("_related");
+        assertNotNull(related);
+        Map<String, Object> cell = (Map<String, Object>) related.get(key);
+        assertNotNull(cell);
+        return cell;
     }
 }

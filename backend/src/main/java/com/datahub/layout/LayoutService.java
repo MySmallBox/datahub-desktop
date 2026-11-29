@@ -270,6 +270,7 @@ public class LayoutService {
                 item.id = Ids.uuid();
                 item.layoutId = layout.id;
                 item.fieldId = sourceItem.fieldId;
+                item.relationId = sourceItem.relationId;
                 item.sortNo = sourceItem.sortNo;
                 item.width = sourceItem.width;
                 item.align = sourceItem.align;
@@ -317,47 +318,37 @@ public class LayoutService {
         if (layout == null && !"DEFAULT".equals(listCode)) {
             throw BizException.notFound("列表不存在: " + listCode);
         }
-        List<SysDataField> fields = layout == null ? userFields(t) : tableService.fieldsOf(t.id).stream()
+        Map<String, SysDataField> currentFields = tableService.fieldsOf(t.id).stream()
                 .filter(f -> Integer.valueOf(1).equals(f.status))
-                .toList();
-        Map<String, SysListLayoutItem> itemMap = new HashMap<>();
-        if (layout != null) {
-            for (SysListLayoutItem item : listItemMapper.selectList(
-                    new QueryWrapper<SysListLayoutItem>().eq("layout_id", layout.id).orderByAsc("sort_no"))) {
-                itemMap.put(item.fieldId, item);
-            }
-        }
+                .collect(java.util.stream.Collectors.toMap(f -> f.id, f -> f));
+        Map<String, com.datahub.metadata.entity.SysTableRelation> relations = oneToOneRelations(t);
         List<Map<String, Object>> items = new ArrayList<>();
-        int sort = 10;
-        int querySort = 10;
-        int colIndex = 0;
-        for (SysDataField f : fields) {
-            SysListLayoutItem item = itemMap.get(f.id);
-            if (layout != null && item == null) {
-                continue;
+        if (layout == null) {
+            int index = 0;
+            for (SysDataField field : userFields(t)) {
+                items.add(listColumn(field, null, t, null, true, index++));
             }
-            boolean defaultVisible = colIndex < 8;
-            boolean defaultQuery = colIndex < 4 && FieldType.of(f.fieldType).isTextLike();
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("fieldCode", f.fieldCode);
-            m.put("field", f);
-            m.put("relation", FieldType.of(f.fieldType) == FieldType.RELATION ? tableService.relationDetail(f.id) : null);
-            m.put("sortNo", item != null ? item.sortNo : sort);
-            m.put("width", item == null ? null : item.width);
-            m.put("align", item != null ? item.align : "left");
-            m.put("fixed", item == null ? null : item.fixed);
-            m.put("sortable", item != null && Integer.valueOf(1).equals(item.sortable));
-            m.put("visible", item != null ? Integer.valueOf(1).equals(item.visible) : defaultVisible);
-            m.put("isQuery", item != null ? Integer.valueOf(1).equals(item.isQuery) : defaultQuery);
-            m.put("queryOperator", item != null && item.queryOperator != null ? item.queryOperator : defaultOperator(f));
-            m.put("querySortNo", item != null ? item.querySortNo : querySort);
-            m.put("queryWidth", item == null ? null : item.queryWidth);
-            m.put("defaultQueryValue", item == null ? null : item.defaultQueryValue);
-            m.put("relationFieldCode", item == null ? null : item.relationFieldCode);
-            items.add(m);
-            sort += 10;
-            querySort += 10;
-            colIndex++;
+        } else {
+            List<SysListLayoutItem> saved = listItemMapper.selectList(new QueryWrapper<SysListLayoutItem>()
+                    .eq("layout_id", layout.id).orderByAsc("sort_no"));
+            for (SysListLayoutItem item : saved) {
+                SysDataField field = currentFields.get(item.fieldId);
+                SysDataTable fieldTable = t;
+                if (item.relationId != null) {
+                    var relation = relations.get(item.relationId);
+                    if (relation == null) continue;
+                    String relatedTableId = t.id.equals(relation.sourceTableId)
+                            ? relation.targetTableId : relation.sourceTableId;
+                    fieldTable = tableService.requireTableById(relatedTableId);
+                    field = tableService.fieldsOf(fieldTable.id).stream()
+                            .filter(f -> f.id.equals(item.fieldId) && Integer.valueOf(1).equals(f.status)
+                                    && !"is_deleted".equals(f.fieldCode)
+                                    && !TableRelationService.isManagedField(f))
+                            .findFirst().orElse(null);
+                }
+                if (field == null || !Integer.valueOf(1).equals(field.status)) continue;
+                items.add(listColumn(field, item, fieldTable, item.relationId, false, items.size()));
+            }
         }
         items.sort(Comparator.comparingInt(a -> ((Number) a.get("sortNo")).intValue()));
         Map<String, Object> result = new LinkedHashMap<>();
@@ -370,6 +361,62 @@ public class LayoutService {
         result.put("buttonConfig", buttonService.toConfig(tableCode, listCode));
         result.put("items", items);
         return result;
+    }
+
+    private Map<String, Object> listColumn(SysDataField field, SysListLayoutItem item, SysDataTable fieldTable,
+                                           String relationId, boolean defaults, int index) {
+        boolean related = relationId != null;
+        boolean defaultVisible = index < 8;
+        boolean defaultQuery = index < 4 && FieldType.of(field.fieldType).isTextLike();
+        int sort = (index + 1) * 10;
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("columnKey", listColumnKey(relationId, field.fieldCode));
+        result.put("fieldCode", field.fieldCode);
+        result.put("field", field);
+        result.put("tableCode", fieldTable.tableCode);
+        result.put("tableName", fieldTable.tableName);
+        result.put("relationId", relationId);
+        result.put("relation", FieldType.of(field.fieldType) == FieldType.RELATION ? tableService.relationDetail(field.id) : null);
+        result.put("sortNo", item == null ? sort : item.sortNo);
+        result.put("width", item == null ? null : item.width);
+        result.put("align", item == null ? "left" : item.align);
+        result.put("fixed", item == null ? null : item.fixed);
+        result.put("sortable", !related && (defaults ? false : item != null && Integer.valueOf(1).equals(item.sortable)));
+        result.put("visible", item == null ? defaultVisible : Integer.valueOf(1).equals(item.visible));
+        result.put("isQuery", !related && (item == null ? defaultQuery : Integer.valueOf(1).equals(item.isQuery)));
+        result.put("queryOperator", related ? null : item != null && item.queryOperator != null
+                ? item.queryOperator : defaultOperator(field));
+        result.put("querySortNo", item == null || item.querySortNo == null ? sort : item.querySortNo);
+        result.put("queryWidth", item == null ? null : item.queryWidth);
+        result.put("defaultQueryValue", item == null ? null : item.defaultQueryValue);
+        result.put("relationFieldCode", item == null ? null : item.relationFieldCode);
+        return result;
+    }
+
+    private Map<String, com.datahub.metadata.entity.SysTableRelation> oneToOneRelations(SysDataTable table) {
+        return relationService.relationsOf(table.tableCode).stream()
+                .filter(relation -> "ONE_TO_ONE".equals(relation.relationType))
+                .collect(java.util.stream.Collectors.toMap(relation -> relation.id, relation -> relation));
+    }
+
+    private SysDataField requireListColumnField(SysDataTable current,
+                                                Map<String, com.datahub.metadata.entity.SysTableRelation> relations,
+                                                String relationId, String fieldCode) {
+        if (relationId == null) return tableService.requireField(current.id, fieldCode);
+        var relation = relations.get(relationId);
+        if (relation == null) throw BizException.badRequest("列表包含无关表关联: " + relationId);
+        String relatedTableId = current.id.equals(relation.sourceTableId)
+                ? relation.targetTableId : relation.sourceTableId;
+        SysDataTable related = tableService.requireTableById(relatedTableId);
+        return tableService.fieldsOf(related.id).stream()
+                .filter(field -> field.fieldCode.equals(fieldCode) && Integer.valueOf(1).equals(field.status)
+                        && !"is_deleted".equals(field.fieldCode) && !TableRelationService.isManagedField(field))
+                .findFirst().orElseThrow(() -> BizException.badRequest(
+                        "关联列表字段不存在或不可用: " + related.tableCode + "." + fieldCode));
+    }
+
+    private String listColumnKey(String relationId, String fieldCode) {
+        return relationId == null ? fieldCode : relationId + ":" + fieldCode;
     }
 
     private String defaultOperator(SysDataField f) {
@@ -429,28 +476,41 @@ public class LayoutService {
         }
         listItemMapper.delete(new QueryWrapper<SysListLayoutItem>().eq("layout_id", layout.id));
         List<Map<String, Object>> items = (List<Map<String, Object>>) payload.getOrDefault("items", List.of());
+        Map<String, com.datahub.metadata.entity.SysTableRelation> relations = oneToOneRelations(t);
+        Set<String> columnKeys = new HashSet<>();
         int sort = 10;
         for (Map<String, Object> m : items) {
-            String fieldCode = (String) m.get("fieldCode");
-            SysDataField f = tableService.requireField(t.id, fieldCode);
+            String fieldCode = Objects.toString(m.get("fieldCode"), "");
+            String relationId = Objects.toString(m.get("relationId"), "").trim();
+            if (relationId.isEmpty()) relationId = null;
+            SysDataField f = requireListColumnField(t, relations, relationId, fieldCode);
+            if (!columnKeys.add(listColumnKey(relationId, f.fieldCode))) {
+                throw BizException.badRequest("列表列不能重复: " + f.fieldCode);
+            }
+            boolean related = relationId != null;
+            if (related && boolInt(m.get("isQuery"), false) == 1) {
+                throw BizException.badRequest("关联表字段只能作为列表列，不能配置搜索项: " + f.fieldCode);
+            }
             SysListLayoutItem item = new SysListLayoutItem();
             item.id = Ids.uuid();
             item.layoutId = layout.id;
             item.fieldId = f.id;
+            item.relationId = relationId;
             item.sortNo = m.get("sortNo") instanceof Number n ? n.intValue() : sort;
             item.width = m.get("width") instanceof Number n ? n.intValue() : null;
             item.align = m.get("align") == null ? "left" : m.get("align").toString();
             item.fixed = (String) m.get("fixed");
-            item.sortable = boolInt(m.get("sortable"), true);
+            item.sortable = related ? 0 : boolInt(m.get("sortable"), true);
             item.visible = boolInt(m.get("visible"), true);
-            item.isQuery = boolInt(m.get("isQuery"), false);
-            item.queryOperator = (String) m.get("queryOperator");
+            item.isQuery = related ? 0 : boolInt(m.get("isQuery"), false);
+            item.queryOperator = related ? null : (String) m.get("queryOperator");
             item.querySortNo = m.get("querySortNo") instanceof Number n ? n.intValue() : sort;
-            item.queryWidth = m.get("queryWidth") instanceof Number n ? n.intValue() : null;
+            item.queryWidth = related ? null : m.get("queryWidth") instanceof Number n ? n.intValue() : null;
             Object dqv = m.get("defaultQueryValue");
-            item.defaultQueryValue = dqv == null ? null : (dqv instanceof String s ? s : JsonUtil.toJson(dqv));
-            String relationFieldCode = m.get("relationFieldCode") instanceof String code ? code.trim() : null;
-            if (FieldType.of(f.fieldType) == FieldType.RELATION && boolInt(m.get("isQuery"), false) == 1) {
+            item.defaultQueryValue = related || dqv == null ? null : (dqv instanceof String s ? s : JsonUtil.toJson(dqv));
+            String relationFieldCode = related ? null
+                    : m.get("relationFieldCode") instanceof String code ? code.trim() : null;
+            if (!related && FieldType.of(f.fieldType) == FieldType.RELATION && item.isQuery == 1) {
                 Map<String, Object> relation = tableService.relationDetail(f.id);
                 String targetTableCode = relation == null ? null : (String) relation.get("targetTableCode");
                 if (targetTableCode == null || relationFieldCode == null || relationFieldCode.isBlank()) {

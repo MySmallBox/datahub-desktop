@@ -10,6 +10,7 @@ public class SysListLayoutItem {
     public String id;
     public String layoutId;
     public String fieldId;
+    public String relationId;
     public Integer sortNo;
     public Integer width;
     public String align;

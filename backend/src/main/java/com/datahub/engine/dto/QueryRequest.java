@@ -7,6 +7,7 @@ public class QueryRequest {
     public String keyword;
     public List<String> keywordFields;
     public List<Sort> sorts;
+    public List<RelationColumn> relationColumns;
     public Integer page = 1;
     public Integer size = 10;
 
@@ -20,5 +21,10 @@ public class QueryRequest {
     public static class Sort {
         public String fieldCode;
         public String dir;
+    }
+
+    public static class RelationColumn {
+        public String relationId;
+        public String fieldCode;
     }
 }

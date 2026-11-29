@@ -64,7 +64,7 @@
                        :label="`${field.fieldName}（${field.fieldCode}）`" :value="field.fieldCode" />
           </el-select>
           <div v-if="!createFieldLoading && createOwnerTableCode && !createFieldOptions.length" class="field-empty">
-            没有可用字段。请先在「{{ createOwnerTableName }} → 字段管理」创建指向「{{ createRelatedTableName }}.{{ createForm.targetFieldCode }}」的{{ createForm.relationType === 'ONE_TO_ONE' ? '唯一' : '非唯一' }}关联字段。
+            没有可用字段。请先在「{{ createOwnerTableName }} → 字段管理」创建指向「{{ createRelatedTableName }}.{{ createForm.targetFieldCode }}」的{{ createForm.relationType === 'ONE_TO_MANY' ? '非唯一' : '' }}关联字段。
           </div>
         </el-form-item>
         <el-alert type="info" :closable="false" show-icon :title="createHint" />
@@ -97,7 +97,7 @@
                        :label="`${field.fieldName}（${field.fieldCode}）`" :value="field.fieldCode" />
           </el-select>
           <div v-if="!editFieldLoading && !editFieldOptions.length" class="field-empty">
-            没有符合指向、类型和唯一性要求的关联字段。
+            没有符合指向和关联类型要求的关联字段。
           </div>
         </el-form-item>
         <el-alert type="warning" :closable="false" show-icon
@@ -157,8 +157,8 @@ const canCreate = computed(() => Boolean(createForm.value.targetTableCode)
   && createTargetFieldOptions.value.some(field => field.fieldCode === createForm.value.targetFieldCode)
   && (createFieldMode.value === 'AUTO' || createFieldCode.value))
 const createHint = computed(() => createForm.value.relationType === 'ONE_TO_ONE'
-  ? `当前表「${currentTableName.value}」持有指向「${createRelatedTableName.value}」的关联字段，一个关联表记录只能被一条当前表记录引用。`
-  : `子表「${createOwnerTableName.value}」持有指向当前表「${currentTableName.value}」的关联字段，一条当前表记录可关联多条子表记录。`)
+  ? `当前表「${currentTableName.value}」的维护字段可空且不要求唯一；「${createRelatedTableName.value}」的匹配字段必须启用、必填且唯一。`
+  : `子表「${createOwnerTableName.value}」的维护字段可空且不能唯一；当前表「${currentTableName.value}」的匹配字段必须启用、必填且唯一。`)
 const editOwnerTableCode = computed(() => editRelation.value?.ownerTableCode || '')
 const editRelatedTableCode = computed(() => editRelation.value?.relationType === 'ONE_TO_ONE'
   ? editRelation.value?.targetTableCode : editRelation.value?.sourceTableCode)
@@ -183,13 +183,12 @@ function compatibleFields(items: any[], relatedTableCode: string, targetFieldCod
   if (!relatedTableCode || !targetFieldCode) return []
   return items.filter(item => {
     const field = item.field
-    const unique = Number(field.isUnique) === 1
     return Number(field.status) === 1
       && Number(field.isSystem) !== 1
       && field.fieldType === 'RELATION'
       && item.relation?.targetTableCode === relatedTableCode
       && item.relation?.targetFieldCode === targetFieldCode
-      && (relationType === 'ONE_TO_ONE' ? unique : !unique)
+      && (relationType !== 'ONE_TO_MANY' || Number(field.isUnique) !== 1)
       && (field.fieldCode === currentFieldCode || !item.tableRelationManaged)
   }).map(item => item.field)
 }
@@ -286,7 +285,9 @@ async function createRelation() {
     createVisible.value = false
     await load()
     selectedId.value = created.id
-    ElMessage.success('表关联已创建，请到详情设计 → 关联列表配置展示')
+    ElMessage.success(created.relationType === 'ONE_TO_ONE'
+      ? '表关联已创建，可到列表设计配置对方表字段，也可到详情设计配置关联展示'
+      : '表关联已创建，请到详情设计 → 关联列表配置展示')
   } finally {
     creating.value = false
   }

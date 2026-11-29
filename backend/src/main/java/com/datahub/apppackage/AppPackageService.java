@@ -6,6 +6,7 @@ import com.datahub.common.JsonUtil;
 import com.datahub.engine.FieldType;
 import com.datahub.engine.SqlNames;
 import com.datahub.metadata.DdlService;
+import com.datahub.metadata.TableRelationService;
 import com.datahub.metadata.entity.SysDataField;
 import com.datahub.system.OperationLogService;
 import com.datahub.view.SqlSafetyValidator;
@@ -377,6 +378,9 @@ public class AppPackageService {
             case "sys_list_layout_item" -> {
                 row.put("layout_id", reference(ids, "sys_list_layout", string(source, "layout_id")));
                 row.put("field_id", reference(ids, "sys_data_field", string(source, "field_id")));
+                if (source.get("relation_id") != null) {
+                    row.put("relation_id", reference(ids, "sys_table_relation", string(source, "relation_id")));
+                }
             }
             case "sys_detail_layout" -> {
                 row.put("table_id", reference(ids, "sys_data_table", string(source, "table_id")));
@@ -720,6 +724,9 @@ public class AppPackageService {
         Set<String> formIds = new HashSet<>();
         Set<String> formCodes = new HashSet<>();
         Set<String> listIds = new HashSet<>();
+        Map<String, Map<String, Object>> listLayouts = new HashMap<>();
+        Map<String, Map<String, Object>> relationsById = new HashMap<>();
+        tableRelations.forEach(relation -> relationsById.put(string(relation, "id"), relation));
         Set<String> detailCodes = new HashSet<>();
         Set<String> templateCodes = new HashSet<>();
         for (Map<String, Object> template : data.tables().get("sys_import_export_template")) {
@@ -746,6 +753,7 @@ public class AppPackageService {
                     || !validLayoutCode(string(layout, "list_code"), true)) {
                 throw BizException.badRequest("列表布局配置不合法");
             }
+            listLayouts.put(id, layout);
         }
         for (Map<String, Object> layout : data.tables().get("sys_detail_layout")) {
             String id = string(layout, "id");
@@ -762,8 +770,38 @@ public class AppPackageService {
             }
         }
         for (Map<String, Object> item : data.tables().get("sys_list_layout_item")) {
-            if (!listIds.contains(string(item, "layout_id")) || !fields.containsKey(string(item, "field_id"))) {
+            Map<String, Object> layout = listLayouts.get(string(item, "layout_id"));
+            Map<String, Object> field = fields.get(string(item, "field_id"));
+            if (layout == null || field == null) {
                 throw BizException.badRequest("列表布局字段引用不合法");
+            }
+            String tableId = string(layout, "table_id");
+            String relationId = sourceString(item, "relation_id");
+            if (relationId == null) {
+                if (!tableId.equals(field.get("table_id"))) {
+                    throw BizException.badRequest("列表字段必须属于当前数据表");
+                }
+                continue;
+            }
+            Map<String, Object> relation = relationsById.get(relationId);
+            if (relation == null || !"ONE_TO_ONE".equals(relation.get("relation_type"))) {
+                throw BizException.badRequest("列表关联列必须引用一对一表关联");
+            }
+            String sourceTableId = string(relation, "source_table_id");
+            String targetTableId = string(relation, "target_table_id");
+            if (!tableId.equals(sourceTableId) && !tableId.equals(targetTableId)) {
+                throw BizException.badRequest("列表关联列与当前数据表不匹配");
+            }
+            String relatedTableId = tableId.equals(sourceTableId) ? targetTableId : sourceTableId;
+            if (!relatedTableId.equals(field.get("table_id"))
+                    || !Integer.valueOf(1).equals(number(field.get("status")))
+                    || "is_deleted".equals(field.get("field_code"))
+                    || TableRelationService.isManagedField(toField(field))) {
+                throw BizException.badRequest("列表关联列字段不存在或不可用");
+            }
+            if (Integer.valueOf(1).equals(number(item.get("is_query")))
+                    || Integer.valueOf(1).equals(number(item.get("sortable")))) {
+                throw BizException.badRequest("列表关联列只能展示，不能配置搜索或排序");
             }
         }
         for (Map<String, Object> button : data.tables().get("sys_table_button")) {

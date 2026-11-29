@@ -91,7 +91,9 @@
           <template #reference>
             <el-button circle title="列显示控制"><el-icon><Operation /></el-icon></el-button>
           </template>
-          <el-checkbox v-for="item in layout.items" :key="item.fieldCode" v-model="item.visible" :label="item.field.fieldName" style="display: block" />
+          <el-checkbox v-for="item in layout.items" :key="columnKey(item)" v-model="item.visible"
+                       :label="item.relationId ? `${item.tableName} · ${item.field.fieldName}` : item.field.fieldName"
+                       style="display: block" />
         </el-popover>
       </div>
 
@@ -107,20 +109,20 @@
         <el-table-column v-if="!preview" type="selection" width="45" />
         <el-table-column
           v-for="item in visibleColumns"
-          :key="item.fieldCode"
-          :prop="item.fieldCode"
+          :key="columnKey(item)"
+          :prop="columnKey(item)"
           :label="item.field.fieldName"
           :width="item.width || undefined"
           :min-width="item.width ? undefined : 120"
           :align="item.align || 'left'"
           :fixed="item.fixed || undefined"
-          :sortable="item.sortable ? 'custom' : false"
+          :sortable="!item.relationId && item.sortable ? 'custom' : false"
           show-overflow-tooltip
         >
           <template #default="{ row }">
             <FileValue
               v-if="item.field.fieldType === 'IMAGE' || item.field.fieldType === 'FILE'"
-              :value="row[item.fieldCode]"
+              :value="rawValue(row, item)"
               :type="item.field.fieldType"
               :names="fileNames"
               compact
@@ -256,9 +258,18 @@ function setRange(code: string, idx: number, v: any) {
   queryValues[code][idx] = v
 }
 
+function columnKey(item: any): string {
+  return item.relationId ? `${item.relationId}:${item.fieldCode}` : item.fieldCode
+}
+
+function rawValue(row: any, item: any): any {
+  return item.relationId ? row._related?.[columnKey(item)]?.value : row[item.fieldCode]
+}
+
 function displayValue(row: any, item: any): string {
   const type = item.field.fieldType
-  const v = row[item.fieldCode]
+  const v = rawValue(row, item)
+  if (item.relationId) return row._related?.[columnKey(item)]?.displayValue ?? (v ?? '')
   if (type === 'RELATION' || type === 'ENUM') {
     return row._display?.[item.fieldCode] ?? (v ?? '')
   }
@@ -282,10 +293,9 @@ function fileIds(value: any): string[] {
 async function loadFileNames(rows: any[]) {
   const version = ++fileRequestVersion
   const fields: any[] = visibleColumns.value
-    .map((item: any) => item.field)
-    .filter((field: any) => ['IMAGE', 'FILE'].includes(field.fieldType))
+    .filter((item: any) => ['IMAGE', 'FILE'].includes(item.field.fieldType))
   const ids = new Set<string>(rows.flatMap((row: any) =>
-    fields.flatMap((field: any) => fileIds(row[field.fieldCode]))))
+    fields.flatMap((item: any) => fileIds(rawValue(row, item)))))
   await Promise.all([...ids].filter(id => !(id in fileNames)).map(async id => {
     try {
       const info = await fileApi.info(id)
@@ -327,6 +337,8 @@ function buildRequest(): any {
     keyword: keyword.value || undefined,
     keywordFields: props.layout.keywordFields?.length ? props.layout.keywordFields : undefined,
     sorts: sorts.value.length ? sorts.value : (props.layout.defaultSort || []),
+    relationColumns: visibleColumns.value.filter((item: any) => item.relationId)
+      .map((item: any) => ({ relationId: item.relationId, fieldCode: item.fieldCode })),
     page: page.value,
     size: size.value
   }

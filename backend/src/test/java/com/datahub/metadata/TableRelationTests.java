@@ -5,6 +5,7 @@ import com.datahub.engine.DynamicDataService;
 import com.datahub.engine.TableRelationDataService;
 import com.datahub.engine.dto.QueryRequest;
 import com.datahub.layout.LayoutService;
+import com.datahub.metadata.entity.SysDataField;
 import com.datahub.metadata.dto.TableDtos.CreateTableRequest;
 import com.datahub.metadata.dto.TableDtos.FieldRequest;
 import com.datahub.metadata.dto.TableDtos.FieldUpdateRequest;
@@ -67,14 +68,17 @@ class TableRelationTests {
         assertEquals(relationId, fromTarget.get(0).get("id"));
         assertEquals("INCOMING", fromTarget.get(0).get("direction"));
         assertEquals("OUTGOING", relationService.list("TRA").get(0).get("direction"));
-        assertEquals(1, tableService.requireField(tableService.requireTable("TRA").id, "trb_id").isUnique);
+        SysDataField managed = tableService.requireField(tableService.requireTable("TRA").id, "trb_id");
+        assertEquals(0, managed.isUnique);
+        assertEquals(0, managed.isRequired);
         assertThrows(BizException.class, () -> relationService.create("TRB",
                 Map.of("targetTableCode", "TRA", "relationType", "ONE_TO_ONE")));
 
         String targetId = createRecord("TRB", Map.of("name", "B公司"));
         String sourceId = createRecord("TRA", Map.of("name", "A公司", "trb_id", targetId));
-        assertThrows(BizException.class, () -> dataService.create("TRA",
-                Map.of("name", "另一条A", "trb_id", targetId)));
+        String anotherSourceId = createRecord("TRA", Map.of("name", "另一条A", "trb_id", targetId));
+        assertEquals(targetId, onlySection(relationDataService.detail("TRA", anotherSourceId)).get("relatedRecordId"));
+        dataService.update("TRA", anotherSourceId, Map.of("trb_id", ""));
         String unlinkedId = createRecord("TRA", Map.of("name", "未关联"));
 
         Map<String, Object> emptySection = onlySection(relationDataService.detail("TRA", unlinkedId));
@@ -291,14 +295,21 @@ class TableRelationTests {
     }
 
     @Test
-    void existingOwnerFieldMustMatchDirectionAndUniqueness() {
+    void existingOwnerFieldMatchesRelationType() {
         createTable("TNA", "name");
         createTable("TNB", "name");
         addRelationField("TNA", "tnb_ref", "非唯一关联", "TNB", false);
-        assertThrows(BizException.class, () -> relationService.create("TNA", Map.of(
-                "targetTableCode", "TNB", "relationType", "ONE_TO_ONE", "ownerFieldCode", "tnb_ref")));
-        assertTrue(relationService.list("TNA").isEmpty());
+        Map<String, Object> created = relationService.create("TNA", Map.of(
+                "targetTableCode", "TNB", "relationType", "ONE_TO_ONE", "ownerFieldCode", "tnb_ref"));
+        assertEquals("tnb_ref", created.get("ownerFieldCode"));
         assertEquals(0, columnCount("data_tna", "tnb_id"));
+
+        addRelationField("TNA", "tnb_unique", "唯一关联", "TNB", true);
+        assertThrows(BizException.class, () -> relationService.create("TNA", Map.of(
+                "targetTableCode", "TNB", "relationType", "ONE_TO_MANY", "ownerFieldCode", "tnb_unique")));
+        relationService.delete("TNA", (String) created.get("id"));
+        assertTrue(relationService.list("TNA").isEmpty());
+        assertEquals(1, columnCount("data_tna", "tnb_ref"));
         tableService.delete("TNA", true);
         tableService.delete("TNB", true);
     }

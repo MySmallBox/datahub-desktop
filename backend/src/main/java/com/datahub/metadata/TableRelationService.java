@@ -87,7 +87,7 @@ public class TableRelationService {
             request.fieldType = "RELATION";
             request.description = "由表关联管理自动维护";
             request.required = false;
-            request.unique = "ONE_TO_ONE".equals(type);
+            request.unique = false;
             request.config = Map.of("tableRelationManaged", true);
             RelationRequest relation = new RelationRequest();
             relation.targetTableCode = other.tableCode;
@@ -199,6 +199,7 @@ public class TableRelationService {
         SysDataField field = tableService.fieldsOf(owner.id).stream()
                 .filter(f -> f.id.equals(entity.ownerFieldId)).findFirst()
                 .orElseThrow(() -> BizException.conflict("关联维护字段不存在，无法删除表关联"));
+        jdbc.update("DELETE FROM sys_list_layout_item WHERE relation_id=?", entity.id);
         if (isManagedField(field)) {
             Long used = jdbc.queryForObject("SELECT COUNT(*) FROM " + SqlNames.quote(owner.physicalName)
                     + " WHERE is_deleted=0 AND " + SqlNames.quote(field.fieldCode) + " IS NOT NULL", Long.class);
@@ -270,11 +271,8 @@ public class TableRelationService {
             throw BizException.badRequest("关联维护字段必须指向 " + other.tableCode + "." + targetField.fieldCode
                     + ": " + field.fieldCode);
         }
-        boolean unique = Integer.valueOf(1).equals(field.isUnique);
-        if ("ONE_TO_ONE".equals(relationType) != unique) {
-            throw BizException.badRequest("ONE_TO_ONE".equals(relationType)
-                    ? "一对一关联维护字段必须设置为唯一: " + field.fieldCode
-                    : "一对多关联维护字段不能设置为唯一: " + field.fieldCode);
+        if ("ONE_TO_MANY".equals(relationType) && Integer.valueOf(1).equals(field.isUnique)) {
+            throw BizException.badRequest("一对多关联维护字段不能设置为唯一: " + field.fieldCode);
         }
         if (isManagedField(field) && !field.id.equals(currentOwnerFieldId)) {
             throw BizException.badRequest("该字段由其他表关联自动维护，不能选择: " + field.fieldCode);

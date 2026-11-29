@@ -10,6 +10,7 @@ import com.datahub.layout.LayoutService;
 import com.datahub.menu.MenuService;
 import com.datahub.metadata.DataIndexService;
 import com.datahub.metadata.DataTableService;
+import com.datahub.metadata.TableRelationService;
 import com.datahub.metadata.dto.TableDtos.CreateTableRequest;
 import com.datahub.metadata.dto.TableDtos.FieldRequest;
 import com.datahub.report.ReportService;
@@ -54,6 +55,8 @@ class AppPackageTests {
     BuiltinTemplateService templates;
     @Autowired
     DataTableService tableService;
+    @Autowired
+    TableRelationService relationService;
     @Autowired
     DataIndexService dataIndexService;
     @Autowired
@@ -360,6 +363,105 @@ class AppPackageTests {
         templateService.createTemplate("CONTRACT", "IMPORT", "contract_only", "合同专用导入", "DEFAULT");
         AppPackageCodec.PackageData crossTable = packageWithTemplateButton("IMPORT", "contract_only", customerId);
         assertThrows(BizException.class, () -> appPackages.importData(crossTable, "RENAME"));
+    }
+
+    @Test
+    @Order(7)
+    void relationColumnsAreRemappedAndValidatedOnImport() {
+        CreateTableRequest sourceRequest = new CreateTableRequest();
+        sourceRequest.tableName = "应用包关联列源表";
+        sourceRequest.tableCode = "APPRLC";
+        FieldRequest sourceName = new FieldRequest();
+        sourceName.fieldName = "源表名称";
+        sourceName.fieldCode = "name";
+        sourceName.fieldType = "TEXT";
+        sourceRequest.fields = List.of(sourceName);
+        tableService.create(sourceRequest);
+
+        CreateTableRequest targetRequest = new CreateTableRequest();
+        targetRequest.tableName = "应用包关联列目标表";
+        targetRequest.tableCode = "APPRLCT";
+        FieldRequest targetName = new FieldRequest();
+        targetName.fieldName = "目标表名称";
+        targetName.fieldCode = "name";
+        targetName.fieldType = "TEXT";
+        targetRequest.fields = List.of(targetName);
+        tableService.create(targetRequest);
+
+        Map<String, Object> relation = relationService.create("APPRLC", Map.of(
+                "targetTableCode", "APPRLCT", "relationType", "ONE_TO_ONE"));
+        String oldRelationId = (String) relation.get("id");
+        String sourceFieldId = jdbc.queryForObject(
+                "SELECT id FROM sys_data_field WHERE table_id=(SELECT id FROM sys_data_table WHERE table_code='APPRLC') AND field_code='name'",
+                String.class);
+        try {
+            layoutService.saveList("APPRLC", "DEFAULT", Map.of("items", List.of(
+                    Map.of("fieldCode", "name", "visible", true),
+                    Map.of("fieldCode", "name", "relationId", oldRelationId, "visible", true))));
+            layoutService.saveList("APPRLCT", "DEFAULT", Map.of("items", List.of(
+                    Map.of("fieldCode", "name", "visible", true),
+                    Map.of("fieldCode", "name", "relationId", oldRelationId, "visible", true))));
+            String sourceLayoutId = jdbc.queryForObject(
+                    "SELECT id FROM sys_list_layout WHERE table_id=(SELECT id FROM sys_data_table WHERE table_code='APPRLC')",
+                    String.class);
+
+            AppPackageCodec.PackageData missingRelation = exportedPackage();
+            relationColumnItem(missingRelation, sourceLayoutId).put("relation_id", "missing");
+            assertThrows(BizException.class, () -> appPackages.importData(missingRelation, "RENAME"));
+
+            AppPackageCodec.PackageData wrongField = exportedPackage();
+            relationColumnItem(wrongField, sourceLayoutId).put("field_id", sourceFieldId);
+            assertThrows(BizException.class, () -> appPackages.importData(wrongField, "RENAME"));
+
+            AppPackageCodec.PackageData searchable = exportedPackage();
+            relationColumnItem(searchable, sourceLayoutId).put("is_query", 1);
+            assertThrows(BizException.class, () -> appPackages.importData(searchable, "RENAME"));
+
+            AppPackageCodec.PackageData sortable = exportedPackage();
+            relationColumnItem(sortable, sourceLayoutId).put("sortable", 1);
+            assertThrows(BizException.class, () -> appPackages.importData(sortable, "RENAME"));
+
+            AppPackageCodec.PackageData childRelation = exportedPackage();
+            String oneToManyId = childRelation.tables().get("sys_table_relation").stream()
+                    .filter(row -> "ONE_TO_MANY".equals(row.get("relation_type")))
+                    .map(row -> (String) row.get("id")).findFirst().orElseThrow();
+            relationColumnItem(childRelation, sourceLayoutId).put("relation_id", oneToManyId);
+            assertThrows(BizException.class, () -> appPackages.importData(childRelation, "RENAME"));
+
+            appPackages.importData(exportedPackage(), "RENAME");
+            String importedSourceId = jdbc.queryForObject(
+                    "SELECT id FROM sys_data_table WHERE table_code='APPRLC_2'", String.class);
+            String importedTargetId = jdbc.queryForObject(
+                    "SELECT id FROM sys_data_table WHERE table_code='APPRLCT_2'", String.class);
+            String importedRelationId = jdbc.queryForObject(
+                    "SELECT id FROM sys_table_relation WHERE source_table_id=? AND target_table_id=?",
+                    String.class, importedSourceId, importedTargetId);
+            assertNotEquals(oldRelationId, importedRelationId);
+            assertEquals(2, jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM sys_list_layout_item WHERE relation_id=?", Integer.class, importedRelationId));
+            assertEquals(importedRelationId + ":name", ((Map<?, ?>) ((List<?>) layoutService.getList(
+                    "APPRLC_2", "DEFAULT").get("items")).get(1)).get("columnKey"));
+            assertEquals(importedRelationId + ":name", ((Map<?, ?>) ((List<?>) layoutService.getList(
+                    "APPRLCT_2", "DEFAULT").get("items")).get(1)).get("columnKey"));
+            assertEquals(importedRelationId, ((Map<?, ?>) ((List<?>) layoutService.getList(
+                    "APPRLCT_2", "DEFAULT").get("items")).get(1)).get("relationId"));
+            assertTrue(jdbc.queryForList("PRAGMA foreign_key_check").isEmpty());
+        } finally {
+            relationService.delete("APPRLCT", oldRelationId);
+            tableService.delete("APPRLC", true);
+            tableService.delete("APPRLCT", true);
+        }
+    }
+
+    private AppPackageCodec.PackageData exportedPackage() {
+        byte[] exported = appPackages.export();
+        return AppPackageCodec.read(new MockMultipartFile("file", "relation-columns.dhapp", null, exported));
+    }
+
+    private Map<String, Object> relationColumnItem(AppPackageCodec.PackageData data, String layoutId) {
+        return data.tables().get("sys_list_layout_item").stream()
+                .filter(row -> layoutId.equals(row.get("layout_id")) && row.get("relation_id") != null)
+                .findFirst().orElseThrow();
     }
 
     private AppPackageCodec.PackageData packageWithTemplateButton(String action, String templateCode, String tableId) {

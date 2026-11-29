@@ -491,6 +491,82 @@ class LayoutServiceTests {
         }
     }
 
+    @Test
+    void oneToOneRelationColumnsRoundTripCloneAndValidate() {
+        createMultiListTable("LCOLSRC", "关联列源表", "name");
+        createMultiListTable("LCOLTGT", "关联列目标表", "name");
+        createMultiListTable("LCOLCHILD", "关联列子表", "title");
+        FieldRequest memo = new FieldRequest();
+        memo.fieldName = "目标备注";
+        memo.fieldCode = "memo";
+        memo.fieldType = "TEXTAREA";
+        fieldService.addField("LCOLTGT", memo);
+        Map<String, Object> relation = relationService.create("LCOLSRC", Map.of(
+                "targetTableCode", "LCOLTGT", "relationType", "ONE_TO_ONE"));
+        String relationId = (String) relation.get("id");
+        try {
+            layoutService.saveList("LCOLSRC", "DEFAULT", Map.of("items", List.of(
+                    Map.of("fieldCode", "name", "visible", true, "sortable", true,
+                            "isQuery", true, "queryOperator", "LIKE"),
+                    Map.of("fieldCode", "name", "relationId", relationId, "visible", true, "sortable", true),
+                    Map.of("fieldCode", "memo", "relationId", relationId, "visible", true))));
+            List<?> items = (List<?>) layoutService.getList("LCOLSRC", "DEFAULT").get("items");
+            assertEquals(3, items.size());
+            Map<?, ?> current = (Map<?, ?>) items.get(0);
+            Map<?, ?> relatedName = (Map<?, ?>) items.get(1);
+            Map<?, ?> relatedMemo = (Map<?, ?>) items.get(2);
+            assertEquals("name", current.get("columnKey"));
+            assertEquals(relationId + ":name", relatedName.get("columnKey"));
+            assertEquals(relationId + ":memo", relatedMemo.get("columnKey"));
+            assertEquals("LCOLSRC", current.get("tableCode"));
+            assertEquals("LCOLTGT", relatedName.get("tableCode"));
+            assertEquals(relationId, relatedName.get("relationId"));
+            assertEquals(true, current.get("isQuery"));
+            assertEquals(false, relatedName.get("isQuery"));
+            assertEquals(false, relatedName.get("sortable"));
+            assertNull(relatedName.get("queryOperator"));
+
+            layoutService.createList("LCOLSRC", "copy", "关联列副本", "DEFAULT");
+            List<?> cloned = (List<?>) layoutService.getList("LCOLSRC", "copy").get("items");
+            assertEquals(3, cloned.size());
+            assertEquals(relationId, ((Map<?, ?>) cloned.get(1)).get("relationId"));
+            assertEquals(relationId + ":name", ((Map<?, ?>) cloned.get(1)).get("columnKey"));
+
+            assertThrows(BizException.class, () -> layoutService.saveList("LCOLSRC", "DEFAULT", Map.of(
+                    "items", List.of(Map.of("fieldCode", "name", "relationId", relationId, "isQuery", true)))));
+            assertThrows(BizException.class, () -> layoutService.saveList("LCOLSRC", "DEFAULT", Map.of(
+                    "items", List.of(Map.of("fieldCode", "name", "relationId", "missing")))));
+            assertThrows(BizException.class, () -> layoutService.saveList("LCOLSRC", "DEFAULT", Map.of(
+                    "items", List.of(Map.of("fieldCode", "missing", "relationId", relationId)))));
+            assertThrows(BizException.class, () -> layoutService.saveList("LCOLSRC", "DEFAULT", Map.of(
+                    "items", List.of(
+                            Map.of("fieldCode", "name", "relationId", relationId),
+                            Map.of("fieldCode", "name", "relationId", relationId)))));
+            assertThrows(BizException.class, () -> layoutService.saveList("LCOLTGT", "DEFAULT", Map.of(
+                    "items", List.of(Map.of("fieldCode", "lcoltgt_id", "relationId", relationId)))));
+
+            Map<String, Object> childRelation = relationService.create("LCOLSRC", Map.of(
+                    "targetTableCode", "LCOLCHILD", "relationType", "ONE_TO_MANY"));
+            assertThrows(BizException.class, () -> layoutService.saveList("LCOLSRC", "DEFAULT", Map.of(
+                    "items", List.of(Map.of("fieldCode", "title", "relationId", childRelation.get("id"))))));
+            relationService.delete("LCOLCHILD", (String) childRelation.get("id"));
+
+            relationService.delete("LCOLTGT", relationId);
+            assertTrue(((List<?>) layoutService.getList("LCOLSRC", "DEFAULT").get("items")).stream()
+                    .map(item -> (Map<?, ?>) item)
+                    .allMatch(item -> item.get("relationId") == null));
+            assertEquals(0, jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM sys_list_layout_item WHERE relation_id=?", Integer.class, relationId));
+        } finally {
+            for (Map<String, Object> remaining : relationService.list("LCOLSRC")) {
+                relationService.delete("LCOLSRC", (String) remaining.get("id"));
+            }
+            tableService.delete("LCOLCHILD", true);
+            tableService.delete("LCOLSRC", true);
+            tableService.delete("LCOLTGT", true);
+        }
+    }
+
     private void createMultiListTable(String code, String name, String fieldCode) {
         CreateTableRequest request = new CreateTableRequest();
         request.tableName = name;

@@ -8,6 +8,7 @@ import com.datahub.metadata.DataTableService;
 import com.datahub.metadata.TableRelationService;
 import com.datahub.metadata.entity.SysDataField;
 import com.datahub.metadata.entity.SysDataTable;
+import com.datahub.metadata.entity.SysTableRelation;
 import com.datahub.system.OperationLogService;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -21,14 +22,17 @@ public class DynamicDataService {
     private final DataTableService tableService;
     private final FieldValidator validator;
     private final RelationHandler relationHandler;
+    private final TableRelationService relationService;
     private final JdbcTemplate jdbc;
     private final OperationLogService opLog;
 
     public DynamicDataService(DataTableService tableService, FieldValidator validator,
-                              RelationHandler relationHandler, JdbcTemplate jdbc, OperationLogService opLog) {
+                              RelationHandler relationHandler, TableRelationService relationService,
+                              JdbcTemplate jdbc, OperationLogService opLog) {
         this.tableService = tableService;
         this.validator = validator;
         this.relationHandler = relationHandler;
+        this.relationService = relationService;
         this.jdbc = jdbc;
         this.opLog = opLog;
     }
@@ -107,7 +111,113 @@ public class DynamicDataService {
         List<Map<String, Object>> records = jdbc.queryForList("SELECT * FROM " + SqlNames.quote(t.physicalName)
                 + " WHERE " + where + " ORDER BY " + order + " LIMIT ? OFFSET ?", pageParams.toArray());
         relationHandler.fillDisplays(fields, records);
+        fillRelationColumns(t, req.relationColumns, records);
         return PageResult.of(records, total == null ? 0 : total, page, size);
+    }
+
+    private void fillRelationColumns(SysDataTable current, List<QueryRequest.RelationColumn> columns,
+                                     List<Map<String, Object>> records) {
+        if (columns == null || columns.isEmpty()) return;
+        Map<String, SysTableRelation> relations = relationService.relationsOf(current.tableCode).stream()
+                .filter(relation -> "ONE_TO_ONE".equals(relation.relationType))
+                .collect(java.util.stream.Collectors.toMap(relation -> relation.id, relation -> relation));
+        Map<String, List<RelationColumnSpec>> grouped = new LinkedHashMap<>();
+        Set<String> requested = new HashSet<>();
+        for (QueryRequest.RelationColumn column : columns) {
+            if (column == null || column.relationId == null || column.relationId.isBlank()
+                    || column.fieldCode == null || column.fieldCode.isBlank()) {
+                throw BizException.badRequest("关联列配置格式不正确");
+            }
+            String relationId = column.relationId.trim();
+            String fieldCode = column.fieldCode.trim();
+            if (!requested.add(relationId + ":" + fieldCode)) continue;
+            SysTableRelation relation = relations.get(relationId);
+            if (relation == null) throw BizException.badRequest("关联列包含无关表关联: " + relationId);
+            SysDataTable source = tableService.requireTableById(relation.sourceTableId);
+            SysDataTable target = tableService.requireTableById(relation.targetTableId);
+            boolean outgoing = current.id.equals(source.id);
+            SysDataTable relatedTable = outgoing ? target : source;
+            SysDataField ownerField = tableService.fieldsOf(source.id).stream()
+                    .filter(field -> field.id.equals(relation.ownerFieldId)).findFirst()
+                    .orElseThrow(() -> BizException.conflict("关联维护字段不存在: " + relationId));
+            Map<String, Object> relationDetail = tableService.relationDetail(ownerField.id);
+            String targetFieldCode = relationDetail == null ? null
+                    : Objects.toString(relationDetail.get("targetFieldCode"), "");
+            SysDataField targetField = tableService.fieldsOf(target.id).stream()
+                    .filter(field -> field.fieldCode.equals(targetFieldCode)).findFirst()
+                    .orElseThrow(() -> BizException.conflict("关联目标字段不存在: " + relationId));
+            SysDataField columnField = tableService.fieldsOf(relatedTable.id).stream()
+                    .filter(field -> field.fieldCode.equals(fieldCode) && Integer.valueOf(1).equals(field.status)
+                            && !"is_deleted".equals(field.fieldCode)
+                            && !TableRelationService.isManagedField(field))
+                    .findFirst().orElseThrow(() -> BizException.badRequest(
+                            "关联列字段不存在或不可用: " + relatedTable.tableCode + "." + fieldCode));
+            String keyFieldCode = outgoing ? ownerField.fieldCode : targetField.fieldCode;
+            String matchFieldCode = outgoing ? targetField.fieldCode : ownerField.fieldCode;
+            grouped.computeIfAbsent(relationId, key -> new ArrayList<>()).add(
+                    new RelationColumnSpec(relationId, relatedTable, outgoing,
+                            keyFieldCode, matchFieldCode, columnField));
+        }
+        if (records.isEmpty()) return;
+        for (List<RelationColumnSpec> specs : grouped.values()) {
+            RelationColumnSpec first = specs.get(0);
+            List<String> keys = records.stream()
+                    .map(record -> record.get(first.keyFieldCode))
+                    .filter(value -> value != null && !value.toString().isBlank())
+                    .map(Object::toString).distinct().toList();
+            if (keys.isEmpty()) continue;
+            Map<String, Map<String, Object>> relatedByKey = new HashMap<>();
+            for (int start = 0; start < keys.size(); start += 500) {
+                List<String> chunk = keys.subList(start, Math.min(start + 500, keys.size()));
+                String placeholders = String.join(",", Collections.nCopies(chunk.size(), "?"));
+                String sql = "SELECT * FROM " + SqlNames.quote(first.relatedTable.physicalName)
+                        + " WHERE is_deleted=0 AND " + SqlNames.quote(first.matchFieldCode)
+                        + " IN (" + placeholders + ")";
+                if (!first.outgoing) sql += " ORDER BY update_time DESC";
+                List<Map<String, Object>> relatedRecords = jdbc.queryForList(sql, chunk.toArray());
+                for (Map<String, Object> related : relatedRecords) {
+                    Object value = related.get(first.matchFieldCode);
+                    if (value != null) relatedByKey.putIfAbsent(value.toString(), related);
+                }
+            }
+            relationHandler.fillDisplays(tableService.fieldsOf(first.relatedTable.id),
+                    new ArrayList<>(relatedByKey.values()));
+            for (Map<String, Object> record : records) {
+                Object key = record.get(first.keyFieldCode);
+                Map<String, Object> related = key == null ? null : relatedByKey.get(key.toString());
+                Map<String, Object> values = relatedValues(record);
+                for (RelationColumnSpec spec : specs) {
+                    Object value = related == null ? null : related.get(spec.field.fieldCode);
+                    Map<String, Object> cell = new LinkedHashMap<>();
+                    cell.put("value", value);
+                    cell.put("displayValue", related == null ? null : relatedDisplayValue(related, spec.field));
+                    values.put(spec.relationId + ":" + spec.field.fieldCode, cell);
+                }
+            }
+        }
+    }
+
+    private Object relatedDisplayValue(Map<String, Object> record, SysDataField field) {
+        Object value = record.get(field.fieldCode);
+        FieldType type = FieldType.of(field.fieldType);
+        if (type == FieldType.RELATION || type == FieldType.ENUM) {
+            if (value == null) return null;
+            if (record.get("_display") instanceof Map<?, ?> display) {
+                Object shown = display.get(field.fieldCode);
+                return shown == null ? value.toString() : shown;
+            }
+            return value.toString();
+        }
+        return value == null ? null : value.toString();
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> relatedValues(Map<String, Object> record) {
+        return (Map<String, Object>) record.computeIfAbsent("_related", key -> new LinkedHashMap<String, Object>());
+    }
+
+    private record RelationColumnSpec(String relationId, SysDataTable relatedTable, boolean outgoing,
+                                      String keyFieldCode, String matchFieldCode, SysDataField field) {
     }
 
     private void appendCondition(StringBuilder where, List<Object> params, SysDataTable sourceTable,

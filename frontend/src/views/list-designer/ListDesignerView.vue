@@ -167,20 +167,36 @@
     <DesignerWorkspace class="columns-workspace">
       <template #left>
         <el-card class="pane column-palette-pane">
-          <template #header>列字段（拖入中间，拖回此处移除）</template>
-          <div class="column-palette">
-            <draggable :list="columnCandidates" :group="{ name: 'list-column-fields', pull: 'clone', put: true }"
-                       :clone="cloneColumnField" item-key="fieldCode" class="column-palette-list"
-                       :class="{ empty: !columnCandidates.length }">
-              <template #item="{ element }">
-                <div class="column-candidate" :class="{ active: selectedColumn?.fieldCode === element.fieldCode }"
-                     @click="addColumn(element)">
-                  <el-icon><Plus /></el-icon>
-                  <span class="field-name">{{ element.fieldName }}</span>
-                </div>
-              </template>
-            </draggable>
-            <el-empty v-if="!columnCandidates.length" description="全部字段已加入" :image-size="46" />
+          <template #header>列字段树（点击表名展开；拖入中间，拖回此处移除）</template>
+          <div class="column-palette column-tree">
+            <div v-for="group in columnGroups" :key="group.key" class="column-tree-group">
+              <button type="button" class="column-tree-parent" @click="toggleColumnGroup(group.key)">
+                <el-icon><ArrowRight v-if="!isColumnGroupExpanded(group.key)" /><ArrowDown v-else /></el-icon>
+                <span class="field-name">{{ group.tableName }}</span>
+                <small>{{ group.tableCode }}</small>
+                <span class="column-tree-count">{{ group.availableCount }}/{{ group.totalCount }}</span>
+              </button>
+              <draggable
+                v-if="isColumnGroupExpanded(group.key)"
+                :list="group.fields"
+                :group="{ name: 'list-column-fields', pull: 'clone', put: true }"
+                :clone="cloneColumnField"
+                item-key="columnKey"
+                class="column-tree-children"
+                :class="{ empty: !group.fields.length }"
+              >
+                <template #item="{ element }">
+                  <div class="column-candidate" :class="{ active: selectedColumn?.columnKey === element.columnKey }"
+                       @click="addColumn(element)">
+                    <el-icon><Plus /></el-icon>
+                    <span class="field-name">{{ element.fieldName }}</span>
+                    <small>{{ element.fieldCode }}</small>
+                  </div>
+                </template>
+              </draggable>
+              <div v-else-if="!group.availableCount" class="column-tree-empty">该表字段已全部加入</div>
+            </div>
+            <el-empty v-if="!columnGroups.length" description="暂无可配置字段" :image-size="46" />
           </div>
         </el-card>
       </template>
@@ -188,15 +204,15 @@
       <el-card class="pane column-canvas-pane">
         <template #header>列表列配置（拖拽排序；点击 X 移除）</template>
         <div class="column-scroll">
-          <draggable v-model="columnItems" :group="{ name: 'list-column-fields' }" item-key="fieldCode"
+          <draggable v-model="columnItems" :group="{ name: 'list-column-fields' }" item-key="columnKey"
                      handle=".drag-handle" class="column-list" :class="{ empty: !columnItems.length }"
                      @add="onColumnAdd" @remove="onColumnRemoved">
             <template #item="{ element }">
-              <div class="column-card" :class="{ active: selectedColumn === element }" @click="selectedColumn = element">
+              <div class="column-card" :class="{ active: selectedColumn?.columnKey === element.columnKey }" @click="selectedColumn = element">
                 <el-icon class="drag-handle"><Rank /></el-icon>
                 <div class="column-card-main">
                   <strong>{{ element.field.fieldName }}</strong>
-                  <small>{{ element.field.fieldCode }}</small>
+                  <small>{{ element.relationId ? `${element.tableCode} · ${element.field.fieldCode}` : element.field.fieldCode }}</small>
                 </div>
                 <span class="column-summary">{{ columnSummary(element) }}</span>
                 <el-tag v-if="!element.visible" size="small" type="info">隐藏</el-tag>
@@ -217,6 +233,7 @@
           <el-form v-if="selectedColumn" label-width="80px" size="small">
             <el-form-item label="字段">{{ selectedColumn.field.fieldName }}</el-form-item>
             <el-form-item label="字段编码">{{ selectedColumn.field.fieldCode }}</el-form-item>
+            <el-form-item v-if="selectedColumn.relationId" label="所属表">{{ selectedColumn.tableName }}（{{ selectedColumn.tableCode }}）</el-form-item>
             <el-form-item label="列宽">
               <el-input-number v-model="selectedColumn.width" :min="60" :max="600" :step="20" size="small"
                                controls-position="right" style="width: 100%" placeholder="自适应" />
@@ -234,7 +251,10 @@
                 <el-option value="right" label="右固定" />
               </el-select>
             </el-form-item>
-            <el-form-item label="可排序"><el-switch v-model="selectedColumn.sortable" size="small" /></el-form-item>
+            <el-form-item label="可排序">
+              <el-switch v-model="selectedColumn.sortable" size="small" :disabled="!!selectedColumn.relationId" />
+              <span v-if="selectedColumn.relationId" class="column-sort-hint">关联列仅支持展示</span>
+            </el-form-item>
             <el-form-item label="显示"><el-switch v-model="selectedColumn.visible" size="small" /></el-form-item>
           </el-form>
           <el-empty v-else description="点击画布中的列" :image-size="46" />
@@ -334,6 +354,8 @@ const saving = ref(false)
 const tableName = ref('')
 const allFields = ref<any[]>([])
 const sysFields = ref<any[]>([])
+const fieldGroups = ref<any[]>([])
+const expandedColumnGroups = ref<Set<string>>(new Set())
 const layout = ref<any>({ pageSize: 10, keywordFields: [] })
 const columnItems = ref<any[]>([])
 const queryItems = ref<any[]>([])
@@ -360,8 +382,13 @@ const queryCandidates = computed(() =>
   selectableFields.value.filter(f => !queryItems.value.some(q => q.fieldCode === f.fieldCode)))
 const keywordCandidates = computed(() =>
   textFields.value.filter(field => !layout.value.keywordFields.includes(field.fieldCode)))
-const columnCandidates = computed(() =>
-  selectableFields.value.filter(field => !columnItems.value.some(item => item.fieldCode === field.fieldCode)))
+const columnGroups = computed(() => {
+  const used = new Set(columnItems.value.map(columnKey))
+  return fieldGroups.value.map(group => {
+    const fields = group.fields.filter((field: any) => !used.has(field.columnKey))
+    return { ...group, fields, availableCount: fields.length, totalCount: group.fields.length }
+  })
+})
 const relationSelectOptions = computed(() => {
   const query = selectedQuery.value
   if (query?.field?.fieldType !== 'RELATION') return []
@@ -489,6 +516,21 @@ function fieldName(fieldCode: string) {
   return allFields.value.find(field => field.fieldCode === fieldCode)?.fieldName || fieldCode
 }
 
+function columnKey(field: any): string {
+  return field.relationId ? `${field.relationId}:${field.fieldCode}` : field.fieldCode
+}
+
+function isColumnGroupExpanded(key: string) {
+  return expandedColumnGroups.value.has(key)
+}
+
+function toggleColumnGroup(key: string) {
+  const expanded = new Set(expandedColumnGroups.value)
+  if (expanded.has(key)) expanded.delete(key)
+  else expanded.add(key)
+  expandedColumnGroups.value = expanded
+}
+
 function columnSummary(item: any) {
   const align = { left: '左对齐', center: '居中', right: '右对齐' }[item.align as 'left' | 'center' | 'right'] || '左对齐'
   const fixed = item.fixed === 'left' ? '左固定' : item.fixed === 'right' ? '右固定' : '不固定'
@@ -507,9 +549,41 @@ async function load() {
     const raw = (detail.fields || []).map((f: any) => f.field)
     allFields.value = raw.filter((f: any) => !f.isSystem)
     sysFields.value = raw.filter((f: any) => f.isSystem && f.fieldCode !== 'is_deleted')
+    fieldGroups.value = [{
+      key: detail.table.tableCode,
+      tableCode: detail.table.tableCode,
+      tableName: detail.table.tableName,
+      relationId: null,
+      fields: selectableFields.value.map(field => ({
+        ...field, tableCode: detail.table.tableCode, tableName: detail.table.tableName,
+        relationId: null, columnKey: field.fieldCode
+      }))
+    }]
+    const relations = await tableApi.relations(code.value)
+    const relatedGroups = await Promise.all(relations
+      .filter((relation: any) => relation.relationType === 'ONE_TO_ONE')
+      .map(async (relation: any) => {
+        const related = await tableApi.detail(relation.relatedTableCode)
+        return {
+          key: relation.id,
+          tableCode: related.table.tableCode,
+          tableName: related.table.tableName,
+          relationId: relation.id,
+          fields: (related.fields || []).filter((item: any) => !item.tableRelationManaged)
+            .map((item: any) => item.field)
+            .filter((field: any) => Number(field.status) === 1 && field.fieldCode !== 'is_deleted')
+            .map((field: any) => ({
+              ...field, tableCode: related.table.tableCode, tableName: related.table.tableName,
+              relationId: relation.id, columnKey: `${relation.id}:${field.fieldCode}`
+            }))
+        }
+      }))
+    fieldGroups.value.push(...relatedGroups)
+    expandedColumnGroups.value = new Set([detail.table.tableCode])
     const l = await layoutApi.getList(code.value, currentList.value)
     layout.value = { ...l, keywordFields: l.keywordFields || [] }
     columnItems.value = [...l.items].sort((a: any, b: any) => a.sortNo - b.sortNo)
+      .map((item: any) => ({ ...item, columnKey: columnKey(item) }))
     queryItems.value = l.items.filter((i: any) => i.isQuery)
       .sort((a: any, b: any) => a.querySortNo - b.querySortNo)
       .map(normalizeLoadedQuery)
@@ -597,14 +671,19 @@ function selectQuery(item: any) {
 }
 
 function buildColumnItem(field: any) {
+  const relationId = field.relationId || null
   return {
+    columnKey: columnKey(field),
     fieldCode: field.fieldCode,
     field,
+    tableCode: field.tableCode || code.value,
+    tableName: field.tableName || tableName.value,
+    relationId,
     sortNo: columnItems.value.length * 10,
     width: null,
     align: 'left',
     fixed: null,
-    sortable: false,
+    sortable: !relationId,
     visible: true,
     isQuery: false,
     queryOperator: null,
@@ -620,7 +699,8 @@ function cloneColumnField(field: any) {
 }
 
 function addColumn(field: any) {
-  if (columnItems.value.some(item => item.fieldCode === field.fieldCode)) return
+  const key = columnKey(field)
+  if (columnItems.value.some(item => columnKey(item) === key)) return
   const item = buildColumnItem(field)
   columnItems.value.push(item)
   selectedColumn.value = item
@@ -723,7 +803,7 @@ async function save() {
   try {
     const queryMap = new Map(queryItems.value.map((q, idx) => [q.fieldCode, { query: q, index: idx }]))
     const items = columnItems.value.map((c, idx) => {
-      const entry = queryMap.get(c.fieldCode)
+      const entry = c.relationId ? null : queryMap.get(c.fieldCode)
       return {
         ...c,
         sortNo: idx * 10,
@@ -732,7 +812,9 @@ async function save() {
         })
       }
     })
-    const columnFields = new Set(columnItems.value.map(item => item.fieldCode))
+    const columnFields = new Set(columnItems.value
+      .filter((item: any) => !item.relationId)
+      .map(item => item.fieldCode))
     queryItems.value.forEach((q, idx) => {
       if (columnFields.has(q.fieldCode)) return
       items.push({
@@ -889,12 +971,24 @@ watch(() => route.query.list, value => {
 .query-palette,
 .column-palette { min-height: 140px; max-height: 480px; overflow-y: auto; }
 .query-palette-list { min-height: 120px; }
-.column-palette-list { min-height: 120px; }
-.query-candidate,
-.column-candidate { display: flex; align-items: center; gap: 7px; margin-bottom: 7px; padding: 8px; border: 1px dashed #dcdfe6; border-radius: 5px; background: #fff; font-size: 13px; cursor: pointer; }
-.query-candidate:hover,
+.query-candidate { display: flex; align-items: center; gap: 7px; margin-bottom: 7px; padding: 8px; border: 1px dashed #dcdfe6; border-radius: 5px; background: #fff; font-size: 13px; cursor: pointer; }
+.query-candidate:hover { border-color: #409eff; color: #409eff; }
+.column-tree-group { margin-bottom: 6px; border: 1px solid #ebeef5; border-radius: 6px; background: #fff; }
+.column-tree-parent { display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px; border: 0; border-radius: 6px; background: #f8fafc; color: #303133; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.column-tree-parent:hover { background: #ecf5ff; }
+.column-tree-parent .el-icon { flex: none; color: #909399; font-size: 12px; }
+.column-tree-parent small { max-width: 42%; overflow: hidden; color: #909399; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.column-tree-count { flex: none; margin-left: auto; padding: 1px 5px; border-radius: 8px; background: #e9eef5; color: #606266; font-size: 10px; }
+.column-tree-children { min-height: 34px; margin: 2px 6px 6px 15px; padding-left: 9px; border-left: 1px solid #dcdfe6; }
+.column-tree-children.empty { display: flex; align-items: center; justify-content: center; min-height: 52px; border: 1px dashed #dcdfe6; border-radius: 5px; }
+.column-tree-children.empty::after { content: '拖回此处移除列'; color: #a8abb2; font-size: 11px; }
+.column-candidate { display: flex; align-items: center; gap: 5px; margin: 4px 0; padding: 6px; border: 1px dashed #dcdfe6; border-radius: 5px; background: #fff; font-size: 12px; cursor: pointer; }
+.column-candidate .el-icon { flex: none; color: #909399; font-size: 12px; }
+.column-candidate small { max-width: 45%; overflow: hidden; color: #909399; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .column-candidate:hover { border-color: #409eff; color: #409eff; }
 .column-candidate.active { border-color: #409eff; background: #ecf5ff; }
+.column-tree-empty { padding: 0 8px 8px; color: #a8abb2; font-size: 11px; text-align: center; }
+.column-sort-hint { margin-left: 8px; color: #909399; font-size: 11px; }
 .field-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .query-canvas { min-height: 120px; }
 .query-list { max-height: 430px; overflow-y: auto; }
