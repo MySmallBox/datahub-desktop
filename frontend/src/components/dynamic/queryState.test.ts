@@ -2,12 +2,23 @@ import { describe, expect, it } from 'vitest'
 import {
   buildDesignerQueryItem,
   normalizeInValues,
+  normalizeSearchColumns,
   restoreQuery,
+  searchGridColumns,
   unrepresentedConditions,
   withQueryFieldRelation
 } from './queryState'
 
 describe('queryState', () => {
+  it('normalizes search columns and builds a fixed row-major grid', () => {
+    expect(normalizeSearchColumns(1)).toBe(1)
+    expect(normalizeSearchColumns(4)).toBe(4)
+    expect(normalizeSearchColumns(undefined)).toBe(2)
+    expect(normalizeSearchColumns(2.5)).toBe(2)
+    expect(normalizeSearchColumns(5)).toBe(2)
+    expect(searchGridColumns(2)).toBe('repeat(2, minmax(0, 1fr))')
+  })
+
   it('restores editable values and preserves conditions the current list cannot represent', () => {
     const restored = restoreQuery({
       keyword: '合同',

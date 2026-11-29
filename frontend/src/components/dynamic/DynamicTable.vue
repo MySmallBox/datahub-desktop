@@ -1,7 +1,7 @@
 <template>
   <div class="dynamic-table" :class="{ 'fill-height': fillHeight }">
     <el-card v-if="!preview" class="query-card">
-      <el-form label-width="84px" class="query-form">
+      <el-form label-width="84px" class="query-form" :style="{ gridTemplateColumns: searchGridColumns(props.layout.searchColumns) }">
         <template v-for="item in shownQueryItems" :key="item.fieldCode">
           <el-form-item :label="item.field.fieldName">
             <div class="query-control">
@@ -165,7 +165,7 @@ import { ref, reactive, computed, onMounted, watch } from 'vue'
 import DynamicField from './DynamicField.vue'
 import FileValue from './FileValue.vue'
 import RelationSelect from './RelationSelect.vue'
-import { restoreQuery, unrepresentedConditions, normalizeInValues, type QueryCondition } from './queryState'
+import { restoreQuery, unrepresentedConditions, normalizeInValues, searchGridColumns, type QueryCondition } from './queryState'
 import { resolveDefaultQueryValue } from './timeQueryDefaults'
 import { dataApi, fileApi } from '@/api/meta'
 
@@ -424,7 +424,7 @@ defineExpose({ reload: load, buildRequest, applyRequest })
 <style scoped>
 .toolbar { display: flex; justify-content: space-between; align-items: center; }
 .query-card :deep(.el-card__body) { padding: 12px 12px 0; }
-.query-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); column-gap: 12px; }
+.query-form { display: grid; column-gap: 12px; }
 .query-form :deep(.el-form-item) { display: flex; width: 100%; min-width: 0; margin: 0 0 12px; align-items: flex-start; }
 .query-form :deep(.el-form-item__label) { height: 28px; line-height: 28px; white-space: nowrap; }
 .query-form :deep(.el-form-item__content) { flex: 1; min-width: 0; }

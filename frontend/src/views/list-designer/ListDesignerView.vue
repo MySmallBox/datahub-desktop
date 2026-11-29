@@ -42,10 +42,21 @@
       </template>
 
       <el-card class="pane query-canvas-pane">
-        <template #header>搜索框配置</template>
+        <template #header>
+          <div class="query-canvas-header">
+            <span>搜索框配置</span>
+            <div class="search-columns-control">
+              <span>展示列数</span>
+              <el-select v-model="layout.searchColumns" size="small" style="width: 92px">
+                <el-option v-for="columns in 4" :key="columns" :value="columns" :label="`${columns} 列`" />
+              </el-select>
+            </div>
+          </div>
+        </template>
         <div class="query-canvas">
           <draggable v-model="queryItems" :group="{ name: 'list-query-fields' }" handle=".drag-handle"
-                     item-key="fieldCode" class="query-list" :class="{ empty: !queryItems.length }"
+                     item-key="fieldCode" class="query-list" :class="{ empty: !queryItems.length, compact: layout.searchColumns > 2 }"
+                     :style="{ gridTemplateColumns: searchGridColumns(layout.searchColumns) }"
                      @add="onQueryAdd" @remove="onQueryRemoved">
             <template #item="{ element }">
               <div class="query-card" :class="{ active: selectedQuery === element }" @click="selectQuery(element)">
@@ -348,7 +359,7 @@ import { tableApi, layoutApi, dictApi, dataApi, QUERY_OPS, opsForType } from '@/
 import ButtonConfigPanel from '@/components/button/ButtonConfigPanel.vue'
 import DesignerWorkspace from '@/components/designer/DesignerWorkspace.vue'
 import { isTimeQueryDefault, type TimeUnit } from '@/components/dynamic/timeQueryDefaults'
-import { buildDesignerQueryItem, withQueryFieldRelation } from '@/components/dynamic/queryState'
+import { buildDesignerQueryItem, normalizeSearchColumns, searchGridColumns, withQueryFieldRelation } from '@/components/dynamic/queryState'
 import { validateSearchDefault } from '@/components/dynamic/searchDefaultValidation'
 
 const route = useRoute()
@@ -363,7 +374,7 @@ const allFields = ref<any[]>([])
 const sysFields = ref<any[]>([])
 const fieldGroups = ref<any[]>([])
 const expandedColumnGroups = ref<Set<string>>(new Set())
-const layout = ref<any>({ pageSize: 10, keywordFields: [], defaultSearchExpanded: false })
+const layout = ref<any>({ pageSize: 10, keywordFields: [], defaultSearchExpanded: false, searchColumns: 2 })
 const columnItems = ref<any[]>([])
 const queryItems = ref<any[]>([])
 const selectedQuery = ref<any>(null)
@@ -599,7 +610,12 @@ async function load() {
     fieldGroups.value.push(...relatedGroups)
     expandedColumnGroups.value = new Set([detail.table.tableCode])
     const l = await layoutApi.getList(code.value, currentList.value)
-    layout.value = { ...l, keywordFields: l.keywordFields || [], defaultSearchExpanded: l.defaultSearchExpanded === true }
+    layout.value = {
+      ...l,
+      keywordFields: l.keywordFields || [],
+      defaultSearchExpanded: l.defaultSearchExpanded === true,
+      searchColumns: normalizeSearchColumns(l.searchColumns)
+    }
     columnItems.value = [...l.items].sort((a: any, b: any) => a.sortNo - b.sortNo)
       .map((item: any) => ({ ...item, columnKey: columnKey(item) }))
     const queryFields = new Map<string, any>(raw.map((field: any) => [field.fieldCode, field]))
@@ -862,6 +878,7 @@ async function save() {
       pageSize: layout.value.pageSize,
       keywordFields: layout.value.keywordFields,
       defaultSearchExpanded: layout.value.defaultSearchExpanded === true,
+      searchColumns: layout.value.searchColumns,
       defaultSort: [{ fieldCode: sortField.value, dir: sortDir.value }],
       items
     }, currentList.value)
@@ -1026,16 +1043,25 @@ watch(() => route.query.list, value => {
 .column-sort-hint { margin-left: 8px; color: #909399; font-size: 11px; }
 .field-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .query-canvas { min-height: 120px; }
-.query-list { max-height: 430px; overflow-y: auto; }
-.query-list.empty { border: 1px dashed #dcdfe6; border-radius: 6px; }
+.query-canvas-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.search-columns-control { display: flex; align-items: center; gap: 6px; color: #606266; font-size: 12px; font-weight: 400; }
+.query-list { display: grid; align-items: stretch; gap: 8px; max-height: 430px; overflow-y: auto; }
+.query-list.empty { min-height: 120px; border: 1px dashed #dcdfe6; border-radius: 6px; }
 .query-card,
 .column-card { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; padding: 7px; border: 1px solid #ebeef5; border-radius: 5px; background: #fff; cursor: pointer; font-size: 12px; }
+.query-card { min-width: 0; margin-bottom: 0; padding: 6px; }
+.query-card .el-tag { flex: none; }
+.query-list.compact .query-summary,
+.query-list.compact .query-card-main small { display: none; }
 .query-card.active,
 .column-card.active { border-color: #409eff; box-shadow: 0 0 0 1px #409eff inset; }
 .query-card .drag-handle,
 .column-card .drag-handle { width: 16px; flex: none; }
 .query-card-main,
 .column-card-main { display: flex; flex: 1; min-width: 80px; flex-direction: column; }
+.query-card-main { min-width: 0; }
+.query-card-main strong,
+.query-card-main small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .query-card-main small,
 .column-card-main small { color: #909399; font-size: 10px; }
 .query-summary,

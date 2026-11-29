@@ -58,6 +58,15 @@ export function unrepresentedConditions(conditions: QueryCondition[], items: Que
   return conditions.filter(condition => !items.some(item => matches(item, condition)))
 }
 
+export function normalizeSearchColumns(value: any): number {
+  const columns = Number(value)
+  return Number.isInteger(columns) && columns >= 1 && columns <= 4 ? columns : 2
+}
+
+export function searchGridColumns(value: any): string {
+  return `repeat(${normalizeSearchColumns(value)}, minmax(0, 1fr))`
+}
+
 export function withQueryFieldRelation(item: any) {
   return { ...item.field, relation: item.relation || null, serial: item.serial || item.field?.serial || null }
 }

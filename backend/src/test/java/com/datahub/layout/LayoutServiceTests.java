@@ -227,6 +227,26 @@ class LayoutServiceTests {
     }
 
     @Test
+    void searchColumnsDefaultToTwoAndAcceptOnlyOneThroughFour() {
+        createMultiListTable("LSSEARCHCOLUMNS", "搜索栏列数测试", "name");
+        try {
+            assertEquals(2, layoutService.getList("LSSEARCHCOLUMNS", "DEFAULT").get("searchColumns"));
+            layoutService.saveList("LSSEARCHCOLUMNS", "DEFAULT", Map.of("searchColumns", 1, "items", List.of()));
+            assertEquals(1, layoutService.getList("LSSEARCHCOLUMNS", "DEFAULT").get("searchColumns"));
+            layoutService.saveList("LSSEARCHCOLUMNS", "DEFAULT", Map.of("searchColumns", 4, "items", List.of()));
+            assertEquals(4, layoutService.getList("LSSEARCHCOLUMNS", "DEFAULT").get("searchColumns"));
+
+            for (Object invalid : List.of(0, 5, 2.5, "2")) {
+                assertThrows(BizException.class, () -> layoutService.saveList("LSSEARCHCOLUMNS", "DEFAULT",
+                        Map.of("searchColumns", invalid, "items", List.of())));
+                assertEquals(4, layoutService.getList("LSSEARCHCOLUMNS", "DEFAULT").get("searchColumns"));
+            }
+        } finally {
+            tableService.delete("LSSEARCHCOLUMNS", true);
+        }
+    }
+
+    @Test
     void saveFormListDetailRoundTrip() {
         layoutService.saveForm("LAYTEST", "DEFAULT", Map.of(
                 "columns", 3,
@@ -431,7 +451,8 @@ class LayoutServiceTests {
         try {
             buttonService.saveAll("LSMULTI", List.of(
                     Map.of("key", "create", "label", "新增", "zone", "TOP", "style", "solid", "color", "primary")));
-            layoutService.saveList("LSMULTI", "DEFAULT", Map.of("columns", 2,
+            layoutService.saveList("LSMULTI", "DEFAULT", Map.of(
+                    "searchColumns", 3,
                     "pageSize", 50,
                     "keywordFields", List.of("name"),
                     "defaultSearchExpanded", true,
@@ -444,6 +465,7 @@ class LayoutServiceTests {
             assertEquals(50, cloned.get("pageSize"));
             assertEquals(List.of("name"), cloned.get("keywordFields"));
             assertEquals(true, cloned.get("defaultSearchExpanded"));
+            assertEquals(3, cloned.get("searchColumns"));
             assertEquals(1, ((List<?>) cloned.get("items")).size());
             assertEquals(1, ((List<?>) ((Map<?, ?>) cloned.get("buttonConfig")).get("top")).size());
             buttonService.saveAll("LSMULTI", "compact", List.of());
@@ -461,6 +483,9 @@ class LayoutServiceTests {
                     .anyMatch(item -> Boolean.TRUE.equals(item.get("visible"))));
             assertEquals("紧凑列表", layoutService.getList("LSMULTI", "compact").get("listName"));
             assertEquals(false, layoutService.getList("LSMULTI", "compact").get("defaultSearchExpanded"));
+            assertEquals(3, layoutService.getList("LSMULTI", "compact").get("searchColumns"));
+            layoutService.saveList("LSMULTI", "compact", Map.of("searchColumns", 2, "items", List.of()));
+            assertEquals(3, layoutService.getList("LSMULTI", "DEFAULT").get("searchColumns"));
             assertEquals(true, layoutService.getList("LSMULTI", "DEFAULT").get("defaultSearchExpanded"));
             assertThrows(BizException.class, () -> layoutService.createList("LSMULTI", "compact", "重复", "DEFAULT"));
             assertThrows(BizException.class, () -> layoutService.createList("LSMULTI", "Invalid", "无效", "DEFAULT"));

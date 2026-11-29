@@ -262,6 +262,7 @@ public class LayoutService {
         layout.listName = listName == null || listName.isBlank() ? listCode : listName.trim();
         layout.pageSize = source == null ? 10 : source.pageSize;
         layout.defaultSearchExpanded = source == null ? 0 : source.defaultSearchExpanded;
+        layout.searchColumns = source == null || source.searchColumns == null ? 2 : source.searchColumns;
         layout.defaultSort = source == null ? null : source.defaultSort;
         layout.keywordFields = source == null ? null : source.keywordFields;
         layout.createTime = now;
@@ -361,6 +362,7 @@ public class LayoutService {
         result.put("listName", layout == null ? "默认列表" : layout.listName);
         result.put("pageSize", layout == null ? 10 : layout.pageSize);
         result.put("defaultSearchExpanded", layout != null && boolValue(layout.defaultSearchExpanded, false));
+        result.put("searchColumns", layout == null || layout.searchColumns == null ? 2 : layout.searchColumns);
         result.put("defaultSort", layout == null || layout.defaultSort == null
                 ? List.of(Map.of("fieldCode", "update_time", "dir", "DESC")) : JsonUtil.fromJson(layout.defaultSort, List.class));
         result.put("keywordFields", layout == null || layout.keywordFields == null ? List.of() : JsonUtil.toStringList(layout.keywordFields));
@@ -475,6 +477,11 @@ public class LayoutService {
         }
         layout.pageSize = payload.get("pageSize") instanceof Number n ? n.intValue() : 10;
         layout.defaultSearchExpanded = boolInt(payload.get("defaultSearchExpanded"), false);
+        if (payload.get("searchColumns") != null) {
+            layout.searchColumns = validateSearchColumns(payload.get("searchColumns"));
+        } else if (isNew) {
+            layout.searchColumns = 2;
+        }
         layout.defaultSort = payload.get("defaultSort") == null ? null : JsonUtil.toJson(payload.get("defaultSort"));
         layout.keywordFields = payload.get("keywordFields") == null ? null : JsonUtil.toJson(payload.get("keywordFields"));
         layout.updateTime = now;
@@ -554,6 +561,17 @@ public class LayoutService {
             sort += 10;
         }
         opLog.log("LIST_ALTER", "TABLE", tableCode, t.id, "保存列表布局 " + listCode);
+    }
+
+    private int validateSearchColumns(Object value) {
+        if (!(value instanceof Number number) || number.doubleValue() != Math.rint(number.doubleValue())) {
+            throw BizException.badRequest("搜索栏列数必须为 1-4 的整数");
+        }
+        int columns = number.intValue();
+        if (columns < 1 || columns > 4) {
+            throw BizException.badRequest("搜索栏列数必须为 1-4 的整数");
+        }
+        return columns;
     }
 
     private void validateQueryDefault(SysDataField field, String operator, String raw) {
