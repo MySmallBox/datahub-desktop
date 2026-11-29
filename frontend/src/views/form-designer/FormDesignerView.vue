@@ -30,7 +30,7 @@
     <DesignerWorkspace>
       <template #left>
         <el-card class="pane">
-          <template #header>可用字段（点击添加）</template>
+          <template #header>可用字段</template>
           <div class="field-dropzone">
             <draggable :list="availableFields" :group="{ name: 'formfields', pull: 'clone', put: true }"
                        :clone="cloneField" item-key="fieldCode" class="field-palette"
