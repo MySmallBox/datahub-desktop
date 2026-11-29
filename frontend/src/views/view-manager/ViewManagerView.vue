@@ -3,7 +3,7 @@
     <el-card>
       <template #header>
         <div class="card-header">
-          <span>SQL 视图（默认只读，仅允许 SELECT）</span>
+          <span>SQL 视图</span>
           <el-button type="primary" size="small" @click="openView()">
             <el-icon><Plus /></el-icon>&nbsp;新增视图
           </el-button>
