@@ -366,8 +366,10 @@ public class LayoutService {
     private Map<String, Object> listColumn(SysDataField field, SysListLayoutItem item, SysDataTable fieldTable,
                                            String relationId, boolean defaults, int index) {
         boolean related = relationId != null;
+        FieldType fieldType = FieldType.of(field.fieldType);
+        boolean searchable = fieldType != FieldType.FILE && fieldType != FieldType.IMAGE;
         boolean defaultVisible = index < 8;
-        boolean defaultQuery = index < 4 && FieldType.of(field.fieldType).isTextLike();
+        boolean defaultQuery = index < 4 && fieldType.isTextLike();
         int sort = (index + 1) * 10;
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("columnKey", listColumnKey(relationId, field.fieldCode));
@@ -383,7 +385,7 @@ public class LayoutService {
         result.put("fixed", item == null ? null : item.fixed);
         result.put("sortable", !related && (defaults ? false : item != null && Integer.valueOf(1).equals(item.sortable)));
         result.put("visible", item == null ? defaultVisible : Integer.valueOf(1).equals(item.visible));
-        result.put("isQuery", !related && (item == null ? defaultQuery : Integer.valueOf(1).equals(item.isQuery)));
+        result.put("isQuery", searchable && !related && (item == null ? defaultQuery : Integer.valueOf(1).equals(item.isQuery)));
         result.put("queryOperator", related ? null : item != null && item.queryOperator != null
                 ? item.queryOperator : defaultOperator(field));
         result.put("querySortNo", item == null || item.querySortNo == null ? sort : item.querySortNo);
@@ -488,8 +490,12 @@ public class LayoutService {
                 throw BizException.badRequest("列表列不能重复: " + f.fieldCode);
             }
             boolean related = relationId != null;
-            if (related && boolInt(m.get("isQuery"), false) == 1) {
+            boolean query = boolInt(m.get("isQuery"), false) == 1;
+            if (related && query) {
                 throw BizException.badRequest("关联表字段只能作为列表列，不能配置搜索项: " + f.fieldCode);
+            }
+            if (!related && query && (FieldType.of(f.fieldType) == FieldType.FILE || FieldType.of(f.fieldType) == FieldType.IMAGE)) {
+                throw BizException.badRequest("文件、图像类字段不能配置为搜索项: " + f.fieldCode);
             }
             SysListLayoutItem item = new SysListLayoutItem();
             item.id = Ids.uuid();
@@ -502,7 +508,7 @@ public class LayoutService {
             item.fixed = (String) m.get("fixed");
             item.sortable = related ? 0 : boolInt(m.get("sortable"), true);
             item.visible = boolInt(m.get("visible"), true);
-            item.isQuery = related ? 0 : boolInt(m.get("isQuery"), false);
+            item.isQuery = !related && query ? 1 : 0;
             item.queryOperator = related ? null : (String) m.get("queryOperator");
             item.querySortNo = m.get("querySortNo") instanceof Number n ? n.intValue() : sort;
             item.queryWidth = related ? null : m.get("queryWidth") instanceof Number n ? n.intValue() : null;
@@ -520,6 +526,9 @@ public class LayoutService {
                 SysDataField searchField = tableService.requireField(targetTable.id, relationFieldCode);
                 if ("is_deleted".equals(searchField.fieldCode)) {
                     throw BizException.badRequest("关联搜索字段不能为删除标记: " + f.fieldCode);
+                }
+                if (FieldType.of(searchField.fieldType) == FieldType.FILE || FieldType.of(searchField.fieldType) == FieldType.IMAGE) {
+                    throw BizException.badRequest("文件、图像类字段不能配置为关联搜索字段: " + searchField.fieldCode);
                 }
                 String operator = item.queryOperator == null ? defaultOperator(f) : item.queryOperator.toUpperCase();
                 if (!relationSearchOperators(FieldType.of(searchField.fieldType)).contains(operator)) {

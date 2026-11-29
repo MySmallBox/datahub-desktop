@@ -382,7 +382,7 @@ const newList = ref<any>({ listCode: '', listName: '', sourceListCode: 'DEFAULT'
 const textFields = computed(() => allFields.value.filter(f => ['TEXT', 'TEXTAREA', 'SERIAL'].includes(f.fieldType)))
 const selectableFields = computed(() => [...allFields.value, ...sysFields.value])
 const queryCandidates = computed(() =>
-  selectableFields.value.filter(f => !queryItems.value.some(q => q.fieldCode === f.fieldCode)))
+  selectableFields.value.filter(f => isSearchableField(f) && !queryItems.value.some(q => q.fieldCode === f.fieldCode)))
 const keywordCandidates = computed(() =>
   textFields.value.filter(field => !layout.value.keywordFields.includes(field.fieldCode)))
 const columnGroups = computed(() => {
@@ -415,6 +415,10 @@ const TIME_UNIT_OPTIONS: Array<{ value: TimeUnit; label: string }> = [
   { value: 'MONTH', label: '月' },
   { value: 'YEAR', label: '年' }
 ]
+
+function isSearchableField(field: any) {
+  return !['FILE', 'IMAGE'].includes(field?.fieldType)
+}
 
 function isTimeQueryField(item: any) {
   return ['DATE', 'DATETIME'].includes(item?.field?.fieldType)
@@ -587,7 +591,7 @@ async function load() {
     layout.value = { ...l, keywordFields: l.keywordFields || [] }
     columnItems.value = [...l.items].sort((a: any, b: any) => a.sortNo - b.sortNo)
       .map((item: any) => ({ ...item, columnKey: columnKey(item) }))
-    queryItems.value = l.items.filter((i: any) => i.isQuery)
+    queryItems.value = l.items.filter((i: any) => i.isQuery && isSearchableField(i.field))
       .sort((a: any, b: any) => a.querySortNo - b.querySortNo)
       .map(normalizeLoadedQuery)
     if (l.defaultSort?.length) {
@@ -656,7 +660,7 @@ function cloneQueryField(field: any) {
 }
 
 function addQuery(field: any) {
-  if (queryItems.value.some((item: any) => item.fieldCode === field.fieldCode)) return
+  if (!isSearchableField(field) || queryItems.value.some((item: any) => item.fieldCode === field.fieldCode)) return
   const item = buildQueryItem(field)
   queryItems.value.push(item)
   selectQuery(item)
@@ -902,7 +906,7 @@ watch(selectedQuery, async (query, _previous, onCleanup) => {
       const detail = await tableApi.detail(targetCode)
       if (active) {
         relationFields.value = (detail.fields || []).map((item: any) => item.field)
-          .filter((field: any) => field.fieldCode !== 'is_deleted')
+          .filter((field: any) => field.fieldCode !== 'is_deleted' && isSearchableField(field))
         ensureRelationOperator(query)
         void loadRelationDataOptions()
       }

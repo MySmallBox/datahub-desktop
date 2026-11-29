@@ -253,6 +253,42 @@ class LayoutServiceTests {
     }
 
     @Test
+    void fileAndImageFieldsCannotBeSearchItems() {
+        CreateTableRequest req = new CreateTableRequest();
+        req.tableName = "文件搜索测试";
+        req.tableCode = "LAYFILESEARCH";
+        FieldRequest name = new FieldRequest();
+        name.fieldName = "名称";
+        name.fieldCode = "name";
+        name.fieldType = "TEXT";
+        FieldRequest file = new FieldRequest();
+        file.fieldName = "附件";
+        file.fieldCode = "attachment";
+        file.fieldType = "FILE";
+        FieldRequest image = new FieldRequest();
+        image.fieldName = "图片";
+        image.fieldCode = "image";
+        image.fieldType = "IMAGE";
+        req.fields = List.of(name, file, image);
+        tableService.create(req);
+
+        for (String fieldCode : List.of("attachment", "image")) {
+            BizException error = assertThrows(BizException.class, () -> layoutService.saveList("LAYFILESEARCH", "DEFAULT", Map.of(
+                    "items", List.of(Map.of("fieldCode", fieldCode, "visible", true, "isQuery", true,
+                            "queryOperator", "IS_NULL")))));
+            assertTrue(error.getMessage().contains("文件、图像类字段不能配置为搜索项"));
+        }
+
+        layoutService.saveList("LAYFILESEARCH", "DEFAULT", Map.of(
+                "items", List.of(Map.of("fieldCode", "attachment", "visible", true, "isQuery", false))));
+        jdbc.update("UPDATE sys_list_layout_item SET is_query = 1 WHERE field_id = " +
+                "(SELECT id FROM sys_data_field WHERE field_code = 'attachment' AND table_id = " +
+                "(SELECT id FROM sys_data_table WHERE table_code = 'LAYFILESEARCH'))");
+        Map<?, ?> legacyItem = (Map<?, ?>) ((List<?>) layoutService.getList("LAYFILESEARCH", "DEFAULT").get("items")).get(0);
+        assertEquals(false, legacyItem.get("isQuery"));
+    }
+
+    @Test
     void multipleDetailsAreIndependentAndDefaultIsProtected() {
         layoutService.createDetail("LAYTEST", "compact", "精简详情");
         assertThrows(BizException.class, () -> layoutService.createDetail("LAYTEST", "compact", "重复详情"));
