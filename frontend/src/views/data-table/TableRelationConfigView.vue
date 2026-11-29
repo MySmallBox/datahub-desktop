@@ -2,32 +2,37 @@
   <div v-loading="loading">
     <el-card>
       <template #header>
-        <span>表关联管理</span>
+        <div class="relation-heading">
+          <span>表关联管理</span>
+          <span class="muted">共 {{ relations.length }} 条关联</span>
+        </div>
       </template>
-      <div class="relation-toolbar">
-        <el-select v-model="selectedId" placeholder="选择表关联" style="width: 440px; max-width: 100%">
-          <el-option v-for="item in relations" :key="item.id" :value="item.id" :label="relationLabel(item)" />
-        </el-select>
-        <template v-if="currentRelation">
-          <el-button size="small" @click="openOwnerFieldEditor">修改关联字段</el-button>
-          <el-button size="small" type="danger" plain @click="removeRelation">删除关联</el-button>
-        </template>
+      <div v-if="relations.length" class="relation-list">
+        <article v-for="item in relations" :key="item.id" class="relation-card">
+          <div class="relation-card-heading">
+            <strong>{{ relationLabel(item) }}</strong>
+            <div class="relation-actions">
+              <el-button size="small" @click="openOwnerFieldEditor(item)">修改关联字段</el-button>
+              <el-button size="small" type="danger" plain @click="removeRelation(item)">删除关联</el-button>
+            </div>
+          </div>
+          <div class="relation-summary">
+            <el-tag size="small" :type="item.relationType === 'ONE_TO_ONE' ? 'primary' : 'success'">
+              {{ item.relationType === 'ONE_TO_ONE' ? '一对一' : '一对多' }}
+            </el-tag>
+            <el-tag size="small" type="info">{{ item.direction === 'OUTGOING' ? '当前表发起' : '对方表发起' }}</el-tag>
+            <el-tag size="small" :type="item.managedField ? 'warning' : ''">
+              {{ item.managedField ? '自动创建字段' : '已有字段' }}
+            </el-tag>
+            <span>{{ item.sourceTableName }}（{{ item.sourceTableCode }}）</span>
+            <el-icon><Right /></el-icon>
+            <span>{{ item.targetTableName }}（{{ item.targetTableCode }}）</span>
+            <span class="muted">匹配关系：{{ item.relatedTableCode }}.{{ item.targetFieldCode }} = {{ item.ownerTableCode }}.{{ item.ownerFieldCode }}</span>
+          </div>
+        </article>
       </div>
-      <div v-if="currentRelation" class="relation-summary">
-        <el-tag size="small" :type="currentRelation.relationType === 'ONE_TO_ONE' ? 'primary' : 'success'">
-          {{ currentRelation.relationType === 'ONE_TO_ONE' ? '一对一' : '一对多' }}
-        </el-tag>
-        <el-tag size="small" type="info">{{ currentRelation.direction === 'OUTGOING' ? '当前表发起' : '对方表发起' }}</el-tag>
-        <el-tag size="small" :type="currentRelation.managedField ? 'warning' : ''">
-          {{ currentRelation.managedField ? '自动创建字段' : '已有字段' }}
-        </el-tag>
-        <span>{{ currentRelation.sourceTableName }}（{{ currentRelation.sourceTableCode }}）</span>
-        <el-icon><Right /></el-icon>
-        <span>{{ currentRelation.targetTableName }}（{{ currentRelation.targetTableCode }}）</span>
-        <span class="muted">匹配关系：{{ currentRelation.relatedTableCode }}.{{ currentRelation.targetFieldCode }} = {{ currentRelation.ownerTableCode }}.{{ currentRelation.ownerFieldCode }}</span>
-      </div>
+      <el-empty v-if="!loading && !relations.length" description="尚未配置表关联，请先新增关联" :image-size="70" />
     </el-card>
-    <el-empty v-if="!loading && !relations.length" description="尚未配置表关联，请先新增关联" :image-size="70" />
 
     <el-dialog v-model="createVisible" title="新增表关联" width="620px">
       <el-form label-width="110px">
@@ -120,7 +125,6 @@ const props = defineProps<{ tableCode: string }>()
 const loading = ref(false)
 const creating = ref(false)
 const relations = ref<any[]>([])
-const selectedId = ref('')
 const allTables = ref<any[]>([])
 const createVisible = ref(false)
 const createForm = ref<any>({ targetTableCode: '', relationType: 'ONE_TO_ONE', targetFieldCode: 'id' })
@@ -140,7 +144,6 @@ const editTargetFields = ref<any[]>([])
 const editFieldLoading = ref(false)
 const editTargetFieldLoading = ref(false)
 
-const currentRelation = computed(() => relations.value.find(item => item.id === selectedId.value) || null)
 const otherTables = computed(() => allTables.value.filter(table => table.tableCode !== props.tableCode))
 const currentTableName = computed(() => tableName(props.tableCode))
 const createOwnerTableCode = computed(() => createForm.value.relationType === 'ONE_TO_ONE'
@@ -204,7 +207,6 @@ async function load() {
     const [items, tables] = await Promise.all([tableApi.relations(props.tableCode), tableApi.list()])
     relations.value = items
     allTables.value = tables
-    if (!relations.value.some(item => item.id === selectedId.value)) selectedId.value = relations.value[0]?.id || ''
   } finally {
     loading.value = false
   }
@@ -284,7 +286,6 @@ async function createRelation() {
     const created = await tableApi.createRelation(props.tableCode, payload)
     createVisible.value = false
     await load()
-    selectedId.value = created.id
     ElMessage.success(created.relationType === 'ONE_TO_ONE'
       ? '表关联已创建，可到列表设计配置对方表字段，也可到详情设计配置关联展示'
       : '表关联已创建，请到详情设计 → 关联列表配置展示')
@@ -293,11 +294,11 @@ async function createRelation() {
   }
 }
 
-function openOwnerFieldEditor() {
-  if (!currentRelation.value) return
-  editRelation.value = currentRelation.value
-  editFieldCode.value = currentRelation.value.ownerFieldCode || ''
-  editTargetFieldCode.value = currentRelation.value.targetFieldCode || 'id'
+function openOwnerFieldEditor(relation: any) {
+  if (!relation) return
+  editRelation.value = relation
+  editFieldCode.value = relation.ownerFieldCode || ''
+  editTargetFieldCode.value = relation.targetFieldCode || 'id'
   ownerFieldVisible.value = true
 }
 
@@ -313,14 +314,12 @@ async function saveOwnerField() {
     ownerFieldVisible.value = false
     ElMessage.success('关联维护字段已更新')
     await load()
-    selectedId.value = relation.id
   } finally {
     savingOwnerField.value = false
   }
 }
 
-async function removeRelation() {
-  const relation = currentRelation.value
+async function removeRelation(relation: any) {
   if (!relation) return
   await ElMessageBox.confirm(
     `确认删除「${relation.sourceTableName} → ${relation.targetTableName}」关联？${relation.managedField
@@ -337,8 +336,18 @@ onMounted(load)
 </script>
 
 <style scoped>
-.relation-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.relation-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.relation-list { display: grid; gap: 12px; }
+.relation-card { padding: 14px; border: 1px solid var(--el-border-color-lighter); border-radius: 6px; background: #fff; }
+.relation-card-heading { display: flex; align-items: center; gap: 12px; }
+.relation-card-heading strong { flex: 1; min-width: 0; color: #303133; font-size: 14px; line-height: 1.6; }
+.relation-actions { display: flex; flex: none; gap: 8px; }
+.relation-actions .el-button { margin-left: 0; }
 .relation-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; font-size: 13px; }
 .muted { color: #909399; font-size: 12px; }
 .field-empty { margin-top: 6px; color: #909399; font-size: 12px; line-height: 1.6; }
+@media (max-width: 760px) {
+  .relation-card-heading { align-items: flex-start; flex-direction: column; }
+  .relation-actions { width: 100%; }
+}
 </style>
