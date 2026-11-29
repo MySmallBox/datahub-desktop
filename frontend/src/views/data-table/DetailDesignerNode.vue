@@ -44,7 +44,7 @@
                      @select="selectItem(node, element)" @remove="removeItem(node, element)" />
       </template>
     </draggable>
-    <div v-if="!node.items?.length" class="node-empty">从左侧「基础字段」拖入字段</div>
+    <div v-if="!node.items?.length" class="node-empty">从左侧「字段」拖入字段</div>
   </div>
 
   <div v-else-if="node.type === 'RELATION_LIST'" class="designer-node relation-node"

@@ -29,7 +29,7 @@
                 </template>
               </draggable>
             </el-tab-pane>
-            <el-tab-pane label="基础字段" name="fields">
+            <el-tab-pane label="字段" name="fields">
               <div class="palette-hint">{{ selectedBasic ? `配置「${selectedBasic.title || '基础数据'}」；字段只在该组件内去重。` : '先选择画布中的基础数据组件。' }}</div>
               <div v-for="section in fieldPaletteSections" :key="section.key" class="palette-section">
                 <div class="palette-section-title">{{ section.title }}</div>
