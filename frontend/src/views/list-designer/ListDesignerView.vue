@@ -343,6 +343,7 @@ import { tableApi, layoutApi, dictApi, dataApi, QUERY_OPS, opsForType } from '@/
 import ButtonConfigPanel from '@/components/button/ButtonConfigPanel.vue'
 import DesignerWorkspace from '@/components/designer/DesignerWorkspace.vue'
 import { isTimeQueryDefault, type TimeUnit } from '@/components/dynamic/timeQueryDefaults'
+import { buildDesignerQueryItem, withQueryFieldRelation } from '@/components/dynamic/queryState'
 
 const route = useRoute()
 const router = useRouter()
@@ -546,7 +547,7 @@ async function load() {
     currentList.value = availableLists.some(item => item.listCode === requested) ? requested : 'DEFAULT'
     const detail = await tableApi.detail(code.value)
     tableName.value = detail.table.tableName
-    const raw = (detail.fields || []).map((f: any) => f.field)
+    const raw = (detail.fields || []).map(withQueryFieldRelation)
     allFields.value = raw.filter((f: any) => !f.isSystem)
     sysFields.value = raw.filter((f: any) => f.isSystem && f.fieldCode !== 'is_deleted')
     fieldGroups.value = [{
@@ -645,14 +646,7 @@ function normalizeLoadedQuery(item: any) {
 }
 
 function buildQueryItem(field: any) {
-  return {
-    fieldCode: field.fieldCode, field,
-    queryOperator: opsForType(field.fieldType)[0] || 'EQ',
-    relationFieldCode: field.fieldType === 'RELATION'
-      ? field.relation?.displayFieldCodes?.[0] || field.relation?.targetFieldCode || '' : null,
-    defaultRaw: '', defaultRange: ['', ''], defaultDictValues: [], defaultRelationValues: [],
-    defaultPreset: '', defaultAmount: 1, defaultUnit: 'DAY'
-  }
+  return buildDesignerQueryItem(field, opsForType(field.fieldType)[0] || 'EQ')
 }
 
 function cloneQueryField(field: any) {

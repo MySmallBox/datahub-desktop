@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { restoreQuery, unrepresentedConditions } from './queryState'
+import {
+  buildDesignerQueryItem,
+  restoreQuery,
+  unrepresentedConditions,
+  withQueryFieldRelation
+} from './queryState'
 
 describe('queryState', () => {
   it('restores editable values and preserves conditions the current list cannot represent', () => {
@@ -51,5 +56,31 @@ describe('queryState', () => {
     expect(restored.hiddenConditions).toEqual([
       { fieldCode: 'customer_id', op: 'LIKE', value: 'B', relationFieldCode: 'customer_code' }
     ])
+  })
+
+  it('keeps relation metadata when table fields become new search candidates', () => {
+    const field = withQueryFieldRelation({
+      field: { fieldCode: 'job_title_code', fieldName: '职位编码', fieldType: 'RELATION' },
+      relation: {
+        targetTableCode: 'JOB_TITLE',
+        targetFieldCode: 'id',
+        displayFieldCodes: ['code', 'name']
+      }
+    })
+    const query = buildDesignerQueryItem(field, 'LIKE')
+
+    expect(query.field.relation.targetTableCode).toBe('JOB_TITLE')
+    expect(query.relationFieldCode).toBe('code')
+    expect(query.queryOperator).toBe('LIKE')
+  })
+
+  it('uses the relation target field when no display field is configured', () => {
+    const field = withQueryFieldRelation({
+      field: { fieldCode: 'customer_id', fieldType: 'RELATION' },
+      relation: { targetTableCode: 'CUSTOMER', targetFieldCode: 'no', displayFieldCodes: [] }
+    })
+
+    expect(buildDesignerQueryItem(field, 'EQ').relationFieldCode).toBe('no')
+    expect(buildDesignerQueryItem({ fieldCode: 'name', fieldType: 'TEXT' }, 'LIKE').relationFieldCode).toBeNull()
   })
 })

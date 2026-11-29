@@ -49,3 +49,25 @@ export function restoreQuery(request: any, items: QueryItem[]) {
 export function unrepresentedConditions(conditions: QueryCondition[], items: QueryItem[]) {
   return conditions.filter(condition => !items.some(item => matches(item, condition)))
 }
+
+export function withQueryFieldRelation(item: any) {
+  return { ...item.field, relation: item.relation || null }
+}
+
+export function buildDesignerQueryItem(field: any, operator: string) {
+  const relation = field.fieldType === 'RELATION' ? field.relation : null
+  return {
+    fieldCode: field.fieldCode,
+    field,
+    queryOperator: operator,
+    relationFieldCode: relation
+      ? relation.displayFieldCodes?.[0] || relation.targetFieldCode || '' : null,
+    defaultRaw: '',
+    defaultRange: ['', ''],
+    defaultDictValues: [],
+    defaultRelationValues: [],
+    defaultPreset: '',
+    defaultAmount: 1,
+    defaultUnit: 'DAY'
+  }
+}
