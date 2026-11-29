@@ -109,7 +109,7 @@
     <section v-if="mountedTabs.includes('indexes')" v-show="tab === 'indexes'" class="detail-tab-content">
       <el-card>
         <template #header>
-          <span>自定义索引（字段唯一性索引由字段配置自动管理）</span>
+          <span>自定义索引</span>
         </template>
         <el-table :data="indexes" border stripe>
           <el-table-column prop="indexName" label="索引名" width="240" />
