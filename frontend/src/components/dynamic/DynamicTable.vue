@@ -52,6 +52,7 @@
           </el-button>
         </el-form-item>
       </el-form>
+      <slot name="filters" />
       <div v-if="activeHiddenConditions.length" class="hidden-query-conditions">
         <span>已应用未显示字段条件：</span>
         <el-tag v-for="condition in activeHiddenConditions" :key="`${condition.fieldCode}:${condition.op || 'EQ'}`" size="small">

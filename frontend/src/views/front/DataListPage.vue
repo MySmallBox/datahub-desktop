@@ -2,20 +2,6 @@
   <div v-loading="loading" class="data-list-page">
     <el-alert v-if="table && table.status !== 1" type="warning" :closable="false"
               title="该数据表已禁用，仅可查看数据" style="margin-bottom: 12px" />
-    <div v-if="listLayout" class="filter-toolbar">
-      <span class="filter-title">筛选</span>
-      <el-button size="small" @click="filterDialogVisible = true">保存当前筛选</el-button>
-      <el-select
-        v-model="activeFilterId"
-        clearable
-        placeholder="应用已保存筛选"
-        style="width: 220px"
-        @change="applySavedFilter"
-      >
-        <el-option v-for="item in savedFilters" :key="item.id" :label="item.name" :value="item.id" />
-      </el-select>
-      <el-button size="small" type="danger" plain :disabled="!activeFilterId" @click="deleteSavedFilter">删除</el-button>
-    </div>
     <DynamicTable
       v-if="listLayout"
       ref="tableRef"
@@ -30,7 +16,24 @@
       @import="onImport()"
       @export="onExport()"
       @custom="onCustom"
-    />
+    >
+      <template #filters>
+        <div class="saved-filters">
+          <el-button size="small" @click="filterDialogVisible = true">保存当前筛选</el-button>
+          <el-select
+            v-model="activeFilterId"
+            clearable
+            placeholder="应用已保存筛选"
+            style="width: 220px"
+            @change="applySavedFilter"
+          >
+            <el-option v-for="item in savedFilters" :key="item.id" :label="item.name" :value="item.id"
+                       @click.capture="reapplySavedFilter(item.id)" />
+          </el-select>
+          <el-button size="small" type="danger" plain :disabled="!activeFilterId" @click="deleteSavedFilter">删除</el-button>
+        </div>
+      </template>
+    </DynamicTable>
 
     <el-dialog v-model="filterDialogVisible" title="保存当前筛选" width="420px">
       <el-form label-width="80px">
@@ -457,6 +460,10 @@ function applySavedFilter(id: string) {
   tableRef.value?.applyRequest(filter?.query || {})
 }
 
+function reapplySavedFilter(id: string) {
+  if (activeFilterId.value === id) applySavedFilter(id)
+}
+
 async function deleteSavedFilter() {
   if (!activeFilterId.value) return
   await ElMessageBox.confirm('确认删除当前筛选方案？', '删除筛选', { type: 'warning' })
@@ -476,8 +483,8 @@ onMounted(load)
 
 <style scoped>
 .data-list-page { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.filter-toolbar { display: flex; align-items: center; flex: none; gap: 8px; margin-bottom: 10px; }
-.filter-title { color: #606266; font-size: 12px; font-weight: 600; }
+.saved-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 0 12px; border-top: 1px solid var(--el-border-color-lighter); }
+.saved-filters :deep(.el-button) { margin-left: 0; }
 .data-list-page > :deep(.dynamic-table) { flex: 1; min-height: 0; }
 :deep(.el-drawer__header) { padding: 14px 18px; margin-bottom: 0; }
 :deep(.el-drawer__body) { box-sizing: border-box; flex: 1; min-height: 0; padding: 14px 18px; overflow: hidden; }
