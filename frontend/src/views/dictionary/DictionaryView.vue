@@ -1,6 +1,6 @@
 <template>
   <el-row :gutter="16">
-    <el-col :span="9">
+    <el-col :span="11">
       <el-card>
         <template #header>
           <div class="card-header">
@@ -27,7 +27,7 @@
         </el-table>
       </el-card>
     </el-col>
-    <el-col :span="15">
+    <el-col :span="13">
       <el-card>
         <template #header>
           <div class="card-header">
