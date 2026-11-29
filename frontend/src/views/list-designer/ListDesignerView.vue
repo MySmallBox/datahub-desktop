@@ -438,7 +438,7 @@ function timePresetOptions(operator: string) {
   return [
     { value: '', label: '不预设' },
     ...options,
-    { value: 'RELATIVE', label: operator === 'BETWEEN' ? '最近 N 个时间单位' : 'N 个时间单位前' },
+    { value: 'RELATIVE', label: '自定义' },
     { value: 'FIXED', label: '固定值' }
   ]
 }
