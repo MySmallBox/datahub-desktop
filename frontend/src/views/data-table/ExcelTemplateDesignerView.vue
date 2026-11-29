@@ -6,7 +6,7 @@
         <el-radio-button value="EXPORT">导出模板</el-radio-button>
       </el-radio-group>
       <el-select v-model="currentTemplateCode" size="small" style="width: 210px" @change="loadTemplate">
-        <el-option v-for="item in templates" :key="item.templateCode"
+        <el-option v-for="item in typeTemplates" :key="templateKey(item)"
                    :label="`${item.templateName}${item.isDefault ? '（默认）' : ''}`"
                    :value="item.templateCode" />
       </el-select>
@@ -19,7 +19,7 @@
     </div>
 
     <el-alert type="info" :closable="false" style="margin-bottom: 12px"
-              title="默认模板首次保存前自动跟随当前可用字段；保存后按模板配置生成。导入模板不包含单号字段。" />
+              title="默认模板首次保存前自动跟随当前可用字段；保存后按模板配置生成。导入模板不包含单号字段。同一编码可在导入和导出中分别使用，按钮按动作区分。" />
 
     <DesignerWorkspace>
       <template #left>
@@ -113,7 +113,7 @@
         <el-form-item label="模板名称" required><el-input v-model="createForm.templateName" /></el-form-item>
         <el-form-item label="克隆来源">
           <el-select v-model="createForm.sourceTemplateCode" style="width: 100%">
-            <el-option v-for="item in templates" :key="item.templateCode"
+            <el-option v-for="item in typeTemplates" :key="templateKey(item)"
                        :label="`${item.templateName}${item.isDefault ? '（默认）' : ''}`"
                        :value="item.templateCode" />
           </el-select>
@@ -128,14 +128,20 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import draggable from 'vuedraggable'
 import { excelApi, fieldTypeLabel, tableApi } from '@/api/meta'
 import { getApiBase, getToken } from '@/api/http'
 import DesignerWorkspace from '@/components/designer/DesignerWorkspace.vue'
-
-type TemplateType = 'IMPORT' | 'EXPORT'
+import {
+  createLatestRequest,
+  ensureTemplateSelection,
+  findTemplate,
+  templateKey,
+  templatesForType,
+  type TemplateType
+} from '@/utils/excelTemplates'
 
 const props = defineProps<{ tableCode: string }>()
 const loading = ref(false)
@@ -149,7 +155,10 @@ const currentTemplateCode = computed({
   get: () => selections.value[templateType.value],
   set: (value: string) => { selections.value[templateType.value] = value }
 })
-const currentTemplate = computed(() => templates.value.find(item => item.templateCode === currentTemplateCode.value))
+const typeTemplates = computed(() => templatesForType(templates.value, templateType.value))
+const currentTemplate = computed(() => findTemplate(templates.value, templateType.value, currentTemplateCode.value))
+const loadRequest = createLatestRequest()
+const templateRequest = createLatestRequest()
 const templateName = ref('')
 const items = ref<any[]>([])
 const selectedField = ref<any>(null)
@@ -169,35 +178,40 @@ const availableFields = computed(() => {
 })
 
 async function load() {
+  const tableCode = props.tableCode
+  const version = loadRequest.begin()
   loading.value = true
   try {
     const [detail, rows] = await Promise.all([
-      tableApi.detail(props.tableCode),
-      excelApi.listTemplates(props.tableCode)
+      tableApi.detail(tableCode),
+      excelApi.listTemplates(tableCode)
     ])
+    if (!loadRequest.isCurrent(version) || props.tableCode !== tableCode) return
     allFields.value = (detail.fields || []).map((entry: any) => entry.field)
       .filter((field: any) => !field.isSystem && field.status === 1)
     templates.value = rows
     ensureSelection()
     await loadTemplate()
   } finally {
-    loading.value = false
+    if (loadRequest.isCurrent(version)) loading.value = false
   }
 }
 
 function ensureSelection() {
-  const current = templates.value.filter(item => item.templateType === templateType.value)
-  if (!current.some(item => item.templateCode === selections.value[templateType.value])) {
-    selections.value[templateType.value] = current.find(item => item.isDefault)?.templateCode
-      || current.find(item => item.templateCode === 'DEFAULT')?.templateCode
-      || current[0]?.templateCode
-      || 'DEFAULT'
-  }
+  selections.value[templateType.value] = ensureTemplateSelection(
+    templates.value, templateType.value, selections.value[templateType.value]
+  )
 }
 
 async function loadTemplate() {
-  if (!currentTemplateCode.value) return
-  const template = await excelApi.getTemplate(props.tableCode, templateType.value, currentTemplateCode.value)
+  const version = templateRequest.begin()
+  const tableCode = props.tableCode
+  const type = templateType.value
+  const templateCode = currentTemplateCode.value
+  if (!templateCode) return
+  const template = await excelApi.getTemplate(tableCode, type, templateCode)
+  if (!templateRequest.isCurrent(version) || props.tableCode !== tableCode
+    || templateType.value !== type || currentTemplateCode.value !== templateCode) return
   templateName.value = template.templateName
   items.value = (template.fields || []).map((item: any) => ({
     fieldCode: item.fieldCode,
@@ -317,6 +331,10 @@ function downloadTemplate() {
 
 defineExpose({ save, saving })
 onMounted(load)
+onUnmounted(() => {
+  loadRequest.invalidate()
+  templateRequest.invalidate()
+})
 watch(() => props.tableCode, load)
 </script>
 

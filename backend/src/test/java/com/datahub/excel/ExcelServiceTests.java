@@ -176,6 +176,29 @@ class ExcelServiceTests {
     }
 
     @Test
+    void templateCodesAreUniquePerTypeAndSameCodeResolvesIndependently() {
+        templateService.createTemplate("EXCELTEST", "IMPORT", "code02", "简要导入", "DEFAULT");
+        assertThrows(BizException.class, () -> templateService.createTemplate(
+                "EXCELTEST", "IMPORT", "code02", "重复导入", "DEFAULT"));
+        templateService.createTemplate("EXCELTEST", "EXPORT", "code02", "简要导出", "DEFAULT");
+        templateService.saveTemplate("EXCELTEST", "IMPORT", "code02", Map.of(
+                "templateName", "简要导入",
+                "fields", List.of(Map.of("fieldCode", "code", "header", "导入编码"))));
+        templateService.saveTemplate("EXCELTEST", "EXPORT", "code02", Map.of(
+                "templateName", "简要导出",
+                "fields", List.of(
+                        Map.of("fieldCode", "name", "header", "导出名称"),
+                        Map.of("fieldCode", "code", "header", "导出编码"))));
+
+        List<ExcelTemplateService.ResolvedField> imported = templateService.resolveFields("EXCELTEST", "IMPORT", "code02");
+        List<ExcelTemplateService.ResolvedField> exported = templateService.resolveFields("EXCELTEST", "EXPORT", "code02");
+        assertEquals(List.of("导入编码"), imported.stream().map(ExcelTemplateService.ResolvedField::header).toList());
+        assertEquals(List.of("导出名称", "导出编码"), exported.stream().map(ExcelTemplateService.ResolvedField::header).toList());
+        assertEquals(2, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM sys_import_export_template WHERE template_code='code02'", Integer.class));
+    }
+
+    @Test
     void customHeadersAndOrderDriveTemplateDownloadImportAndExport() throws Exception {
         templateService.createTemplate("EXCELTEST", "IMPORT", "custom_import", "自定义导入", "DEFAULT");
         templateService.createTemplate("EXCELTEST", "EXPORT", "custom_export", "自定义导出", "DEFAULT");

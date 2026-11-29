@@ -119,7 +119,7 @@
             <template v-if="configItem.key.startsWith('c:')">
               <el-divider content-position="left">自定义动作</el-divider>
               <el-form-item label="动作">
-                <el-select v-model="configItem.action" style="width: 100%">
+                <el-select v-model="configItem.action" style="width: 100%" @change="changeConfigAction">
                   <el-option v-for="action in actionsForZone(configItem.zone)" :key="action.value"
                              :label="action.label" :value="action.value" />
                 </el-select>
@@ -136,7 +136,7 @@
               </el-form-item>
               <el-form-item v-else :label="configItem.action === 'IMPORT' ? '导入模板' : '导出模板'">
                 <el-select v-model="configItem.templateCode" style="width: 100%">
-                  <el-option v-for="template in actionTemplates(configItem.action)" :key="template.templateCode"
+                  <el-option v-for="template in actionTemplates(configItem.action)" :key="templateKey(template)"
                              :label="`${template.templateName}${template.isDefault ? '（默认）' : ''}`"
                              :value="template.templateCode" />
                 </el-select>
@@ -177,7 +177,7 @@
         </el-form-item>
         <el-form-item v-else :label="customForm.action === 'IMPORT' ? '导入模板' : '导出模板'" required>
           <el-select v-model="customForm.templateCode" style="width: 100%">
-            <el-option v-for="template in actionTemplates(customForm.action)" :key="template.templateCode"
+            <el-option v-for="template in actionTemplates(customForm.action)" :key="templateKey(template)"
                        :label="`${template.templateName}${template.isDefault ? '（默认）' : ''}`"
                        :value="template.templateCode" />
           </el-select>
@@ -192,12 +192,20 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import draggable from 'vuedraggable'
 import { tableApi, layoutApi, excelApi } from '@/api/meta'
 import DesignerWorkspace from '@/components/designer/DesignerWorkspace.vue'
 import { actionsForZone, isActionAllowed, type ButtonZone } from './buttonActions'
+import {
+  createLatestRequest,
+  defaultTemplateCode,
+  resolveButtonTemplateCode,
+  templateKey,
+  templatesForType,
+  type TemplateType
+} from '@/utils/excelTemplates'
 
 const props = withDefaults(defineProps<{ tableCode: string; listCode?: string; hideSave?: boolean; hideCustom?: boolean }>(), {
   listCode: 'DEFAULT'
@@ -258,6 +266,7 @@ const currentPalette = computed(() => btnTab.value === 'TOP' ? paletteTop.value 
 const configItem = ref<any>(null)
 const customVisible = ref(false)
 const customForm = ref<any>({})
+const loadRequest = createLatestRequest()
 
 function btnType(b: any) {
   return b.color && b.color !== 'default' ? b.color : undefined
@@ -287,24 +296,36 @@ function cloneRowItem(el: any) {
 
 async function load() {
   if (!props.tableCode) return
+  const tableCode = props.tableCode
+  const listCode = props.listCode
+  const version = loadRequest.begin()
   loading.value = true
   try {
-    const detail = await tableApi.detail(props.tableCode)
+    const detail = await tableApi.detail(tableCode)
+    const [formsList, detailsList, templateList, list] = await Promise.all([
+      layoutApi.listForms(tableCode),
+      layoutApi.listDetails(tableCode),
+      excelApi.listTemplates(tableCode),
+      layoutApi.buttons(tableCode, listCode)
+    ])
+    if (!loadRequest.isCurrent(version) || props.tableCode !== tableCode || props.listCode !== listCode) return
     fields.value = (detail.fields || []).map((f: any) => f.field).filter((f: any) => !f.isSystem)
-    forms.value = await layoutApi.listForms(props.tableCode)
-    details.value = await layoutApi.listDetails(props.tableCode)
-    templates.value = await excelApi.listTemplates(props.tableCode)
-    const list = await layoutApi.buttons(props.tableCode, props.listCode)
+    forms.value = formsList
+    details.value = detailsList
+    templates.value = templateList
     topButtons.value = list.filter((b: any) => b.zone === 'TOP').map(normalize)
     rowButtons.value = list.filter((b: any) => b.zone === 'ROW').map(normalize)
     configItem.value = null
   } finally {
-    loading.value = false
+    if (loadRequest.isCurrent(version)) loading.value = false
   }
 }
 
 function openConfig(b: any) {
   configItem.value = b
+  if (b.action === 'IMPORT' || b.action === 'EXPORT') {
+    b.templateCode = resolveButtonTemplateCode(templates.value, b.action, b.templateCode)
+  }
 }
 
 function buttonsFor(zone: 'TOP' | 'ROW') {
@@ -322,7 +343,7 @@ function addPaletteItem(el: any, zone: 'TOP' | 'ROW') {
 
 function onButtonAdded(zone: 'TOP' | 'ROW', event: any) {
   event.element.zone = zone
-  configItem.value = event.element
+  openConfig(event.element)
 }
 
 function onButtonRemoved(event: any) {
@@ -337,12 +358,27 @@ function removeButton(zone: 'TOP' | 'ROW', item: any) {
 }
 
 function actionTemplates(action: string) {
-  return templates.value.filter(template => template.templateType === action)
+  return action === 'IMPORT' || action === 'EXPORT'
+    ? templatesForType(templates.value, action as TemplateType)
+    : []
 }
 
 function defaultTemplate(action: string) {
-  return actionTemplates(action).find(template => template.isDefault)?.templateCode
-    || actionTemplates(action)[0]?.templateCode || ''
+  return action === 'IMPORT' || action === 'EXPORT'
+    ? defaultTemplateCode(templates.value, action as TemplateType)
+    : ''
+}
+
+function changeConfigAction(action: string) {
+  const item = configItem.value
+  if (!item) return
+  if (['CREATE', 'EDIT'].includes(action)) {
+    item.formCode ||= forms.value[0]?.formCode || 'DEFAULT'
+  } else if (action === 'DETAIL') {
+    item.detailCode ||= details.value[0]?.detailCode || 'DEFAULT'
+  } else if (['IMPORT', 'EXPORT'].includes(action)) {
+    item.templateCode = defaultTemplate(action)
+  }
 }
 
 function changeCustomZone(zone: ButtonZone) {
@@ -424,19 +460,11 @@ watch(() => [props.tableCode, props.listCode], load)
 watch(() => customForm.value.action, action => {
   if (['IMPORT', 'EXPORT'].includes(action)) customForm.value.templateCode = defaultTemplate(action)
 })
-watch(() => configItem.value?.action, action => {
-  if (['CREATE', 'EDIT'].includes(action)) {
-    configItem.value.formCode ||= forms.value[0]?.formCode || 'DEFAULT'
-  } else if (action === 'DETAIL') {
-    configItem.value.detailCode ||= details.value[0]?.detailCode || 'DEFAULT'
-  } else if (['IMPORT', 'EXPORT'].includes(action)) {
-    configItem.value.templateCode = defaultTemplate(action)
-  }
-})
 watch(btnTab, zone => {
   if (configItem.value && configItem.value.zone !== zone) configItem.value = null
 })
 onMounted(load)
+onUnmounted(() => loadRequest.invalidate())
 </script>
 
 <style scoped>

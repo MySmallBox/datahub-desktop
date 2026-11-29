@@ -170,6 +170,36 @@ class LayoutServiceTests {
     }
 
     @Test
+    void importAndExportButtonsKeepTheSameTemplateCodeByAction() {
+        templateService.createTemplate("LAYTEST", "IMPORT", "shared_code", "共享编码导入", "DEFAULT");
+        templateService.createTemplate("LAYTEST", "EXPORT", "shared_code", "共享编码导出", "DEFAULT");
+        try {
+            buttonService.saveAll("LAYTEST", List.of(
+                    Map.of("key", "c:import", "label", "简要导入", "zone", "TOP",
+                            "action", "IMPORT", "templateCode", "shared_code"),
+                    Map.of("key", "c:export", "label", "简要导出", "zone", "TOP",
+                            "action", "EXPORT", "templateCode", "shared_code")));
+            List<Map<String, Object>> saved = buttonService.listConfig("LAYTEST");
+            assertEquals("shared_code", saved.stream().filter(item -> "c:import".equals(item.get("key")))
+                    .findFirst().orElseThrow().get("templateCode"));
+            assertEquals("shared_code", saved.stream().filter(item -> "c:export".equals(item.get("key")))
+                    .findFirst().orElseThrow().get("templateCode"));
+
+            buttonService.saveAll("LAYTEST", saved);
+            Map<String, Object> config = buttonService.toConfig("LAYTEST");
+            assertEquals(2, ((List<?>) config.get("top")).stream()
+                    .map(item -> (Map<?, ?>) item)
+                    .filter(item -> "shared_code".equals(item.get("templateCode"))).count());
+            assertThrows(BizException.class, () -> templateService.deleteTemplate("LAYTEST", "IMPORT", "shared_code"));
+            assertThrows(BizException.class, () -> templateService.deleteTemplate("LAYTEST", "EXPORT", "shared_code"));
+        } finally {
+            buttonService.saveAll("LAYTEST", List.of());
+            templateService.deleteTemplate("LAYTEST", "IMPORT", "shared_code");
+            templateService.deleteTemplate("LAYTEST", "EXPORT", "shared_code");
+        }
+    }
+
+    @Test
     void createModeRoundTrip() {
         layoutService.saveForm("LAYTEST", "DEFAULT", Map.of("columns", 2, "createMode", "BATCH", "items", List.of()));
         assertEquals("BATCH", layoutService.getForm("LAYTEST", "DEFAULT").get("createMode"));
