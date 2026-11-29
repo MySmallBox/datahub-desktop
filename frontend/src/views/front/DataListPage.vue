@@ -38,7 +38,7 @@
     <el-dialog v-model="filterDialogVisible" title="保存当前筛选" width="420px">
       <el-form label-width="80px">
         <el-form-item label="方案名称" required>
-          <el-input v-model="filterName" maxlength="50" placeholder="例如：本月未完成合同" @keyup.enter="saveCurrentFilter" />
+          <el-input v-model="filterName" maxlength="50" @keyup.enter="saveCurrentFilter" />
         </el-form-item>
       </el-form>
       <template #footer>
