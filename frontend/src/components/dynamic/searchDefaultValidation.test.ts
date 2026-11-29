@@ -54,5 +54,6 @@ describe('searchDefaultValidation', () => {
     }
     expect(validateSearchDefault(query, [numberField])).toContain('必须是数值')
     expect(validateSearchDefault(query, [{ ...numberField, fieldCode: 'name' }])).toContain('请选择关联搜索字段')
+    expect(validateSearchDefault({ ...query, defaultRaw: '' })).toBeNull()
   })
 })

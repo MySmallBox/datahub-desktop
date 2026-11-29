@@ -108,9 +108,11 @@ export function validateSearchDefaultValue(field: any, input: any): string | nul
 }
 
 export function validateSearchDefault(query: any, relationFields: any[] = []) {
+  const values = searchDefaultValues(query)
+  if (!values.length) return null
   const field = searchDefaultField(query, relationFields)
   if (field == null) return query?.field?.fieldType === 'RELATION' ? '请选择关联搜索字段' : null
-  for (const value of searchDefaultValues(query)) {
+  for (const value of values) {
     const error = validateSearchDefaultValue(field, value)
     if (error) return error
   }
