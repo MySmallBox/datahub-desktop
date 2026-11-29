@@ -104,6 +104,7 @@ const detailLayout = ref<any>(null)
 const detailRelations = ref<any[]>([])
 const detailName = ref('')
 const importInput = ref<HTMLInputElement>()
+const importTemplateCode = ref<string | undefined>()
 
 const previewRecords = computed(() => {
   if (!props.preview) return []
@@ -162,10 +163,25 @@ async function openEdit(row: any, button?: any) {
   formVisible.value = true
 }
 
-function onCustom(payload: { button: any; row?: any }) {
-  if (payload.button.action === 'DETAIL') openDetail(payload.row, payload.button)
-  else if (payload.button.action === 'CREATE') openCreate(payload.button)
-  else openEdit(payload.row, payload.button)
+function onCustom(payload: { button: any; row?: any; query?: any }) {
+  const button = payload.button
+  switch (button.action) {
+    case 'CREATE':
+      openCreate(button)
+      break
+    case 'EDIT':
+      openEdit(payload.row, button)
+      break
+    case 'DETAIL':
+      openDetail(payload.row, button)
+      break
+    case 'IMPORT':
+      onImport(button.templateCode)
+      break
+    case 'EXPORT':
+      onExport(payload.query, button.templateCode)
+      break
+  }
 }
 
 async function saveRecord() {
@@ -234,17 +250,18 @@ function queryRelation(request: any) {
   return dataApi.queryRelation(props.currentTableCode, props.currentRecordId, relationId.value, request)
 }
 
-async function onExport(request: any) {
+async function onExport(request: any, templateCode?: string) {
   const query = {
     ...request,
     conditions: [props.section.listFilter, ...(request.conditions || [])].filter(Boolean)
   }
-  const blob = await excelApi.exportData(targetCode.value, { scope: 'current', query })
+  const blob = await excelApi.exportData(targetCode.value, { scope: 'current', query, templateCode })
   downloadBlob(blob, `${props.section.title || detailName.value || targetCode.value}.xlsx`)
   ElMessage.success('导出成功')
 }
 
-function onImport() {
+function onImport(templateCode?: string) {
+  importTemplateCode.value = templateCode
   importInput.value?.click()
 }
 
@@ -260,7 +277,7 @@ async function onFilePicked(event: Event) {
     return
   }
   const result = await dataApi.importRelationRecord(
-    props.currentTableCode, props.currentRecordId, relationId.value, file, 'ALL')
+    props.currentTableCode, props.currentRecordId, relationId.value, file, 'ALL', importTemplateCode.value)
   if (result.success > 0) ElMessage.success(`成功导入 ${result.success} 条`)
   if (result.failed > 0) ElMessage.warning(`失败 ${result.failed} 条`)
   afterSaved()

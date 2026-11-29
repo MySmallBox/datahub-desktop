@@ -4,9 +4,13 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.datahub.common.BizException;
 import com.datahub.common.Ids;
 import com.datahub.common.JsonUtil;
+import com.datahub.excel.entity.SysImportExportTemplate;
+import com.datahub.excel.mapper.ExcelTemplateMapper;
 import com.datahub.layout.entity.SysDetailLayout;
+import com.datahub.layout.entity.SysFormLayout;
 import com.datahub.layout.entity.SysTableButton;
 import com.datahub.layout.mapper.DetailLayoutMapper;
+import com.datahub.layout.mapper.FormLayoutMapper;
 import com.datahub.layout.mapper.TableButtonMapper;
 import com.datahub.metadata.DataTableService;
 import com.datahub.system.OperationLogService;
@@ -21,16 +25,22 @@ public class ButtonService {
     public static final Set<String> STYLES = Set.of("solid", "plain", "link", "text", "round");
     public static final Set<String> COLORS = Set.of("default", "primary", "success", "warning", "danger", "info");
     private static final Set<String> OPS = Set.of("EQ", "NE", "GT", "GE", "LT", "LE", "IS_NULL", "IS_NOT_NULL");
+    private static final Set<String> TOP_ACTIONS = Set.of("CREATE", "IMPORT", "EXPORT");
+    private static final Set<String> ROW_ACTIONS = Set.of("EDIT", "DETAIL");
 
     private final TableButtonMapper mapper;
     private final DetailLayoutMapper detailMapper;
+    private final FormLayoutMapper formMapper;
+    private final ExcelTemplateMapper templateMapper;
     private final DataTableService tableService;
     private final OperationLogService opLog;
 
-    public ButtonService(TableButtonMapper mapper, DetailLayoutMapper detailMapper,
-                         DataTableService tableService, OperationLogService opLog) {
+    public ButtonService(TableButtonMapper mapper, DetailLayoutMapper detailMapper, FormLayoutMapper formMapper,
+                         ExcelTemplateMapper templateMapper, DataTableService tableService, OperationLogService opLog) {
         this.mapper = mapper;
         this.detailMapper = detailMapper;
+        this.formMapper = formMapper;
+        this.templateMapper = templateMapper;
         this.tableService = tableService;
         this.opLog = opLog;
     }
@@ -84,8 +94,23 @@ public class ButtonService {
             String action = (String) b.get("action");
             String formCode = (String) b.get("formCode");
             String detailCode = (String) b.get("detailCode");
+            String templateCode = (String) b.get("templateCode");
             if (key.startsWith("c:")) {
-                if ("DETAIL".equals(action)) {
+                boolean allowed = "TOP".equals(zone) ? TOP_ACTIONS.contains(action) : ROW_ACTIONS.contains(action);
+                if (!allowed) {
+                    throw BizException.badRequest("自定义按钮动作与所在区域不匹配");
+                }
+                if (List.of("CREATE", "EDIT").contains(action)) {
+                    if (formCode == null || formCode.isBlank()) {
+                        throw BizException.badRequest("表单按钮必须选择关联表单");
+                    }
+                    if (!"DEFAULT".equals(formCode) && formMapper.selectCount(new QueryWrapper<SysFormLayout>()
+                            .eq("table_id", t.id).eq("form_code", formCode)) == 0) {
+                        throw BizException.badRequest("表单布局不存在: " + formCode);
+                    }
+                    detailCode = null;
+                    templateCode = null;
+                } else if ("DETAIL".equals(action)) {
                     if (detailCode == null || detailCode.isBlank()) {
                         throw BizException.badRequest("详情按钮必须选择详情布局");
                     }
@@ -94,10 +119,16 @@ public class ButtonService {
                         throw BizException.badRequest("详情布局不存在: " + detailCode);
                     }
                     formCode = null;
+                    templateCode = null;
                 } else {
-                    if (!List.of("CREATE", "EDIT").contains(action) || formCode == null) {
-                        throw BizException.badRequest("自定义按钮必须配置动作与关联表单或详情");
+                    if (templateCode == null || templateCode.isBlank()) {
+                        throw BizException.badRequest("导入导出按钮必须选择模板");
                     }
+                    if (templateMapper.selectCount(new QueryWrapper<SysImportExportTemplate>()
+                            .eq("table_id", t.id).eq("template_type", action).eq("template_code", templateCode)) == 0) {
+                        throw BizException.badRequest(action + " 模板不存在: " + templateCode);
+                    }
+                    formCode = null;
                     detailCode = null;
                 }
             }
@@ -124,6 +155,7 @@ public class ButtonService {
             e.action = action;
             e.formCode = formCode;
             e.detailCode = detailCode;
+            e.templateCode = templateCode;
             e.createTime = now;
             e.updateTime = now;
             entities.add(e);
@@ -151,6 +183,7 @@ public class ButtonService {
             item.put("action", button.action);
             item.put("formCode", button.formCode);
             item.put("detailCode", button.detailCode);
+            item.put("templateCode", button.templateCode);
             buttons.add(item);
         }
         saveAll(tableCode, targetListCode, buttons);
@@ -173,6 +206,7 @@ public class ButtonService {
             m.put("action", b.action);
             m.put("formCode", b.formCode);
             m.put("detailCode", b.detailCode);
+            m.put("templateCode", b.templateCode);
             result.add(m);
         }
         return result;
@@ -200,6 +234,7 @@ public class ButtonService {
             m.put("action", b.action);
             m.put("formCode", b.formCode);
             m.put("detailCode", b.detailCode);
+            m.put("templateCode", b.templateCode);
             (b.zone.equals("TOP") ? top : row).add(m);
         }
         Map<String, Object> config = new LinkedHashMap<>();

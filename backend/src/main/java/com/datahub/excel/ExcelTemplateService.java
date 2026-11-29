@@ -8,6 +8,8 @@ import com.datahub.common.JsonUtil;
 import com.datahub.engine.FieldType;
 import com.datahub.excel.entity.SysImportExportTemplate;
 import com.datahub.excel.mapper.ExcelTemplateMapper;
+import com.datahub.layout.entity.SysTableButton;
+import com.datahub.layout.mapper.TableButtonMapper;
 import com.datahub.metadata.DataTableService;
 import com.datahub.metadata.entity.SysDataField;
 import com.datahub.metadata.entity.SysDataTable;
@@ -29,12 +31,14 @@ public class ExcelTemplateService {
     private static final List<String> TYPES = List.of("IMPORT", "EXPORT");
 
     private final ExcelTemplateMapper mapper;
+    private final TableButtonMapper buttonMapper;
     private final DataTableService tableService;
     private final OperationLogService opLog;
 
-    public ExcelTemplateService(ExcelTemplateMapper mapper, DataTableService tableService,
-                                OperationLogService opLog) {
+    public ExcelTemplateService(ExcelTemplateMapper mapper, TableButtonMapper buttonMapper,
+                                DataTableService tableService, OperationLogService opLog) {
         this.mapper = mapper;
+        this.buttonMapper = buttonMapper;
         this.tableService = tableService;
         this.opLog = opLog;
     }
@@ -160,6 +164,10 @@ public class ExcelTemplateService {
         }
         if (Integer.valueOf(1).equals(template.isDefault)) {
             throw BizException.forbidden("默认模板不可删除，请先设置其他模板为默认");
+        }
+        if (buttonMapper.selectCount(new QueryWrapper<SysTableButton>()
+                .eq("table_id", table.id).eq("template_code", templateCode).eq("action", type)) > 0) {
+            throw BizException.conflict("模板已被自定义按钮引用，无法删除");
         }
         mapper.deleteById(template.id);
         opLog.log("TEMPLATE_ALTER", "TABLE", tableCode, table.id,

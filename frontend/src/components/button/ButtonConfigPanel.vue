@@ -120,19 +120,25 @@
               <el-divider content-position="left">自定义动作</el-divider>
               <el-form-item label="动作">
                 <el-select v-model="configItem.action" style="width: 100%">
-                  <el-option label="打开表单新增" value="CREATE" />
-                  <el-option label="打开表单修改当前行" value="EDIT" />
-                  <el-option label="打开指定详情" value="DETAIL" />
+                  <el-option v-for="action in actionsForZone(configItem.zone)" :key="action.value"
+                             :label="action.label" :value="action.value" />
                 </el-select>
               </el-form-item>
-              <el-form-item v-if="configItem.action === 'DETAIL'" label="详情布局">
+              <el-form-item v-if="['CREATE', 'EDIT'].includes(configItem.action)" label="关联表单">
+                <el-select v-model="configItem.formCode" style="width: 100%">
+                  <el-option v-for="f in forms" :key="f.formCode" :label="f.formName" :value="f.formCode" />
+                </el-select>
+              </el-form-item>
+              <el-form-item v-else-if="configItem.action === 'DETAIL'" label="详情布局">
                 <el-select v-model="configItem.detailCode" style="width: 100%">
                   <el-option v-for="d in details" :key="d.detailCode" :label="d.detailName" :value="d.detailCode" />
                 </el-select>
               </el-form-item>
-              <el-form-item v-else label="关联表单">
-                <el-select v-model="configItem.formCode" style="width: 100%">
-                  <el-option v-for="f in forms" :key="f.formCode" :label="f.formName" :value="f.formCode" />
+              <el-form-item v-else :label="configItem.action === 'IMPORT' ? '导入模板' : '导出模板'">
+                <el-select v-model="configItem.templateCode" style="width: 100%">
+                  <el-option v-for="template in actionTemplates(configItem.action)" :key="template.templateCode"
+                             :label="`${template.templateName}${template.isDefault ? '（默认）' : ''}`"
+                             :value="template.templateCode" />
                 </el-select>
               </el-form-item>
             </template>
@@ -148,26 +154,32 @@
           <el-input v-model="customForm.label" />
         </el-form-item>
         <el-form-item label="放置区域">
-          <el-radio-group v-model="customForm.zone">
+          <el-radio-group :model-value="customForm.zone" @change="changeCustomZone">
             <el-radio value="TOP">列表头</el-radio>
             <el-radio value="ROW">列表行</el-radio>
           </el-radio-group>
         </el-form-item>
         <el-form-item label="动作" required>
           <el-radio-group v-model="customForm.action">
-            <el-radio value="CREATE">打开表单新增</el-radio>
-            <el-radio value="EDIT">打开表单修改当前行</el-radio>
-            <el-radio value="DETAIL">打开指定详情</el-radio>
+            <el-radio v-for="action in actionsForZone(customForm.zone)" :key="action.value"
+                      :value="action.value">{{ action.label }}</el-radio>
           </el-radio-group>
         </el-form-item>
-        <el-form-item v-if="customForm.action === 'DETAIL'" label="详情布局" required>
+        <el-form-item v-if="['CREATE', 'EDIT'].includes(customForm.action)" label="关联表单" required>
+          <el-select v-model="customForm.formCode" style="width: 100%">
+            <el-option v-for="f in forms" :key="f.formCode" :label="f.formName" :value="f.formCode" />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-else-if="customForm.action === 'DETAIL'" label="详情布局" required>
           <el-select v-model="customForm.detailCode" style="width: 100%">
             <el-option v-for="d in details" :key="d.detailCode" :label="d.detailName" :value="d.detailCode" />
           </el-select>
         </el-form-item>
-        <el-form-item v-else label="关联表单" required>
-          <el-select v-model="customForm.formCode" style="width: 100%">
-            <el-option v-for="f in forms" :key="f.formCode" :label="f.formName" :value="f.formCode" />
+        <el-form-item v-else :label="customForm.action === 'IMPORT' ? '导入模板' : '导出模板'" required>
+          <el-select v-model="customForm.templateCode" style="width: 100%">
+            <el-option v-for="template in actionTemplates(customForm.action)" :key="template.templateCode"
+                       :label="`${template.templateName}${template.isDefault ? '（默认）' : ''}`"
+                       :value="template.templateCode" />
           </el-select>
         </el-form-item>
       </el-form>
@@ -183,8 +195,9 @@
 import { ref, computed, onMounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import draggable from 'vuedraggable'
-import { tableApi, layoutApi } from '@/api/meta'
+import { tableApi, layoutApi, excelApi } from '@/api/meta'
 import DesignerWorkspace from '@/components/designer/DesignerWorkspace.vue'
+import { actionsForZone, isActionAllowed, type ButtonZone } from './buttonActions'
 
 const props = withDefaults(defineProps<{ tableCode: string; listCode?: string; hideSave?: boolean; hideCustom?: boolean }>(), {
   listCode: 'DEFAULT'
@@ -234,6 +247,7 @@ const saving = ref(false)
 const fields = ref<any[]>([])
 const forms = ref<any[]>([])
 const details = ref<any[]>([])
+const templates = ref<any[]>([])
 const topButtons = ref<any[]>([])
 const rowButtons = ref<any[]>([])
 const paletteTop = computed(() => topPaletteItems.filter(item =>
@@ -279,6 +293,7 @@ async function load() {
     fields.value = (detail.fields || []).map((f: any) => f.field).filter((f: any) => !f.isSystem)
     forms.value = await layoutApi.listForms(props.tableCode)
     details.value = await layoutApi.listDetails(props.tableCode)
+    templates.value = await excelApi.listTemplates(props.tableCode)
     const list = await layoutApi.buttons(props.tableCode, props.listCode)
     topButtons.value = list.filter((b: any) => b.zone === 'TOP').map(normalize)
     rowButtons.value = list.filter((b: any) => b.zone === 'ROW').map(normalize)
@@ -321,34 +336,67 @@ function removeButton(zone: 'TOP' | 'ROW', item: any) {
   if (configItem.value === item) configItem.value = null
 }
 
+function actionTemplates(action: string) {
+  return templates.value.filter(template => template.templateType === action)
+}
+
+function defaultTemplate(action: string) {
+  return actionTemplates(action).find(template => template.isDefault)?.templateCode
+    || actionTemplates(action)[0]?.templateCode || ''
+}
+
+function changeCustomZone(zone: ButtonZone) {
+  customForm.value.zone = zone
+  customForm.value.action = actionsForZone(zone)[0].value
+  if (zone === 'TOP') {
+    customForm.value.templateCode = defaultTemplate(customForm.value.action)
+  }
+}
+
 function openCustom() {
   customForm.value = {
-    label: '', zone: 'ROW', action: 'CREATE',
+    label: '', zone: 'TOP', action: 'CREATE',
     formCode: forms.value[0]?.formCode || 'DEFAULT',
-    detailCode: details.value[0]?.detailCode || 'DEFAULT'
+    detailCode: details.value[0]?.detailCode || 'DEFAULT',
+    templateCode: defaultTemplate('IMPORT')
   }
   customVisible.value = true
 }
 
 function addCustom() {
-  const needsForm = customForm.value.action !== 'DETAIL'
-  if (!customForm.value.label || (needsForm && !customForm.value.formCode)
-    || (!needsForm && !customForm.value.detailCode)) {
-    ElMessage.warning(needsForm ? '请填写按钮文字并选择关联表单' : '请填写按钮文字并选择详情布局')
+  const { label, zone, action } = customForm.value
+  if (!label || !isActionAllowed(zone, action)) {
+    ElMessage.warning('请填写按钮文字并选择当前区域支持的动作')
+    return
+  }
+  const needsForm = ['CREATE', 'EDIT'].includes(action)
+  const needsDetail = action === 'DETAIL'
+  const needsTemplate = ['IMPORT', 'EXPORT'].includes(action)
+  if (needsForm && !customForm.value.formCode) {
+    ElMessage.warning('请选择关联表单')
+    return
+  }
+  if (needsDetail && !customForm.value.detailCode) {
+    ElMessage.warning('请选择详情布局')
+    return
+  }
+  if (needsTemplate && !customForm.value.templateCode) {
+    ElMessage.warning(`请选择${action === 'IMPORT' ? '导入' : '导出'}模板`)
     return
   }
   const item = normalize({
     key: 'c:' + crypto.randomUUID(),
-    label: customForm.value.label,
-    zone: customForm.value.zone,
-    style: customForm.value.zone === 'ROW' ? 'link' : 'solid',
+    label,
+    zone,
+    style: zone === 'ROW' ? 'link' : 'solid',
     color: 'primary',
-    action: customForm.value.action,
+    action,
     formCode: needsForm ? customForm.value.formCode : null,
-    detailCode: needsForm ? null : customForm.value.detailCode
+    detailCode: needsDetail ? customForm.value.detailCode : null,
+    templateCode: needsTemplate ? customForm.value.templateCode : null
   })
-  buttonsFor(customForm.value.zone).value.push(item)
-  btnTab.value = customForm.value.zone
+  buttonsFor(zone).value.push(item)
+  btnTab.value = zone
   configItem.value = item
   customVisible.value = false
 }
@@ -373,6 +421,18 @@ async function save(silent = false) {
 defineExpose({ saveButtons: save, openCustom, saving })
 
 watch(() => [props.tableCode, props.listCode], load)
+watch(() => customForm.value.action, action => {
+  if (['IMPORT', 'EXPORT'].includes(action)) customForm.value.templateCode = defaultTemplate(action)
+})
+watch(() => configItem.value?.action, action => {
+  if (['CREATE', 'EDIT'].includes(action)) {
+    configItem.value.formCode ||= forms.value[0]?.formCode || 'DEFAULT'
+  } else if (action === 'DETAIL') {
+    configItem.value.detailCode ||= details.value[0]?.detailCode || 'DEFAULT'
+  } else if (['IMPORT', 'EXPORT'].includes(action)) {
+    configItem.value.templateCode = defaultTemplate(action)
+  }
+})
 watch(btnTab, zone => {
   if (configItem.value && configItem.value.zone !== zone) configItem.value = null
 })

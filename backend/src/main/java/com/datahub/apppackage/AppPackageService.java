@@ -718,12 +718,25 @@ public class AppPackageService {
                                  Map<String, Map<String, Object>> fields,
                                  List<Map<String, Object>> tableRelations) {
         Set<String> formIds = new HashSet<>();
+        Set<String> formCodes = new HashSet<>();
         Set<String> listIds = new HashSet<>();
         Set<String> detailCodes = new HashSet<>();
+        Set<String> templateCodes = new HashSet<>();
+        for (Map<String, Object> template : data.tables().get("sys_import_export_template")) {
+            String tableId = string(template, "table_id");
+            String type = string(template, "template_type");
+            String code = string(template, "template_code");
+            if (!tables.containsKey(tableId) || !"IMPORT".equals(type) && !"EXPORT".equals(type)
+                    || !validLayoutCode(code, true) || !templateCodes.add(tableId + ":" + type + ":" + code)) {
+                throw BizException.badRequest("Excel 模板配置不合法");
+            }
+        }
         for (Map<String, Object> layout : data.tables().get("sys_form_layout")) {
             String id = string(layout, "id");
+            String code = string(layout, "form_code");
             if (!tables.containsKey(string(layout, "table_id")) || !formIds.add(id)
-                    || !validLayoutCode(string(layout, "form_code"), true)) {
+                    || !validLayoutCode(code, true)
+                    || !formCodes.add(string(layout, "table_id") + ":" + code)) {
                 throw BizException.badRequest("表单布局配置不合法");
             }
         }
@@ -755,15 +768,28 @@ public class AppPackageService {
         }
         for (Map<String, Object> button : data.tables().get("sys_table_button")) {
             String tableId = string(button, "table_id");
+            String zone = string(button, "zone");
+            String key = sourceString(button, "button_key");
             String action = sourceString(button, "action");
             String detailCode = sourceString(button, "detail_code");
+            String formCode = sourceString(button, "form_code");
+            String templateCode = sourceString(button, "template_code");
+            boolean invalidForm = ("CREATE".equals(action) || "EDIT".equals(action)) && (formCode == null
+                    || !validLayoutCode(formCode, true)
+                    || !formCodes.contains(tableId + ":" + formCode));
             boolean invalidDetail = "DETAIL".equals(action) && (detailCode == null
                     || !validLayoutCode(detailCode, true)
                     || !"DEFAULT".equals(detailCode) && !detailCodes.contains(tableId + ":" + detailCode));
+            boolean templateAction = "IMPORT".equals(action) || "EXPORT".equals(action);
+            boolean invalidTemplate = templateAction && (templateCode == null
+                    || !validLayoutCode(templateCode, true)
+                    || !templateCodes.contains(tableId + ":" + action + ":" + templateCode));
+            boolean invalidAction = key != null && key.startsWith("c:")
+                    && !("TOP".equals(zone) ? List.of("CREATE", "IMPORT", "EXPORT") : List.of("EDIT", "DETAIL")).contains(action);
             if (!tables.containsKey(tableId)
-                    || !List.of("TOP", "ROW").contains(string(button, "zone"))
+                    || !List.of("TOP", "ROW").contains(zone)
                     || !validLayoutCode(string(button, "list_code"), true)
-                    || invalidDetail) {
+                    || invalidForm || invalidDetail || invalidTemplate || invalidAction) {
                 throw BizException.badRequest("按钮配置不合法");
             }
         }

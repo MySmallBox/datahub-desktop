@@ -67,7 +67,7 @@
           <el-button v-for="b in topButtons" :key="b.key"
                      :type="btnType(b)" :plain="b.style === 'plain'" :link="b.style === 'link'"
                      :text="b.style === 'text'" :round="b.style === 'round'"
-                     :disabled="preview || (readonly && ['create', 'update', 'delete', 'import'].includes(b.key))
+                     :disabled="preview || (readonly && (['create', 'update', 'delete', 'import'].includes(b.key) || b.action === 'IMPORT'))
                        || (createDisabled && (b.key === 'create' || b.action === 'CREATE'))
                        || (b.key === 'update' && selection.length !== 1)
                        || (b.action === 'EDIT' && selection.length !== 1)
@@ -217,7 +217,9 @@ function condEnabled(row: any, b: any): boolean {
 function onTopClick(b: any) {
   if (props.preview || (props.createDisabled && (b.key === 'create' || b.action === 'CREATE'))) return
   if (b.key.startsWith('c:')) {
-    emit('custom', { button: b, row: ['EDIT', 'DETAIL'].includes(b.action) ? selection.value[0] : undefined })
+    const payload: any = { button: b, row: ['EDIT', 'DETAIL'].includes(b.action) ? selection.value[0] : undefined }
+    if (b.action === 'EXPORT') payload.query = buildRequest()
+    emit('custom', payload)
     return
   }
   if (b.key === 'create') emit('create')

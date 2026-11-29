@@ -27,8 +27,8 @@
       @edit="openForm($event)"
       @detail="openDetail"
       @delete="onDelete"
-      @import="onImport"
-      @export="onExport"
+      @import="onImport()"
+      @export="onExport()"
       @custom="onCustom"
     />
 
@@ -90,7 +90,7 @@
           </el-radio-group>
         </el-form-item>
         <el-form-item label="导出模板">
-          <el-select v-model="exportTemplateCode" style="width: 100%" placeholder="选择导出模板">
+          <el-select v-model="exportTemplateCode" :disabled="exportTemplateLocked" style="width: 100%" placeholder="选择导出模板">
             <el-option v-for="item in exportTemplates" :key="item.templateCode"
                        :label="`${item.templateName}${item.isDefault ? '（默认）' : ''}`"
                        :value="item.templateCode" />
@@ -106,7 +106,7 @@
     <el-dialog v-model="importVisible" title="导入数据" width="640px">
       <el-form label-width="90px">
         <el-form-item label="导入模板">
-          <el-select v-model="importTemplateCode" style="width: 100%" placeholder="选择导入模板">
+          <el-select v-model="importTemplateCode" :disabled="importTemplateLocked" style="width: 100%" placeholder="选择导入模板">
             <el-option v-for="item in importTemplates" :key="item.templateCode"
                        :label="`${item.templateName}${item.isDefault ? '（默认）' : ''}`"
                        :value="item.templateCode" />
@@ -259,12 +259,23 @@ async function openForm(row?: any, formCode = 'DEFAULT', title?: string) {
 
 function onCustom(payload: { button: any; row?: any }) {
   const b = payload.button
-  if (b.action === 'DETAIL') {
-    openDetail(payload.row, b.detailCode || 'DEFAULT')
-    return
+  switch (b.action) {
+    case 'CREATE':
+      openForm(undefined, b.formCode || 'DEFAULT', b.label)
+      break
+    case 'EDIT':
+      openForm(payload.row, b.formCode || 'DEFAULT', b.label)
+      break
+    case 'DETAIL':
+      openDetail(payload.row, b.detailCode || 'DEFAULT')
+      break
+    case 'IMPORT':
+      onImport(b.templateCode)
+      break
+    case 'EXPORT':
+      onExport(b.templateCode)
+      break
   }
-  const row = b.action === 'CREATE' ? undefined : payload.row
-  openForm(row, b.formCode || 'DEFAULT', b.label)
 }
 
 function onBatchSaved() {
@@ -337,13 +348,17 @@ async function onDelete(rows: any[]) {
   tableRef.value?.reload()
 }
 
-function onImport() {
+function onImport(templateCode?: string) {
   importResult.value = null
   importFile.value = null
+  importTemplateLocked.value = Boolean(templateCode)
+  importTemplateCode.value = templateCode || importTemplates.value.find((item: any) => item.isDefault)?.templateCode || 'DEFAULT'
   importVisible.value = true
 }
 
-function onExport() {
+function onExport(templateCode?: string) {
+  exportTemplateLocked.value = Boolean(templateCode)
+  exportTemplateCode.value = templateCode || exportTemplates.value.find((item: any) => item.isDefault)?.templateCode || 'DEFAULT'
   exportVisible.value = true
 }
 
@@ -351,11 +366,13 @@ const exportVisible = ref(false)
 const exporting = ref(false)
 const exportScope = ref('current')
 const exportTemplateCode = ref('DEFAULT')
+const exportTemplateLocked = ref(false)
 const importVisible = ref(false)
 const importing = ref(false)
 const importFile = ref<File | null>(null)
 const importStrategy = ref('ALL')
 const importTemplateCode = ref('DEFAULT')
+const importTemplateLocked = ref(false)
 const importResult = ref<any>(null)
 const templateUrl = computed(() => {
   const url = getApiBase() + excelApi.templateUrl(code.value, importTemplateCode.value)

@@ -68,10 +68,12 @@ export const dataApi = {
     get<any>(`/api/data/${code}/${id}/relations/${relationId}/create-context`),
   createRelationRecord: (code: string, id: string, relationId: string, values: any) =>
     post<any>(`/api/data/${code}/${id}/relations/${relationId}/create`, values),
-  importRelationRecord: (code: string, id: string, relationId: string, file: File, strategy: string) => {
+  importRelationRecord: (code: string, id: string, relationId: string, file: File, strategy: string, templateCode?: string) => {
     const form = new FormData()
     form.append('file', file)
-    return http.post(`/api/data/${code}/${id}/relations/${relationId}/import?strategy=${strategy}`, form, {
+    const query = new URLSearchParams({ strategy })
+    if (templateCode) query.set('templateCode', templateCode)
+    return http.post(`/api/data/${code}/${id}/relations/${relationId}/import?${query.toString()}`, form, {
       headers: { 'Content-Type': 'multipart/form-data' }
     }) as Promise<any>
   },

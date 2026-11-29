@@ -20,6 +20,7 @@ public class SysTableButton {
     public String action;
     public String formCode;
     public String detailCode;
+    public String templateCode;
     public String createTime;
     public String updateTime;
 }

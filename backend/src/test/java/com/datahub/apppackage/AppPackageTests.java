@@ -3,6 +3,7 @@ package com.datahub.apppackage;
 import com.datahub.common.BizException;
 import com.datahub.common.JsonUtil;
 import com.datahub.dictionary.DictionaryService;
+import com.datahub.excel.ExcelTemplateService;
 import com.datahub.filter.SavedFilterService;
 import com.datahub.layout.ButtonService;
 import com.datahub.layout.LayoutService;
@@ -69,6 +70,8 @@ class AppPackageTests {
     MenuService menuService;
     @Autowired
     SavedFilterService savedFilterService;
+    @Autowired
+    ExcelTemplateService templateService;
     @Autowired
     JdbcTemplate jdbc;
 
@@ -158,14 +161,19 @@ class AppPackageTests {
     void detailButtonsReferenceExistingLayoutsAndBlockDeletion() {
         createButtonTable();
         layoutService.createDetail("BTNTEST", "brief", "简要详情");
+        templateService.listTemplates("BTNTEST");
         buttonService.saveAll("BTNTEST", List.of(
                 Map.of("key", "c:brief", "label", "简要档案", "zone", "ROW", "style", "link", "color", "primary",
                         "action", "DETAIL", "detailCode", "brief"),
                 Map.of("key", "c:default", "label", "完整档案", "zone", "ROW", "style", "link", "color", "info",
-                        "action", "DETAIL", "detailCode", "DEFAULT")));
+                        "action", "DETAIL", "detailCode", "DEFAULT"),
+                Map.of("key", "c:import", "label", "模板导入", "zone", "TOP", "action", "IMPORT", "templateCode", "DEFAULT"),
+                Map.of("key", "c:export", "label", "模板导出", "zone", "TOP", "action", "EXPORT", "templateCode", "DEFAULT")));
         Map<String, Object> config = buttonService.toConfig("BTNTEST");
         assertEquals("brief", ((Map<?, ?>) ((List<?>) config.get("row")).get(0)).get("detailCode"));
         assertEquals("DEFAULT", ((Map<?, ?>) ((List<?>) config.get("row")).get(1)).get("detailCode"));
+        assertEquals("DEFAULT", ((Map<?, ?>) ((List<?>) config.get("top")).get(0)).get("templateCode"));
+        assertEquals("DEFAULT", ((Map<?, ?>) ((List<?>) config.get("top")).get(1)).get("templateCode"));
         assertThrows(BizException.class, () -> layoutService.deleteDetail("BTNTEST", "brief"));
         buttonService.saveAll("BTNTEST", List.of());
         layoutService.deleteDetail("BTNTEST", "brief");
@@ -316,6 +324,60 @@ class AppPackageTests {
                 .put("detail_code", "brief");
 
         assertThrows(BizException.class, () -> appPackages.importData(data, "RENAME"));
+    }
+
+    @Test
+    @Order(6)
+    void templateButtonsMustReferenceSameTableTemplateOfMatchingType() {
+        String customerId = jdbc.queryForObject(
+                "SELECT id FROM sys_data_table WHERE table_code='CUSTOMER'", String.class);
+        String contractId = jdbc.queryForObject(
+                "SELECT id FROM sys_data_table WHERE table_code='CONTRACT'", String.class);
+
+        AppPackageCodec.PackageData missing = packageWithTemplateButton("IMPORT", "missing", customerId);
+        assertThrows(BizException.class, () -> appPackages.importData(missing, "RENAME"));
+
+        AppPackageCodec.PackageData missingDefault = packageWithTemplateButton("IMPORT", "DEFAULT", customerId);
+        missingDefault.tables().get("sys_import_export_template").removeIf(row ->
+                customerId.equals(row.get("table_id")) && "IMPORT".equals(row.get("template_type"))
+                        && "DEFAULT".equals(row.get("template_code")));
+        assertThrows(BizException.class, () -> appPackages.importData(missingDefault, "RENAME"));
+
+        AppPackageCodec.PackageData missingForm = packageWithTemplateButton("CREATE", "", customerId);
+        missingForm.tables().get("sys_table_button").stream()
+                .filter(row -> customerId.equals(row.get("table_id")))
+                .findFirst().orElseThrow()
+                .put("form_code", "missing");
+        assertThrows(BizException.class, () -> appPackages.importData(missingForm, "RENAME"));
+
+        AppPackageCodec.PackageData wrongType = packageWithTemplateButton("EXPORT", "DEFAULT", customerId);
+        wrongType.tables().get("sys_table_button").stream()
+                .filter(row -> customerId.equals(row.get("table_id")))
+                .findFirst().orElseThrow()
+                .put("action", "IMPORT");
+        assertThrows(BizException.class, () -> appPackages.importData(wrongType, "RENAME"));
+
+        templateService.createTemplate("CONTRACT", "IMPORT", "contract_only", "合同专用导入", "DEFAULT");
+        AppPackageCodec.PackageData crossTable = packageWithTemplateButton("IMPORT", "contract_only", customerId);
+        assertThrows(BizException.class, () -> appPackages.importData(crossTable, "RENAME"));
+    }
+
+    private AppPackageCodec.PackageData packageWithTemplateButton(String action, String templateCode, String tableId) {
+        byte[] exported = appPackages.export();
+        AppPackageCodec.PackageData data = AppPackageCodec.read(
+                new MockMultipartFile("file", "template-button.dhapp", null, exported));
+        data.tables().get("sys_table_button").add(new java.util.LinkedHashMap<>(Map.of(
+                "id", "invalid-template-button",
+                "table_id", tableId,
+                "button_key", "c:invalid_template",
+                "label", "非法模板按钮",
+                "zone", "TOP",
+                "style", "solid",
+                "color", "primary",
+                "sort_no", 999,
+                "action", action,
+                "template_code", templateCode)));
+        return data;
     }
 
     private void createButtonTable() {

@@ -1,6 +1,7 @@
 package com.datahub.layout;
 
 import com.datahub.common.BizException;
+import com.datahub.excel.ExcelTemplateService;
 import com.datahub.metadata.DataTableService;
 import com.datahub.metadata.TableRelationService;
 import com.datahub.metadata.entity.SysDataField;
@@ -43,6 +44,8 @@ class LayoutServiceTests {
     DataTableService tableService;
     @Autowired
     TableRelationService relationService;
+    @Autowired
+    ExcelTemplateService templateService;
     @Autowired
     JdbcTemplate jdbc;
 
@@ -105,8 +108,8 @@ class LayoutServiceTests {
 
         buttonService.saveAll("LAYTEST", List.of(
                 Map.of("key", "create", "label", "新增", "zone", "TOP", "style", "solid", "color", "primary"),
-                Map.of("key", "c:quick", "label", "快捷录入", "zone", "ROW", "style", "link", "color", "success",
-                        "action", "CREATE", "formCode", "simple",
+                Map.of("key", "c:quick", "label", "快捷修改", "zone", "ROW", "style", "link", "color", "success",
+                        "action", "EDIT", "formCode", "simple",
                         "enableWhen", Map.of("fieldCode", "name", "op", "IS_NOT_NULL"))));
         List<Map<String, Object>> buttonList = buttonService.listConfig("LAYTEST");
         assertEquals(2, buttonList.size());
@@ -126,6 +129,39 @@ class LayoutServiceTests {
         buttonService.saveAll("LAYTEST", List.of());
         layoutService.deleteForm("LAYTEST", "simple");
         assertEquals(1, layoutService.listForms("LAYTEST").size());
+    }
+
+    @Test
+    void customButtonsSupportZonedActionsAndExcelTemplates() {
+        templateService.listTemplates("LAYTEST");
+        templateService.createTemplate("LAYTEST", "IMPORT", "button_import", "按钮导入", "DEFAULT");
+        List<Map<String, Object>> buttons = List.of(
+                Map.of("key", "c:create", "label", "新增", "zone", "TOP", "action", "CREATE", "formCode", "DEFAULT"),
+                Map.of("key", "c:import", "label", "导入", "zone", "TOP", "action", "IMPORT", "templateCode", "button_import"),
+                Map.of("key", "c:export", "label", "导出", "zone", "TOP", "action", "EXPORT", "templateCode", "DEFAULT"),
+                Map.of("key", "c:edit", "label", "修改", "zone", "ROW", "action", "EDIT", "formCode", "DEFAULT"),
+                Map.of("key", "c:detail", "label", "详情", "zone", "ROW", "action", "DETAIL", "detailCode", "DEFAULT"));
+        try {
+            buttonService.saveAll("LAYTEST", buttons);
+            List<Map<String, Object>> saved = buttonService.listConfig("LAYTEST");
+            assertEquals(5, saved.size());
+            assertEquals("button_import", saved.stream().filter(item -> "c:import".equals(item.get("key")))
+                    .findFirst().orElseThrow().get("templateCode"));
+            buttonService.saveAll("LAYTEST", saved);
+            Map<String, Object> config = buttonService.toConfig("LAYTEST");
+            assertEquals(5, ((List<?>) config.get("top")).size() + ((List<?>) config.get("row")).size());
+
+            assertThrows(BizException.class, () -> buttonService.saveAll("LAYTEST", List.of(
+                    Map.of("key", "c:bad-zone", "label", "错误区域", "zone", "ROW", "action", "CREATE", "formCode", "DEFAULT"))));
+            assertThrows(BizException.class, () -> buttonService.saveAll("LAYTEST", List.of(
+                    Map.of("key", "c:wrong-type", "label", "错误类型", "zone", "TOP", "action", "EXPORT", "templateCode", "button_import"))));
+            assertThrows(BizException.class, () -> buttonService.saveAll("LAYTEST", List.of(
+                    Map.of("key", "c:missing-template", "label", "缺失模板", "zone", "TOP", "action", "IMPORT", "templateCode", "missing"))));
+            assertThrows(BizException.class, () -> templateService.deleteTemplate("LAYTEST", "IMPORT", "button_import"));
+        } finally {
+            buttonService.saveAll("LAYTEST", List.of());
+            templateService.deleteTemplate("LAYTEST", "IMPORT", "button_import");
+        }
     }
 
     @Test

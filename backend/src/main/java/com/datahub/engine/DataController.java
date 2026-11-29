@@ -80,7 +80,8 @@ public class DataController {
                                                                    @PathVariable String id,
                                                                    @PathVariable String relationId,
                                                                    @RequestParam("file") org.springframework.web.multipart.MultipartFile file,
-                                                                   @RequestParam(defaultValue = "ALL") String strategy) {
+                                                                   @RequestParam(defaultValue = "ALL") String strategy,
+                                                                   @RequestParam(required = false) String templateCode) {
         Map<String, Object> context = tableRelationDataService.createContext(tableCode, id, relationId);
         if (!Boolean.TRUE.equals(context.get("canCreate"))) {
             throw com.datahub.common.BizException.conflict(
@@ -91,7 +92,7 @@ public class DataController {
         if (initial.isEmpty()) {
             throw com.datahub.common.BizException.badRequest("该关联方向不支持从当前记录直接导入");
         }
-        return ApiResponse.ok(excelService.importData((String) context.get("tableCode"), file, strategy, initial));
+        return ApiResponse.ok(excelService.importData((String) context.get("tableCode"), file, strategy, templateCode, initial));
     }
 
     @PostMapping

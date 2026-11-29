@@ -54,6 +54,18 @@ describe('excelApi', () => {
 
     expect(post.mock.calls[0][0]).toBe('/api/excel/EMPLOYEE/import?strategy=ALL')
   })
+
+  it('sends the selected template when importing related records', async () => {
+    const post = vi.spyOn(http, 'post').mockResolvedValue({} as any)
+    const file = new File(['content'], 'performance.xlsx')
+
+    await dataApi.importRelationRecord('EMPLOYEE', 'employee-1', 'relation-1', file, 'ALL', 'short')
+
+    expect(post.mock.calls[0][0]).toBe(
+      '/api/data/EMPLOYEE/employee-1/relations/relation-1/import?strategy=ALL&templateCode=short'
+    )
+    expect((post.mock.calls[0][1] as FormData).get('file')).toBe(file)
+  })
 })
 
 describe('saved filters', () => {
