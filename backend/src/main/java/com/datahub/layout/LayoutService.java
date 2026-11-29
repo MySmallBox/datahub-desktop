@@ -5,6 +5,7 @@ import com.datahub.common.BizException;
 import com.datahub.common.Ids;
 import com.datahub.common.JsonUtil;
 import com.datahub.engine.FieldType;
+import com.datahub.engine.FieldValidator;
 import com.datahub.layout.entity.*;
 import com.datahub.layout.mapper.*;
 import com.datahub.metadata.DataTableService;
@@ -29,11 +30,13 @@ public class LayoutService {
     private final TableRelationService relationService;
     private final OperationLogService opLog;
     private final ButtonService buttonService;
+    private final FieldValidator fieldValidator;
 
     public LayoutService(DataTableService tableService, FormLayoutMapper formMapper,
                          FormLayoutItemMapper formItemMapper, ListLayoutMapper listMapper,
                          ListLayoutItemMapper listItemMapper, DetailLayoutMapper detailMapper,
-                         TableRelationService relationService, OperationLogService opLog, ButtonService buttonService) {
+                         TableRelationService relationService, OperationLogService opLog, ButtonService buttonService,
+                         FieldValidator fieldValidator) {
         this.tableService = tableService;
         this.formMapper = formMapper;
         this.formItemMapper = formItemMapper;
@@ -43,6 +46,7 @@ public class LayoutService {
         this.relationService = relationService;
         this.opLog = opLog;
         this.buttonService = buttonService;
+        this.fieldValidator = fieldValidator;
     }
 
     public List<Map<String, Object>> listForms(String tableCode) {
@@ -519,6 +523,7 @@ public class LayoutService {
             item.defaultQueryValue = related || dqv == null ? null : (dqv instanceof String s ? s : JsonUtil.toJson(dqv));
             String relationFieldCode = related ? null
                     : m.get("relationFieldCode") instanceof String code ? code.trim() : null;
+            SysDataField defaultField = f;
             if (!related && FieldType.of(f.fieldType) == FieldType.RELATION && item.isQuery == 1) {
                 Map<String, Object> relation = tableService.relationDetail(f.id);
                 String targetTableCode = relation == null ? null : (String) relation.get("targetTableCode");
@@ -527,6 +532,7 @@ public class LayoutService {
                 }
                 SysDataTable targetTable = tableService.requireTable(targetTableCode);
                 SysDataField searchField = tableService.requireField(targetTable.id, relationFieldCode);
+                defaultField = searchField;
                 if ("is_deleted".equals(searchField.fieldCode)) {
                     throw BizException.badRequest("关联搜索字段不能为删除标记: " + f.fieldCode);
                 }
@@ -541,10 +547,42 @@ public class LayoutService {
             } else if (relationFieldCode != null && !relationFieldCode.isBlank()) {
                 throw BizException.badRequest("仅关联字段可配置关联搜索字段: " + f.fieldCode);
             }
+            if (item.isQuery == 1) {
+                validateQueryDefault(defaultField, item.queryOperator, item.defaultQueryValue);
+            }
             listItemMapper.insert(item);
             sort += 10;
         }
         opLog.log("LIST_ALTER", "TABLE", tableCode, t.id, "保存列表布局 " + listCode);
+    }
+
+    private void validateQueryDefault(SysDataField field, String operator, String raw) {
+        if (raw == null || raw.isBlank() || "IS_NULL".equals(operator) || "IS_NOT_NULL".equals(operator)) {
+            return;
+        }
+        Object value;
+        try {
+            value = JsonUtil.mapper().readValue(raw, Object.class);
+        } catch (Exception e) {
+            value = raw;
+        }
+        if (value instanceof Map<?, ?> preset && preset.containsKey("preset")
+                && (FieldType.of(field.fieldType) == FieldType.DATE || FieldType.of(field.fieldType) == FieldType.DATETIME)) {
+            return;
+        }
+        if (value instanceof List<?> values) {
+            for (Object item : values) {
+                fieldValidator.validateSearchDefault(field, Objects.toString(item, ""));
+            }
+            return;
+        }
+        if ("IN".equals(operator)) {
+            for (String item : raw.split("[,，]", -1)) {
+                fieldValidator.validateSearchDefault(field, item);
+            }
+            return;
+        }
+        fieldValidator.validateSearchDefault(field, Objects.toString(value, ""));
     }
 
     private SysListLayout findListLayout(String tableId, String listCode) {

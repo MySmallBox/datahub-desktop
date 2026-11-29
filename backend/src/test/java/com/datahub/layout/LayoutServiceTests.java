@@ -10,6 +10,7 @@ import com.datahub.metadata.dto.TableDtos.CreateTableRequest;
 import com.datahub.metadata.dto.TableDtos.FieldRequest;
 import com.datahub.metadata.dto.TableDtos.FieldUpdateRequest;
 import com.datahub.metadata.dto.TableDtos.RelationRequest;
+import com.datahub.metadata.dto.TableDtos.SerialRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -572,12 +573,72 @@ class LayoutServiceTests {
             assertThrows(BizException.class, () -> layoutService.saveList("LSQRYSRC", "DEFAULT", Map.of(
                     "items", List.of(Map.of("fieldCode", "target_id", "isQuery", true,
                             "queryOperator", "LIKE", "relationFieldCode", "score")))));
+            assertThrows(BizException.class, () -> saveQueryDefault("LSQRYSRC", "target_id", "EQ", "ax",
+                    Map.of("relationFieldCode", "score")));
+            saveQueryDefault("LSQRYSRC", "target_id", "EQ", "20", Map.of("relationFieldCode", "score"));
             assertThrows(BizException.class, () -> layoutService.saveList("LSQRYSRC", "DEFAULT", Map.of(
                     "items", List.of(Map.of("fieldCode", "event_date", "isQuery", true,
                             "relationFieldCode", "renamed_name")))));
         } finally {
             tableService.delete("LSQRYSRC", true);
             tableService.delete("LSQRYTGT", true);
+        }
+    }
+
+    @Test
+    void listSearchDefaultsValidateFieldRules() {
+        CreateTableRequest request = new CreateTableRequest();
+        request.tableName = "搜索默认值校验";
+        request.tableCode = "LSVALID";
+        FieldRequest age = new FieldRequest();
+        age.fieldName = "年龄";
+        age.fieldCode = "age";
+        age.fieldType = "NUMBER";
+        age.config = Map.of("scale", 0, "allowNegative", false, "min", 18, "max", 65);
+        FieldRequest code = new FieldRequest();
+        code.fieldName = "编码";
+        code.fieldCode = "code";
+        code.fieldType = "TEXT";
+        code.config = Map.of("regex", "^[A-Z]+$", "regexMessage", "编码只能包含大写字母");
+        FieldRequest serial = new FieldRequest();
+        serial.fieldName = "单号";
+        serial.fieldCode = "serial_no";
+        serial.fieldType = "SERIAL";
+        SerialRequest serialRule = new SerialRequest();
+        serialRule.prefix = "ORD-";
+        serialRule.dateFormat = "yyyyMMdd";
+        serialRule.seqDigits = 4;
+        serialRule.allowManual = true;
+        serial.serial = serialRule;
+        FieldRequest eventDate = new FieldRequest();
+        eventDate.fieldName = "日期";
+        eventDate.fieldCode = "event_date";
+        eventDate.fieldType = "DATE";
+        request.fields = List.of(age, code, serial, eventDate);
+        tableService.create(request);
+        try {
+            saveQueryDefault("LSVALID", "age", "EQ", "25");
+            assertThrows(BizException.class, () -> saveQueryDefault("LSVALID", "age", "EQ", "ax"));
+            assertThrows(BizException.class, () -> saveQueryDefault("LSVALID", "age", "EQ", "17"));
+            assertThrows(BizException.class, () -> saveQueryDefault("LSVALID", "age", "EQ", "66"));
+            assertThrows(BizException.class, () -> saveQueryDefault("LSVALID", "age", "EQ", "-1"));
+            assertThrows(BizException.class, () -> saveQueryDefault("LSVALID", "age", "EQ", "1.5"));
+            assertThrows(BizException.class, () -> saveQueryDefault("LSVALID", "age", "IN", "[\"20\",\"ax\"]"));
+            assertThrows(BizException.class, () -> saveQueryDefault("LSVALID", "age", "BETWEEN", "[\"20\",\"ax\"]"));
+            saveQueryDefault("LSVALID", "age", "BETWEEN", "[\"20\",\"30\"]");
+
+            saveQueryDefault("LSVALID", "code", "EQ", "ABC");
+            assertThrows(BizException.class, () -> saveQueryDefault("LSVALID", "code", "EQ", "abc"));
+            saveQueryDefault("LSVALID", "serial_no", "LIKE", "ORD-202611290001");
+            assertThrows(BizException.class, () -> saveQueryDefault("LSVALID", "serial_no", "LIKE", "BAD-202611290001"));
+            assertThrows(BizException.class, () -> saveQueryDefault("LSVALID", "serial_no", "LIKE", "ORD-202602300001"));
+            assertThrows(BizException.class, () -> saveQueryDefault("LSVALID", "serial_no", "LIKE", "ORD-20261129001"));
+
+            saveQueryDefault("LSVALID", "event_date", "BETWEEN", "{\"preset\":\"CURRENT_MONTH\"}");
+            saveQueryDefault("LSVALID", "event_date", "BETWEEN", "[\"2026-11-01\",\"2026-11-30\"]");
+            assertThrows(BizException.class, () -> saveQueryDefault("LSVALID", "event_date", "EQ", "2026-02-30"));
+        } finally {
+            tableService.delete("LSVALID", true);
         }
     }
 
@@ -655,6 +716,20 @@ class LayoutServiceTests {
             tableService.delete("LCOLSRC", true);
             tableService.delete("LCOLTGT", true);
         }
+    }
+
+    private void saveQueryDefault(String tableCode, String fieldCode, String operator, Object value) {
+        saveQueryDefault(tableCode, fieldCode, operator, value, Map.of());
+    }
+
+    private void saveQueryDefault(String tableCode, String fieldCode, String operator, Object value,
+                                  Map<String, Object> extra) {
+        Map<String, Object> item = new java.util.HashMap<>(extra);
+        item.put("fieldCode", fieldCode);
+        item.put("isQuery", true);
+        item.put("queryOperator", operator);
+        item.put("defaultQueryValue", value);
+        layoutService.saveList(tableCode, "DEFAULT", Map.of("items", List.of(item)));
     }
 
     private void createMultiListTable(String code, String name, String fieldCode) {

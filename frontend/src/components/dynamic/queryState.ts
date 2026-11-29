@@ -59,7 +59,7 @@ export function unrepresentedConditions(conditions: QueryCondition[], items: Que
 }
 
 export function withQueryFieldRelation(item: any) {
-  return { ...item.field, relation: item.relation || null }
+  return { ...item.field, relation: item.relation || null, serial: item.serial || item.field?.serial || null }
 }
 
 export function buildDesignerQueryItem(field: any, operator: string) {

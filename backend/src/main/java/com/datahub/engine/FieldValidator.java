@@ -19,6 +19,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.Year;
+import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.regex.Pattern;
@@ -128,6 +130,56 @@ public class FieldValidator {
             return provided;
         }
         return serialService.generate(rule);
+    }
+
+    public void validateSearchDefault(SysDataField f, String value) {
+        if (value == null || value.isBlank()) {
+            return;
+        }
+        FieldType type = FieldType.of(f.fieldType);
+        if (type == FieldType.SERIAL) {
+            validateSerialSearchDefault(f, value.trim());
+            return;
+        }
+        if (type == FieldType.TEXT || type == FieldType.TEXTAREA || type.isNumeric()
+                || type.isDateLike() || type == FieldType.ENUM) {
+            validateValue(null, f, type, JsonUtil.toMap(f.config), value.trim(), Map.of(), true);
+        }
+    }
+
+    private void validateSerialSearchDefault(SysDataField f, String value) {
+        SysSerialRule rule = serialRuleMapper.selectOne(new QueryWrapper<SysSerialRule>().eq("field_id", f.id));
+        if (rule == null) {
+            return;
+        }
+        String prefix = rule.prefix == null ? "" : rule.prefix;
+        if (!value.startsWith(prefix)) {
+            throw BizException.badRequest(f.fieldName + " 单号前缀必须为 " + (prefix.isEmpty() ? "空" : prefix));
+        }
+        String format = rule.dateFormat == null ? "yyyyMMdd" : rule.dateFormat;
+        int dateLength = switch (format) {
+            case "" -> 0;
+            case "yyyy" -> 4;
+            case "yyyyMM" -> 6;
+            case "yyyyMMdd" -> 8;
+            default -> throw BizException.badRequest(f.fieldName + " 单号日期格式无效: " + format);
+        };
+        int digits = rule.seqDigits == null ? 4 : rule.seqDigits;
+        String rest = value.substring(prefix.length());
+        if (rest.length() != dateLength + digits || !rest.matches("\\d{" + (dateLength + digits) + "}")) {
+            throw BizException.badRequest(f.fieldName + " 单号流水号必须为 " + digits + " 位数字");
+        }
+        String datePart = rest.substring(0, dateLength);
+        try {
+            switch (format) {
+                case "yyyy" -> Year.parse(datePart);
+                case "yyyyMM" -> YearMonth.parse(datePart, DateTimeFormatter.ofPattern("yyyyMM"));
+                case "yyyyMMdd" -> LocalDate.parse(datePart, DateTimeFormatter.BASIC_ISO_DATE);
+                default -> { }
+            }
+        } catch (Exception e) {
+            throw BizException.badRequest(f.fieldName + " 单号日期无效");
+        }
     }
 
     private Object validateValue(SysDataTable table, SysDataField f, FieldType type, Map<String, Object> config,
@@ -263,13 +315,13 @@ public class FieldValidator {
 
     private void parseDate(String str, String pattern, String fieldName) {
         try {
-            DateTimeFormatter fmt = DateTimeFormatter.ofPattern(pattern);
             if (pattern.equals("yyyy-MM-dd")) {
-                LocalDate.parse(str, fmt);
+                LocalDate.parse(str, DateTimeFormatter.ISO_LOCAL_DATE);
             } else if (pattern.equals("HH:mm:ss")) {
-                LocalTime.parse(str, fmt);
+                LocalTime.parse(str, DateTimeFormatter.ISO_LOCAL_TIME);
             } else {
-                LocalDateTime.parse(str, fmt);
+                LocalDateTime.parse(str, DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss")
+                        .withResolverStyle(java.time.format.ResolverStyle.STRICT));
             }
         } catch (Exception e) {
             throw BizException.badRequest(fieldName + " 格式必须为 " + pattern);

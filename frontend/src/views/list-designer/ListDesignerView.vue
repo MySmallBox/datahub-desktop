@@ -97,13 +97,13 @@
                 </div>
               </el-form-item>
               <template v-if="selectedQuery.defaultPreset === 'FIXED'">
-                <el-form-item v-if="selectedQuery.queryOperator === 'BETWEEN'" label="默认起值">
+                <el-form-item v-if="selectedQuery.queryOperator === 'BETWEEN'" label="默认起值" :error="selectedQueryDefaultError">
                   <el-input v-model="selectedQuery.defaultRange[0]" placeholder="留空不预设" />
                 </el-form-item>
-                <el-form-item v-if="selectedQuery.queryOperator === 'BETWEEN'" label="默认止值">
+                <el-form-item v-if="selectedQuery.queryOperator === 'BETWEEN'" label="默认止值" :error="selectedQueryDefaultError">
                   <el-input v-model="selectedQuery.defaultRange[1]" placeholder="留空不预设" />
                 </el-form-item>
-                <el-form-item v-else label="默认值">
+                <el-form-item v-else label="默认值" :error="selectedQueryDefaultError">
                   <el-input v-model="selectedQuery.defaultRaw" placeholder="留空不预设" />
                 </el-form-item>
               </template>
@@ -113,10 +113,10 @@
               <el-alert type="info" :closable="false" title="该操作符无需默认值" />
             </template>
             <template v-else-if="selectedQuery.queryOperator === 'BETWEEN'">
-              <el-form-item label="默认起值"><el-input v-model="selectedQuery.defaultRange[0]" placeholder="留空不预设" /></el-form-item>
-              <el-form-item label="默认止值"><el-input v-model="selectedQuery.defaultRange[1]" placeholder="留空不预设" /></el-form-item>
+              <el-form-item label="默认起值" :error="selectedQueryDefaultError"><el-input v-model="selectedQuery.defaultRange[0]" placeholder="留空不预设" /></el-form-item>
+              <el-form-item label="默认止值" :error="selectedQueryDefaultError"><el-input v-model="selectedQuery.defaultRange[1]" placeholder="留空不预设" /></el-form-item>
             </template>
-            <el-form-item v-else-if="selectedQuery.field.fieldType === 'RELATION'" :label="selectedQuery.queryOperator === 'IN' ? '默认多值' : '默认值'">
+            <el-form-item v-else-if="selectedQuery.field.fieldType === 'RELATION'" :label="selectedQuery.queryOperator === 'IN' ? '默认多值' : '默认值'" :error="selectedQueryDefaultError">
               <el-select
                 v-if="selectedQuery.queryOperator === 'IN'"
                 v-model="selectedQuery.defaultRelationValues"
@@ -140,7 +140,7 @@
                 <el-option v-for="option in relationSelectOptions" :key="option.value" :label="option.label" :value="option.value" />
               </el-select>
             </el-form-item>
-            <el-form-item v-else-if="selectedQuery.field.fieldType !== 'ENUM'" :label="selectedQuery.queryOperator === 'IN' ? '默认多值' : '默认值'">
+            <el-form-item v-else-if="selectedQuery.field.fieldType !== 'ENUM'" :label="selectedQuery.queryOperator === 'IN' ? '默认多值' : '默认值'" :error="selectedQueryDefaultError">
               <el-input v-model="selectedQuery.defaultRaw" :placeholder="selectedQuery.queryOperator === 'IN' ? '多值用逗号分隔' : '留空不预设'" />
             </el-form-item>
             <template v-if="selectedQuery.field.fieldType === 'ENUM'">
@@ -349,6 +349,7 @@ import ButtonConfigPanel from '@/components/button/ButtonConfigPanel.vue'
 import DesignerWorkspace from '@/components/designer/DesignerWorkspace.vue'
 import { isTimeQueryDefault, type TimeUnit } from '@/components/dynamic/timeQueryDefaults'
 import { buildDesignerQueryItem, withQueryFieldRelation } from '@/components/dynamic/queryState'
+import { validateSearchDefault } from '@/components/dynamic/searchDefaultValidation'
 
 const route = useRoute()
 const router = useRouter()
@@ -369,6 +370,7 @@ const selectedQuery = ref<any>(null)
 const selectedColumn = ref<any>(null)
 const dictionaryItems = ref<any[]>([])
 const relationFields = ref<any[]>([])
+const relationFieldCache = ref<Record<string, any[]>>({})
 const relationDataOptions = ref<any[]>([])
 const relationOptionsLoading = ref(false)
 let relationOptionsRequestId = 0
@@ -395,6 +397,7 @@ const columnGroups = computed(() => {
     return { ...group, fields, availableCount: fields.length, totalCount: group.fields.length }
   })
 })
+const selectedQueryDefaultError = computed(() => validateSearchDefault(selectedQuery.value, relationFields.value))
 const relationSelectOptions = computed(() => {
   const query = selectedQuery.value
   if (query?.field?.fieldType !== 'RELATION') return []
@@ -443,8 +446,13 @@ function timePresetOptions(operator: string) {
   ]
 }
 
+function relationFieldsFor(query: any) {
+  const targetCode = query?.field?.relation?.targetTableCode
+  return targetCode ? relationFieldCache.value[targetCode] || [] : []
+}
+
 function selectedRelationField(query: any) {
-  return relationFields.value.find(field => field.fieldCode === query?.relationFieldCode)
+  return relationFieldsFor(query).find(field => field.fieldCode === query?.relationFieldCode)
 }
 
 function relationOptionConditions(field: any, keyword: string) {
@@ -580,7 +588,7 @@ async function load() {
           tableName: related.table.tableName,
           relationId: relation.id,
           fields: (related.fields || []).filter((item: any) => !item.tableRelationManaged)
-            .map((item: any) => item.field)
+            .map(withQueryFieldRelation)
             .filter((field: any) => Number(field.status) === 1 && field.fieldCode !== 'is_deleted')
             .map((field: any) => ({
               ...field, tableCode: related.table.tableCode, tableName: related.table.tableName,
@@ -594,9 +602,25 @@ async function load() {
     layout.value = { ...l, keywordFields: l.keywordFields || [], defaultSearchExpanded: l.defaultSearchExpanded === true }
     columnItems.value = [...l.items].sort((a: any, b: any) => a.sortNo - b.sortNo)
       .map((item: any) => ({ ...item, columnKey: columnKey(item) }))
+    const queryFields = new Map<string, any>(raw.map((field: any) => [field.fieldCode, field]))
     queryItems.value = l.items.filter((i: any) => i.isQuery && isSearchableField(i.field))
       .sort((a: any, b: any) => a.querySortNo - b.querySortNo)
-      .map(normalizeLoadedQuery)
+      .map((item: any) => normalizeLoadedQuery({
+        ...item,
+        field: { ...item.field, serial: queryFields.get(item.fieldCode)?.serial || item.field?.serial || null }
+      }))
+    const relationTargets = [...new Set(queryItems.value
+      .map((query: any) => query.field?.relation?.targetTableCode)
+      .filter(Boolean))]
+    await Promise.all(relationTargets.map(async targetCode => {
+      if (relationFieldCache.value[targetCode]) return
+      const target = await tableApi.detail(targetCode)
+      relationFieldCache.value = {
+        ...relationFieldCache.value,
+        [targetCode]: (target.fields || []).map(withQueryFieldRelation)
+          .filter((field: any) => field.fieldCode !== 'is_deleted' && isSearchableField(field))
+      }
+    }))
     if (l.defaultSort?.length) {
       sortField.value = l.defaultSort[0].fieldCode
       sortDir.value = l.defaultSort[0].dir
@@ -802,6 +826,12 @@ function queryConfig(q: any, queryIndex: number) {
 }
 
 async function save() {
+  const invalid = queryItems.value.find(query => validateSearchDefault(query, relationFieldsFor(query)))
+  if (invalid) {
+    selectedQuery.value = invalid
+    ElMessage.warning(validateSearchDefault(invalid, relationFieldsFor(invalid)) || '默认值校验失败')
+    return
+  }
   saving.value = true
   try {
     const queryMap = new Map(queryItems.value.map((q, idx) => [q.fieldCode, { query: q, index: idx }]))
@@ -909,8 +939,9 @@ watch(selectedQuery, async (query, _previous, onCleanup) => {
     try {
       const detail = await tableApi.detail(targetCode)
       if (active) {
-        relationFields.value = (detail.fields || []).map((item: any) => item.field)
+        relationFields.value = (detail.fields || []).map(withQueryFieldRelation)
           .filter((field: any) => field.fieldCode !== 'is_deleted' && isSearchableField(field))
+        relationFieldCache.value = { ...relationFieldCache.value, [targetCode]: relationFields.value }
         ensureRelationOperator(query)
         void loadRelationDataOptions()
       }
