@@ -31,20 +31,36 @@
             </el-tab-pane>
             <el-tab-pane label="字段" name="fields">
               <div class="palette-hint">{{ selectedBasic ? `配置「${selectedBasic.title || '基础数据'}」；字段只在该组件内去重。` : '先选择画布中的基础数据组件。' }}</div>
-              <div v-for="section in fieldPaletteSections" :key="section.key" class="palette-section">
-                <div class="palette-section-title">{{ section.title }}</div>
-                <draggable :list="section.items" :group="{ name: 'detail-fields', pull: 'clone', put: true }"
-                           :clone="cloneDisplayField" item-key="itemKey" class="field-palette" @change="fieldsChanged">
-                  <template #item="{ element }">
-                    <div class="available-field" @click="addDisplayField(element)">
-                      <el-icon><Plus /></el-icon>
-                      <span class="field-name">{{ element.fieldName }}</span>
-                      <el-tag size="small" type="info">{{ fieldTypeLabel(element.fieldType) }}</el-tag>
-                    </div>
-                  </template>
-                </draggable>
+              <div class="field-tree">
+                <div v-for="section in fieldPaletteSections" :key="section.key" class="field-tree-group">
+                  <button type="button" class="field-tree-parent" @click="toggleFieldGroup(section.key)">
+                    <el-icon><ArrowRight v-if="!isFieldGroupExpanded(section.key)" /><ArrowDown v-else /></el-icon>
+                    <span class="field-name">{{ section.tableName }}</span>
+                    <small>{{ section.tableCode }}</small>
+                    <span class="field-tree-count">{{ section.items.length }}/{{ section.totalCount }}</span>
+                  </button>
+                  <draggable
+                    v-if="isFieldGroupExpanded(section.key)"
+                    :list="section.items"
+                    :group="{ name: 'detail-fields', pull: 'clone', put: true }"
+                    :clone="cloneDisplayField"
+                    item-key="itemKey"
+                    class="field-tree-children"
+                    :class="{ empty: !section.items.length }"
+                    @change="fieldsChanged"
+                  >
+                    <template #item="{ element }">
+                      <div class="field-tree-item" @click="addDisplayField(element)">
+                        <span class="field-name">{{ element.fieldName }}</span>
+                        <small>{{ element.fieldCode }}</small>
+                        <el-tag size="small" type="info">{{ fieldTypeLabel(element.fieldType) }}</el-tag>
+                      </div>
+                    </template>
+                  </draggable>
+                  <div v-else-if="!section.items.length" class="field-tree-empty">该表字段已全部加入</div>
+                </div>
               </div>
-              <el-empty v-if="!fieldPaletteSections.length" description="当前组件已加入全部可用字段" :image-size="46" />
+              <el-empty v-if="!fieldPaletteSections.length" description="暂无可配置字段" :image-size="46" />
             </el-tab-pane>
             <el-tab-pane label="关联列表" name="relations">
               <div class="palette-hint">每个关联只能配置一个列表组件。目标表可有多套列表设计。</div>
@@ -207,6 +223,7 @@ const relationFields = ref<any[]>([])
 const relationConfigs = ref<Record<string, any>>({})
 const relationListLayouts = ref<Record<string, any>>({})
 const relatedListsByTable = ref<Record<string, any[]>>({})
+const expandedFieldGroups = ref<Set<string>>(new Set())
 const paletteTab = ref('structure')
 const details = ref<any[]>([])
 const currentDetail = ref('DEFAULT')
@@ -234,21 +251,31 @@ const relationListNodes = computed(() => allNodes.value.filter(node => node.type
 const usedRelationIds = computed(() => new Set(relationListNodes.value.map(node => node.relationId).filter(Boolean)))
 const availableRelations = computed(() => relations.value.filter(relation =>
   !usedRelationIds.value.has(relation.id) || relation.id === selectedNode.value?.relationId))
-const availableFields = computed(() => {
-  const used = new Set((selectedBasic.value?.items || []).map(fieldIdentity))
-  return displayCandidates().filter(item => !used.has(fieldIdentity(item)))
-})
 const fieldPaletteSections = computed(() => {
   const used = new Set((selectedBasic.value?.items || []).map(fieldIdentity))
-  const candidates = availableFields.value
+  const candidates = displayCandidates()
   const sections: any[] = []
   const base = candidates.filter(item => item.kind === 'FIELD')
-  if (base.length) sections.push({ key: 'base', title: `${tableName.value}（${props.tableCode}）`, items: base })
+  sections.push({
+    key: props.tableCode,
+    tableName: tableName.value,
+    tableCode: props.tableCode,
+    items: base.filter(item => !used.has(fieldIdentity(item))),
+    totalCount: base.length
+  })
   for (const relation of relations.value) {
+    if (relation.relationType !== 'ONE_TO_ONE') continue
     const items = candidates.filter(item => item.kind === 'RELATION_FIELD' && item.relationId === relation.id)
-    if (items.length) sections.push({ key: relation.id, title: relationLabel(relation), items })
+    const related = relatedTable(relation)
+    sections.push({
+      key: relation.id,
+      tableName: related?.tableName || relationLabel(relation),
+      tableCode: related?.tableCode || '',
+      items: items.filter(item => !used.has(fieldIdentity(item))),
+      totalCount: items.length
+    })
   }
-  return sections
+  return sections.filter(section => section.totalCount > 0)
 })
 const relationListCandidates = computed(() => {
   const definitions = [
@@ -482,6 +509,18 @@ function displayCandidates(): any[] {
 function fieldIdentity(item: any) {
   return `${item.tableCode || props.tableCode}.${item.fieldCode}`
 }
+
+function isFieldGroupExpanded(key: string) {
+  return expandedFieldGroups.value.has(key)
+}
+
+function toggleFieldGroup(key: string) {
+  const expanded = new Set(expandedFieldGroups.value)
+  if (expanded.has(key)) expanded.delete(key)
+  else expanded.add(key)
+  expandedFieldGroups.value = expanded
+}
+
 function cloneDisplayField(candidate: any) {
   return { ...candidate, span: ['TEXTAREA', 'IMAGE', 'FILE'].includes(candidate.fieldType)
     ? Math.min(2, selectedBasic.value?.columns || 2) : 1 }
@@ -578,6 +617,7 @@ async function load() {
       tableApi.relations(props.tableCode), layoutApi.listDetails(props.tableCode)
     ])
     tableName.value = detail.table.tableName
+    expandedFieldGroups.value = new Set([props.tableCode])
     allFields.value = (detail.fields || []).filter((entry: any) =>
       !entry.field.isSystem && entry.field.status === 1 && !entry.tableRelationManaged).map((entry: any) => entry.field)
     relations.value = items
@@ -685,6 +725,21 @@ onMounted(load)
 .palette-section { margin-bottom: 12px; }
 .palette-section-title { margin-bottom: 6px; color: #606266; font-size: 12px; font-weight: 600; line-height: 1.5; }
 .field-palette { max-height: calc(100vh - 320px); overflow-y: auto; padding-right: 4px; }
+.field-tree { max-height: calc(100vh - 320px); overflow-y: auto; padding-right: 4px; }
+.field-tree-group { margin-bottom: 6px; border: 1px solid #ebeef5; border-radius: 6px; background: #fff; }
+.field-tree-parent { display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px; border: 0; border-radius: 6px; background: #f8fafc; color: #303133; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.field-tree-parent:hover { background: #ecf5ff; }
+.field-tree-parent .el-icon { flex: none; color: #909399; font-size: 12px; }
+.field-tree-parent small { max-width: 42%; overflow: hidden; color: #909399; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.field-tree-count { flex: none; margin-left: auto; padding: 1px 5px; border-radius: 8px; background: #e9eef5; color: #606266; font-size: 10px; }
+.field-tree-children { min-height: 34px; margin: 2px 6px 6px 15px; padding-left: 9px; border-left: 1px solid #dcdfe6; }
+.field-tree-children.empty { display: flex; align-items: center; justify-content: center; min-height: 52px; border: 1px dashed #dcdfe6; border-radius: 5px; }
+.field-tree-children.empty::after { content: '拖回此处移除字段'; color: #a8abb2; font-size: 11px; }
+.field-tree-item { display: flex; align-items: center; gap: 5px; margin: 4px 0; padding: 6px; border: 1px dashed #dcdfe6; border-radius: 5px; background: #fff; font-size: 12px; cursor: grab; }
+.field-tree-item .el-tag { flex: none; }
+.field-tree-item small { max-width: 38%; overflow: hidden; color: #909399; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.field-tree-item:hover { border-color: #409eff; color: #409eff; }
+.field-tree-empty { padding: 0 8px 8px; color: #a8abb2; font-size: 11px; text-align: center; }
 .available-field { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; padding: 8px; border: 1px dashed #dcdfe6; border-radius: 5px; background: #fff; font-size: 13px; cursor: grab; }
 .available-field:hover { border-color: #409eff; color: #409eff; }
 .field-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
