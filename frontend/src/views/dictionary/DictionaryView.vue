@@ -11,8 +11,8 @@
           </div>
         </template>
         <el-table :data="dicts" v-loading="loading" border highlight-current-row @current-change="onSelect">
-          <el-table-column prop="dictName" label="名称" min-width="100" />
-          <el-table-column prop="dictCode" label="编码" width="110" />
+          <el-table-column prop="dictName" label="名称" width="140" show-overflow-tooltip />
+          <el-table-column prop="dictCode" label="编码" width="140" show-overflow-tooltip />
           <el-table-column label="状态" width="70">
             <template #default="{ row }">
               <el-tag size="small" :type="row.status === 1 ? 'success' : 'info'">{{ row.status === 1 ? '启用' : '禁用' }}</el-tag>
