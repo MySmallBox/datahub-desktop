@@ -114,6 +114,30 @@
               <el-form-item label="默认起值"><el-input v-model="selectedQuery.defaultRange[0]" placeholder="留空不预设" /></el-form-item>
               <el-form-item label="默认止值"><el-input v-model="selectedQuery.defaultRange[1]" placeholder="留空不预设" /></el-form-item>
             </template>
+            <el-form-item v-else-if="selectedQuery.field.fieldType === 'RELATION'" :label="selectedQuery.queryOperator === 'IN' ? '默认多值' : '默认值'">
+              <el-select
+                v-if="selectedQuery.queryOperator === 'IN'"
+                v-model="selectedQuery.defaultRelationValues"
+                style="width: 100%"
+                multiple filterable remote allow-create default-first-option clearable
+                :loading="relationOptionsLoading"
+                :remote-method="searchRelationDataOptions"
+                placeholder="选择被关联表数据或手动输入"
+              >
+                <el-option v-for="option in relationSelectOptions" :key="option.value" :label="option.label" :value="option.value" />
+              </el-select>
+              <el-select
+                v-else
+                v-model="selectedQuery.defaultRaw"
+                style="width: 100%"
+                filterable remote allow-create default-first-option clearable
+                :loading="relationOptionsLoading"
+                :remote-method="searchRelationDataOptions"
+                placeholder="选择被关联表数据或手动输入"
+              >
+                <el-option v-for="option in relationSelectOptions" :key="option.value" :label="option.label" :value="option.value" />
+              </el-select>
+            </el-form-item>
             <el-form-item v-else-if="selectedQuery.field.fieldType !== 'ENUM'" :label="selectedQuery.queryOperator === 'IN' ? '默认多值' : '默认值'">
               <el-input v-model="selectedQuery.defaultRaw" :placeholder="selectedQuery.queryOperator === 'IN' ? '多值用逗号分隔' : '留空不预设'" />
             </el-form-item>
@@ -295,7 +319,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import draggable from 'vuedraggable'
-import { tableApi, layoutApi, dictApi, QUERY_OPS, opsForType } from '@/api/meta'
+import { tableApi, layoutApi, dictApi, dataApi, QUERY_OPS, opsForType } from '@/api/meta'
 import ButtonConfigPanel from '@/components/button/ButtonConfigPanel.vue'
 import DesignerWorkspace from '@/components/designer/DesignerWorkspace.vue'
 import { isTimeQueryDefault, type TimeUnit } from '@/components/dynamic/timeQueryDefaults'
@@ -317,6 +341,10 @@ const selectedQuery = ref<any>(null)
 const selectedColumn = ref<any>(null)
 const dictionaryItems = ref<any[]>([])
 const relationFields = ref<any[]>([])
+const relationDataOptions = ref<any[]>([])
+const relationOptionsLoading = ref(false)
+let relationOptionsRequestId = 0
+let relationOptionsTimer: ReturnType<typeof setTimeout> | undefined
 const buttonPanelRef = ref<any>(null)
 const sortField = ref('update_time')
 const sortDir = ref('DESC')
@@ -334,6 +362,22 @@ const keywordCandidates = computed(() =>
   textFields.value.filter(field => !layout.value.keywordFields.includes(field.fieldCode)))
 const columnCandidates = computed(() =>
   selectableFields.value.filter(field => !columnItems.value.some(item => item.fieldCode === field.fieldCode)))
+const relationSelectOptions = computed(() => {
+  const query = selectedQuery.value
+  if (query?.field?.fieldType !== 'RELATION') return []
+  const selectedValues = query.queryOperator === 'IN'
+    ? query.defaultRelationValues
+    : query.defaultRaw == null || query.defaultRaw === '' ? [] : [query.defaultRaw]
+  const options = new Map<string, { value: string; label: string }>()
+  for (const option of relationDataOptions.value) {
+    options.set(option.value, option)
+  }
+  for (const value of selectedValues) {
+    const normalized = String(value)
+    if (normalized && !options.has(normalized)) options.set(normalized, { value: normalized, label: normalized })
+  }
+  return [...options.values()]
+})
 
 const TIME_UNIT_OPTIONS: Array<{ value: TimeUnit; label: string }> = [
   { value: 'DAY', label: '天' },
@@ -364,6 +408,56 @@ function timePresetOptions(operator: string) {
 
 function selectedRelationField(query: any) {
   return relationFields.value.find(field => field.fieldCode === query?.relationFieldCode)
+}
+
+function relationOptionConditions(field: any, keyword: string) {
+  const value = String(keyword || '').trim()
+  if (!value) return []
+  const textLike = ['TEXT', 'TEXTAREA', 'SERIAL', 'ENUM', 'RELATION'].includes(field.fieldType)
+  if (!textLike && field.fieldType === 'NUMBER' && !/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(value)) return null
+  return [{ fieldCode: field.fieldCode, op: textLike ? 'LIKE' : 'EQ', value }]
+}
+
+async function loadRelationDataOptions(keyword = '') {
+  const query = selectedQuery.value
+  const field = selectedRelationField(query)
+  const targetCode = query?.field?.relation?.targetTableCode
+  if (!field || !targetCode) {
+    relationOptionsRequestId += 1
+    relationDataOptions.value = []
+    relationOptionsLoading.value = false
+    return
+  }
+  const conditions = relationOptionConditions(field, keyword)
+  if (!conditions) {
+    relationOptionsRequestId += 1
+    relationOptionsLoading.value = false
+    return
+  }
+  const requestId = ++relationOptionsRequestId
+  relationOptionsLoading.value = true
+  try {
+    const result = await dataApi.query(targetCode, { conditions, page: 1, size: 50 })
+    if (requestId !== relationOptionsRequestId || selectedQuery.value !== query) return
+    const values = new Set<string>()
+    relationDataOptions.value = (result.records || []).flatMap((record: any) => {
+      const value = record[field.fieldCode]
+      if (value == null || value === '') return []
+      const normalized = String(value)
+      if (values.has(normalized)) return []
+      values.add(normalized)
+      return [{ value: normalized, label: normalized }]
+    })
+  } catch {
+    if (requestId === relationOptionsRequestId && selectedQuery.value === query) relationDataOptions.value = []
+  } finally {
+    if (requestId === relationOptionsRequestId) relationOptionsLoading.value = false
+  }
+}
+
+function searchRelationDataOptions(keyword: string) {
+  clearTimeout(relationOptionsTimer)
+  relationOptionsTimer = setTimeout(() => { void loadRelationDataOptions(keyword) }, 250)
 }
 
 function relationOperatorOptions(fieldType: string) {
@@ -436,6 +530,7 @@ function normalizeLoadedQuery(item: any) {
     defaultRaw: '',
     defaultRange: ['', ''],
     defaultDictValues: [],
+    defaultRelationValues: [],
     defaultPreset: '',
     defaultAmount: 1,
     defaultUnit: 'DAY'
@@ -462,6 +557,7 @@ function normalizeLoadedQuery(item: any) {
       } else {
         query.defaultRaw = parsed.map(String).join(',')
         if (item.field?.fieldType === 'ENUM') query.defaultDictValues = parsed.map(String)
+        if (item.field?.fieldType === 'RELATION') query.defaultRelationValues = parsed.map(String)
       }
     } else {
       query.defaultRaw = String(parsed)
@@ -480,7 +576,7 @@ function buildQueryItem(field: any) {
     queryOperator: opsForType(field.fieldType)[0] || 'EQ',
     relationFieldCode: field.fieldType === 'RELATION'
       ? field.relation?.displayFieldCodes?.[0] || field.relation?.targetFieldCode || '' : null,
-    defaultRaw: '', defaultRange: ['', ''], defaultDictValues: [],
+    defaultRaw: '', defaultRange: ['', ''], defaultDictValues: [], defaultRelationValues: [],
     defaultPreset: '', defaultAmount: 1, defaultUnit: 'DAY'
   }
 }
@@ -574,6 +670,9 @@ function queryDefaultSummary(item: any) {
     return item.defaultRange[0] || item.defaultRange[1]
       ? `${item.defaultRange[0] || '…'} ~ ${item.defaultRange[1] || '…'}` : '未设置'
   }
+  if (item.field.fieldType === 'RELATION' && item.queryOperator === 'IN') {
+    return item.defaultRelationValues.length ? item.defaultRelationValues.join(', ') : '未设置'
+  }
   return item.defaultRaw === '' || item.defaultRaw == null ? '未设置' : String(item.defaultRaw)
 }
 
@@ -599,7 +698,9 @@ function queryDefaultValue(q: any): string | null {
   if (q.queryOperator === 'IN') {
     const arr = q.field.fieldType === 'ENUM'
       ? q.defaultDictValues.filter(Boolean)
-      : String(q.defaultRaw || '').split(/[,，]/).map(s => s.trim()).filter(Boolean)
+      : q.field.fieldType === 'RELATION'
+        ? q.defaultRelationValues.filter(Boolean)
+        : String(q.defaultRaw || '').split(/[,，]/).map(s => s.trim()).filter(Boolean)
     return arr.length ? JSON.stringify(arr) : null
   }
   if (['IS_NULL', 'IS_NOT_NULL'].includes(q.queryOperator)) return null
@@ -694,11 +795,19 @@ async function removeList() {
 }
 
 watch(selectedQuery, async (query, _previous, onCleanup) => {
+  relationOptionsRequestId += 1
+  clearTimeout(relationOptionsTimer)
+  relationOptionsLoading.value = false
   dictionaryItems.value = []
   relationFields.value = []
+  relationDataOptions.value = []
   if (!query) return
   let active = true
-  onCleanup(() => { active = false })
+  onCleanup(() => {
+    active = false
+    relationOptionsRequestId += 1
+    clearTimeout(relationOptionsTimer)
+  })
   if (query.field.fieldType === 'ENUM') {
     const dictCode = parseFieldConfig(query.field).dictCode
     if (!dictCode) return
@@ -717,6 +826,7 @@ watch(selectedQuery, async (query, _previous, onCleanup) => {
         relationFields.value = (detail.fields || []).map((item: any) => item.field)
           .filter((field: any) => field.fieldCode !== 'is_deleted')
         ensureRelationOperator(query)
+        void loadRelationDataOptions()
       }
     } catch {
       if (active) relationFields.value = []
@@ -724,13 +834,32 @@ watch(selectedQuery, async (query, _previous, onCleanup) => {
   }
 })
 
-watch(() => selectedQuery.value?.relationFieldCode, () => ensureRelationOperator(selectedQuery.value))
-
-watch(() => selectedQuery.value?.queryOperator, operator => {
+watch(() => selectedQuery.value?.relationFieldCode, () => {
   const query = selectedQuery.value
-  if (!query || !isTimeQueryField(query) || !['BETWEEN', 'EQ'].includes(operator)) return
-  if (!timePresetOptions(operator).some(option => option.value === query.defaultPreset)) query.defaultPreset = ''
+  relationOptionsRequestId += 1
+  relationOptionsLoading.value = false
+  clearTimeout(relationOptionsTimer)
+  relationDataOptions.value = []
+  ensureRelationOperator(query)
+  if (selectedRelationField(query)) void loadRelationDataOptions()
 })
+
+watch(
+  () => ({ query: selectedQuery.value, operator: selectedQuery.value?.queryOperator }),
+  ({ query, operator }, { query: previousQuery, operator: previousOperator }) => {
+    if (query?.field?.fieldType === 'RELATION' && query === previousQuery) {
+      if (operator === 'IN' && previousOperator !== 'IN') {
+        if (query.defaultRaw !== query.defaultRelationValues.join(',')) {
+          query.defaultRelationValues = String(query.defaultRaw || '').split(/[,，]/).map(value => value.trim()).filter(Boolean)
+        }
+      } else if (operator !== 'IN' && previousOperator === 'IN') {
+        query.defaultRaw = query.defaultRelationValues.join(',')
+      }
+    }
+    if (!query || !isTimeQueryField(query) || !['BETWEEN', 'EQ'].includes(operator)) return
+    if (!timePresetOptions(operator).some(option => option.value === query.defaultPreset)) query.defaultPreset = ''
+  }
+)
 
 function parseFieldConfig(field: any) {
   try { return JSON.parse(field.config || '{}') } catch { return {} }
