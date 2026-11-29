@@ -161,7 +161,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, watch } from 'vue'
 import DynamicField from './DynamicField.vue'
 import FileValue from './FileValue.vue'
 import RelationSelect from './RelationSelect.vue'
@@ -192,6 +192,9 @@ const loading = ref(false)
 const selection = ref<any[]>([])
 const keyword = ref('')
 const expanded = ref(false)
+watch(() => props.layout.defaultSearchExpanded, value => {
+  expanded.value = value === true
+}, { immediate: true })
 const queryValues = reactive<Record<string, any>>({})
 const hiddenConditions = ref<QueryCondition[]>([])
 const sorts = ref<any[]>([])

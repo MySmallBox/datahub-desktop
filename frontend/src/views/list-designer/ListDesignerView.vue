@@ -270,7 +270,7 @@
 
     <el-card class="pane settings-pane">
       <template #header>基础设置</template>
-      <el-form :inline="true" label-width="90px" class="settings-form">
+      <el-form :inline="true" label-width="120px" class="settings-form">
         <el-form-item label="每页条数">
           <el-select v-model="layout.pageSize" style="width: 140px">
             <el-option :value="10" label="10 条" />
@@ -292,6 +292,9 @@
             <el-option value="ASC" label="升序" />
             <el-option value="DESC" label="降序" />
           </el-select>
+        </el-form-item>
+        <el-form-item label="默认展开搜索栏">
+          <el-switch v-model="layout.defaultSearchExpanded" size="small" />
         </el-form-item>
       </el-form>
 
@@ -359,7 +362,7 @@ const allFields = ref<any[]>([])
 const sysFields = ref<any[]>([])
 const fieldGroups = ref<any[]>([])
 const expandedColumnGroups = ref<Set<string>>(new Set())
-const layout = ref<any>({ pageSize: 10, keywordFields: [] })
+const layout = ref<any>({ pageSize: 10, keywordFields: [], defaultSearchExpanded: false })
 const columnItems = ref<any[]>([])
 const queryItems = ref<any[]>([])
 const selectedQuery = ref<any>(null)
@@ -588,7 +591,7 @@ async function load() {
     fieldGroups.value.push(...relatedGroups)
     expandedColumnGroups.value = new Set([detail.table.tableCode])
     const l = await layoutApi.getList(code.value, currentList.value)
-    layout.value = { ...l, keywordFields: l.keywordFields || [] }
+    layout.value = { ...l, keywordFields: l.keywordFields || [], defaultSearchExpanded: l.defaultSearchExpanded === true }
     columnItems.value = [...l.items].sort((a: any, b: any) => a.sortNo - b.sortNo)
       .map((item: any) => ({ ...item, columnKey: columnKey(item) }))
     queryItems.value = l.items.filter((i: any) => i.isQuery && isSearchableField(i.field))
@@ -828,6 +831,7 @@ async function save() {
       listName: layout.value.listName,
       pageSize: layout.value.pageSize,
       keywordFields: layout.value.keywordFields,
+      defaultSearchExpanded: layout.value.defaultSearchExpanded === true,
       defaultSort: [{ fieldCode: sortField.value, dir: sortDir.value }],
       items
     }, currentList.value)

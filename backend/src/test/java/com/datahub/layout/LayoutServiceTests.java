@@ -208,6 +208,24 @@ class LayoutServiceTests {
     }
 
     @Test
+    void defaultSearchExpandedDefaultsToFalseAndCanBeDisabled() {
+        createMultiListTable("LSSEARCHDEFAULT", "搜索栏默认状态测试", "name");
+        try {
+            assertEquals(false, layoutService.getList("LSSEARCHDEFAULT", "DEFAULT").get("defaultSearchExpanded"));
+            layoutService.saveList("LSSEARCHDEFAULT", "DEFAULT", Map.of(
+                    "defaultSearchExpanded", true,
+                    "items", List.of()));
+            assertEquals(true, layoutService.getList("LSSEARCHDEFAULT", "DEFAULT").get("defaultSearchExpanded"));
+            layoutService.saveList("LSSEARCHDEFAULT", "DEFAULT", Map.of(
+                    "defaultSearchExpanded", false,
+                    "items", List.of()));
+            assertEquals(false, layoutService.getList("LSSEARCHDEFAULT", "DEFAULT").get("defaultSearchExpanded"));
+        } finally {
+            tableService.delete("LSSEARCHDEFAULT", true);
+        }
+    }
+
+    @Test
     void saveFormListDetailRoundTrip() {
         layoutService.saveForm("LAYTEST", "DEFAULT", Map.of(
                 "columns", 3,
@@ -224,6 +242,7 @@ class LayoutServiceTests {
         layoutService.saveList("LAYTEST", "DEFAULT", Map.of(
                 "pageSize", 50,
                 "keywordFields", List.of("name"),
+                "defaultSearchExpanded", true,
                 "defaultSort", List.of(Map.of("fieldCode", "name", "dir", "ASC")),
                 "items", List.of(
                         Map.of("fieldCode", "name", "visible", true, "isQuery", true, "queryOperator", "LIKE"),
@@ -232,6 +251,7 @@ class LayoutServiceTests {
         Map<String, Object> list = layoutService.getList("LAYTEST", "DEFAULT");
         assertEquals(50, list.get("pageSize"));
         assertEquals(List.of("name"), list.get("keywordFields"));
+        assertEquals(true, list.get("defaultSearchExpanded"));
         assertEquals(List.of(Map.of("fieldCode", "name", "dir", "ASC")), list.get("defaultSort"));
         List<?> listItems = (List<?>) list.get("items");
         assertEquals(2, listItems.size(), "未配置的列不应自动补回");
@@ -413,6 +433,7 @@ class LayoutServiceTests {
             layoutService.saveList("LSMULTI", "DEFAULT", Map.of("columns", 2,
                     "pageSize", 50,
                     "keywordFields", List.of("name"),
+                    "defaultSearchExpanded", true,
                     "defaultSort", List.of(Map.of("fieldCode", "name", "dir", "ASC")),
                     "items", List.of(Map.of("fieldCode", "name", "visible", true, "isQuery", true))));
             layoutService.createList("LSMULTI", "compact", "精简列表", "DEFAULT");
@@ -421,6 +442,7 @@ class LayoutServiceTests {
             assertEquals("compact", cloned.get("listCode"));
             assertEquals(50, cloned.get("pageSize"));
             assertEquals(List.of("name"), cloned.get("keywordFields"));
+            assertEquals(true, cloned.get("defaultSearchExpanded"));
             assertEquals(1, ((List<?>) cloned.get("items")).size());
             assertEquals(1, ((List<?>) ((Map<?, ?>) cloned.get("buttonConfig")).get("top")).size());
             buttonService.saveAll("LSMULTI", "compact", List.of());
@@ -437,6 +459,8 @@ class LayoutServiceTests {
                     .map(item -> (Map<?, ?>) item)
                     .anyMatch(item -> Boolean.TRUE.equals(item.get("visible"))));
             assertEquals("紧凑列表", layoutService.getList("LSMULTI", "compact").get("listName"));
+            assertEquals(false, layoutService.getList("LSMULTI", "compact").get("defaultSearchExpanded"));
+            assertEquals(true, layoutService.getList("LSMULTI", "DEFAULT").get("defaultSearchExpanded"));
             assertThrows(BizException.class, () -> layoutService.createList("LSMULTI", "compact", "重复", "DEFAULT"));
             assertThrows(BizException.class, () -> layoutService.createList("LSMULTI", "Invalid", "无效", "DEFAULT"));
             assertThrows(BizException.class, () -> layoutService.deleteList("LSMULTI", "DEFAULT"));

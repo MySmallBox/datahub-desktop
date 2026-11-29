@@ -12,6 +12,7 @@ public class SysListLayout {
     public String listCode;
     public String listName;
     public Integer pageSize;
+    public Integer defaultSearchExpanded;
     public String defaultSort;
     public String keywordFields;
     public String createTime;

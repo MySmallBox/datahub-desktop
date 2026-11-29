@@ -136,8 +136,51 @@ class MultiListMigrationTests {
             case 5 -> "table_relation.sql";
             case 6 -> "multi_detail.sql";
             case 7 -> "multi_list.sql";
-            default -> "detail_structure.sql";
+            case 8 -> "detail_structure.sql";
+            case 9 -> "remove_legacy_layout_fields.sql";
+            case 10 -> "default_page_size_10.sql";
+            case 11 -> "excel_templates.sql";
+            case 12 -> "button_detail_layout.sql";
+            case 13 -> "saved_filters.sql";
+            case 14 -> "button_excel_template.sql";
+            case 15 -> "list_relation_search.sql";
+            case 16 -> "list_relation_columns.sql";
+            default -> throw new IllegalArgumentException("未知迁移版本: " + version);
         };
+    }
+
+    @Test
+    void defaultSearchExpandedMigrationKeepsExistingListsCollapsed() throws Exception {
+        try (Connection connection = DriverManager.getConnection("jdbc:sqlite::memory:");
+             Statement statement = connection.createStatement()) {
+            for (int version = 1; version <= 16; version++) {
+                ScriptUtils.executeSqlScript(connection,
+                        new ClassPathResource("db/migration/V" + version + "__" + migrationName(version)));
+            }
+            statement.executeUpdate("INSERT INTO sys_data_table "
+                    + "(id, table_name, table_code, physical_name, create_time, update_time) "
+                    + "VALUES ('t1', '迁移测试', 'MIGRATE', 'data_migrate', 'now', 'now')");
+            statement.executeUpdate("INSERT INTO sys_list_layout "
+                    + "(id, table_id, list_code, list_name, page_size, create_time, update_time) "
+                    + "VALUES ('l1', 't1', 'DEFAULT', '默认列表', 10, 'now', 'now')");
+
+            ScriptUtils.executeSqlScript(connection,
+                    new ClassPathResource("db/migration/V17__default_search_expanded.sql"));
+
+            try (ResultSet result = statement.executeQuery(
+                    "SELECT default_search_expanded FROM sys_list_layout WHERE id='l1'")) {
+                assertTrue(result.next());
+                assertEquals(0, result.getInt(1));
+            }
+            statement.executeUpdate("INSERT INTO sys_list_layout "
+                    + "(id, table_id, list_code, list_name, page_size, create_time, update_time) "
+                    + "VALUES ('l2', 't1', 'compact', '精简列表', 10, 'now', 'now')");
+            try (ResultSet result = statement.executeQuery(
+                    "SELECT default_search_expanded FROM sys_list_layout WHERE id='l2'")) {
+                assertTrue(result.next());
+                assertEquals(0, result.getInt(1));
+            }
+        }
     }
 
     @Test
