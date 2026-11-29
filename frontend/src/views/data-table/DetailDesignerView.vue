@@ -739,7 +739,6 @@ onMounted(load)
 .field-tree-count { flex: none; margin-left: auto; padding: 1px 5px; border-radius: 8px; background: #e9eef5; color: #606266; font-size: 10px; }
 .field-tree-children { min-height: 34px; margin: 2px 6px 6px 15px; padding-left: 9px; border-left: 1px solid #dcdfe6; }
 .field-tree-children.empty { display: flex; align-items: center; justify-content: center; min-height: 52px; border: 1px dashed #dcdfe6; border-radius: 5px; }
-.field-tree-children.empty::after { content: '拖回此处移除字段'; color: #a8abb2; font-size: 11px; }
 .field-tree-item { display: flex; align-items: center; gap: 5px; margin: 4px 0; padding: 6px; border: 1px dashed #dcdfe6; border-radius: 5px; background: #fff; font-size: 12px; cursor: grab; }
 .field-tree-item .el-tag { flex: none; }
 .field-tree-item small { max-width: 38%; overflow: hidden; color: #909399; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }

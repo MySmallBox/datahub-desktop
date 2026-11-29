@@ -2,7 +2,7 @@
   <div v-loading="loading">
     <div class="panel-bar">
       <span class="panel-title">按钮配置</span>
-      <span class="panel-hint">从左侧拖入中间启用；拖回左侧移除；点击已启用按钮在右侧配置样式、颜色和条件</span>
+      <span class="panel-hint">从左侧拖入中间启用；点击已启用按钮在右侧配置样式、颜色和条件</span>
       <div class="panel-actions">
         <el-button v-if="!props.hideCustom" size="small" type="primary" plain @click="openCustom">新建自定义按钮</el-button>
         <el-button v-if="!hideSave" size="small" type="primary" :loading="saving" @click="save">保存按钮配置</el-button>
@@ -12,7 +12,7 @@
     <DesignerWorkspace>
       <template #left>
         <el-card class="pane button-palette-pane">
-          <template #header>待选按钮（{{ btnTab === 'TOP' ? '列表头' : '列表行' }}，拖回此处移除）</template>
+          <template #header>待选按钮（{{ btnTab === 'TOP' ? '列表头' : '列表行' }}）</template>
           <draggable v-if="btnTab === 'TOP'" :list="paletteTop"
                      :group="{ name: 'btnpanel-top', pull: 'clone', put: true }" :clone="cloneTopItem"
                      item-key="uid" class="button-palette">

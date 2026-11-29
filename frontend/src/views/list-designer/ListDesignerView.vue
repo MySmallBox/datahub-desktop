@@ -1045,7 +1045,6 @@ watch(() => route.query.list, value => {
 .column-tree-count { flex: none; margin-left: auto; padding: 1px 5px; border-radius: 8px; background: #e9eef5; color: #606266; font-size: 10px; }
 .column-tree-children { min-height: 34px; margin: 2px 6px 6px 15px; padding-left: 9px; border-left: 1px solid #dcdfe6; }
 .column-tree-children.empty { display: flex; align-items: center; justify-content: center; min-height: 52px; border: 1px dashed #dcdfe6; border-radius: 5px; }
-.column-tree-children.empty::after { content: '拖回此处移除列'; color: #a8abb2; font-size: 11px; }
 .column-candidate { display: flex; align-items: center; gap: 5px; margin: 4px 0; padding: 6px; border: 1px dashed #dcdfe6; border-radius: 5px; background: #fff; font-size: 12px; cursor: pointer; }
 .column-candidate .el-icon { flex: none; color: #909399; font-size: 12px; }
 .column-candidate small { max-width: 45%; overflow: hidden; color: #909399; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }

@@ -23,7 +23,7 @@
         <el-card class="pane">
           <template #header>
             <div class="pane-heading">
-              <span>可用字段（拖回此处移除）</span>
+              <span>可用字段</span>
               <el-input v-model="keyword" size="small" clearable placeholder="搜索字段" style="width: 130px" />
             </div>
           </template>

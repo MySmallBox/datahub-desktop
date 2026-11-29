@@ -30,7 +30,7 @@
     <DesignerWorkspace>
       <template #left>
         <el-card class="pane">
-          <template #header>可用字段（点击添加，拖回此处移除）</template>
+          <template #header>可用字段（点击添加）</template>
           <div class="field-dropzone">
             <draggable :list="availableFields" :group="{ name: 'formfields', pull: 'clone', put: true }"
                        :clone="cloneField" item-key="fieldCode" class="field-palette"
@@ -44,7 +44,7 @@
               </template>
             </draggable>
             <el-empty v-if="!availableFields.length" class="field-palette-empty"
-                      description="全部字段已加入，可拖回此处移除" :image-size="50" />
+                      description="全部字段已加入" :image-size="50" />
           </div>
         </el-card>
       </template>
