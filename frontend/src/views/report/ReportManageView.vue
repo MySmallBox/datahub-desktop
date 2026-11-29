@@ -3,7 +3,7 @@
     <el-card>
       <template #header>
         <div class="card-header">
-          <span>统计报表（可视化配置，无需 SQL）</span>
+          <span>统计报表</span>
           <el-button type="primary" size="small" @click="openReport()">
             <el-icon><Plus /></el-icon>&nbsp;新增报表
           </el-button>
