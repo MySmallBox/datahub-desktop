@@ -281,7 +281,7 @@ public class LayoutService {
                 item.querySortNo = sourceItem.querySortNo;
                 item.queryWidth = sourceItem.queryWidth;
                 item.defaultQueryValue = sourceItem.defaultQueryValue;
-                item.displayFieldCode = sourceItem.displayFieldCode;
+                item.relationFieldCode = sourceItem.relationFieldCode;
                 listItemMapper.insert(item);
             }
         }
@@ -353,7 +353,7 @@ public class LayoutService {
             m.put("querySortNo", item != null ? item.querySortNo : querySort);
             m.put("queryWidth", item == null ? null : item.queryWidth);
             m.put("defaultQueryValue", item == null ? null : item.defaultQueryValue);
-            m.put("displayFieldCode", item == null ? null : item.displayFieldCode);
+            m.put("relationFieldCode", item == null ? null : item.relationFieldCode);
             items.add(m);
             sort += 10;
             querySort += 10;
@@ -377,10 +377,23 @@ public class LayoutService {
         if (type.isNumeric() || type.isDateLike()) {
             return "EQ";
         }
-        if (type == FieldType.ENUM || type == FieldType.RELATION) {
+        if (type == FieldType.RELATION) {
+            return "LIKE";
+        }
+        if (type == FieldType.ENUM) {
             return "EQ";
         }
         return "LIKE";
+    }
+
+    private Set<String> relationSearchOperators(FieldType type) {
+        if (type.isTextLike()) {
+            return Set.of("EQ", "NE", "LIKE", "IN", "IS_NULL", "IS_NOT_NULL");
+        }
+        if (type.isNumeric() || type.isDateLike()) {
+            return Set.of("EQ", "NE", "IN", "IS_NULL", "IS_NOT_NULL");
+        }
+        return Set.of("IS_NULL", "IS_NOT_NULL");
     }
 
     @Transactional
@@ -436,7 +449,26 @@ public class LayoutService {
             item.queryWidth = m.get("queryWidth") instanceof Number n ? n.intValue() : null;
             Object dqv = m.get("defaultQueryValue");
             item.defaultQueryValue = dqv == null ? null : (dqv instanceof String s ? s : JsonUtil.toJson(dqv));
-            item.displayFieldCode = (String) m.get("displayFieldCode");
+            String relationFieldCode = m.get("relationFieldCode") instanceof String code ? code.trim() : null;
+            if (FieldType.of(f.fieldType) == FieldType.RELATION && boolInt(m.get("isQuery"), false) == 1) {
+                Map<String, Object> relation = tableService.relationDetail(f.id);
+                String targetTableCode = relation == null ? null : (String) relation.get("targetTableCode");
+                if (targetTableCode == null || relationFieldCode == null || relationFieldCode.isBlank()) {
+                    throw BizException.badRequest("关联搜索项必须选择被关联字段: " + f.fieldCode);
+                }
+                SysDataTable targetTable = tableService.requireTable(targetTableCode);
+                SysDataField searchField = tableService.requireField(targetTable.id, relationFieldCode);
+                if ("is_deleted".equals(searchField.fieldCode)) {
+                    throw BizException.badRequest("关联搜索字段不能为删除标记: " + f.fieldCode);
+                }
+                String operator = item.queryOperator == null ? defaultOperator(f) : item.queryOperator.toUpperCase();
+                if (!relationSearchOperators(FieldType.of(searchField.fieldType)).contains(operator)) {
+                    throw BizException.badRequest("关联字段 " + searchField.fieldCode + " 不支持操作符 " + operator);
+                }
+                item.relationFieldCode = relationFieldCode;
+            } else if (relationFieldCode != null && !relationFieldCode.isBlank()) {
+                throw BizException.badRequest("仅关联字段可配置关联搜索字段: " + f.fieldCode);
+            }
             listItemMapper.insert(item);
             sort += 10;
         }

@@ -332,13 +332,14 @@ public class BuiltinTemplateService {
                         "disabled", 0, "placeholder", null, "default_value", null,
                         "validation_message", null, "scene_config", null, "linkage_config", null)));
                 boolean query = sort <= 40 && !"IMAGE".equals(spec.type()) && !"FILE".equals(spec.type());
+                String relationFieldCode = spec.relation() == null ? null : spec.relation().displayFields().get(0);
                 rows("sys_list_layout_item").add(baseRow("list-item-" + tableCode.toLowerCase() + "-" + spec.code(), values(
                         "layout_id", listId, "field_id", fieldId, "sort_no", sort, "width", null,
                         "align", "left", "fixed", null, "sortable", 1, "visible", 1, "is_query", query ? 1 : 0,
-                        "query_operator", "RELATION".equals(spec.type()) || "ENUM".equals(spec.type()) ? "EQ"
+                        "query_operator", "RELATION".equals(spec.type()) ? "LIKE" : "ENUM".equals(spec.type()) ? "EQ"
                                 : "TEXT".equals(spec.type()) || "TEXTAREA".equals(spec.type()) ? "LIKE" : "EQ",
                         "query_sort_no", sort, "query_width", null, "default_query_value", null,
-                        "display_field_code", null)));
+                        "relation_field_code", relationFieldCode)));
                 basicItems.add(Map.of("kind", "FIELD", "fieldCode", spec.code(), "span", 1));
                 sort += 10;
             }

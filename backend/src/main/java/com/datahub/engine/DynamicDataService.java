@@ -53,7 +53,7 @@ public class DynamicDataService {
                 if (f == null || "is_deleted".equals(c.fieldCode)) {
                     throw BizException.badRequest("非法查询字段: " + c.fieldCode);
                 }
-                appendCondition(where, params, f, c);
+                appendCondition(where, params, t, f, c);
             }
         }
         if (req.keyword != null && !req.keyword.isBlank()) {
@@ -110,18 +110,41 @@ public class DynamicDataService {
         return PageResult.of(records, total == null ? 0 : total, page, size);
     }
 
-    private void appendCondition(StringBuilder where, List<Object> params, SysDataField f, QueryRequest.Condition c) {
+    private void appendCondition(StringBuilder where, List<Object> params, SysDataTable sourceTable,
+                                 SysDataField f, QueryRequest.Condition c) {
         FieldType type = FieldType.of(f.fieldType);
+        FieldType valueType = type;
         String op = c.op == null ? "EQ" : c.op.toUpperCase();
-        Set<String> allowed = switch (type) {
-            case NUMBER, DATE, DATETIME, TIME -> Set.of("EQ", "NE", "GT", "GE", "LT", "LE", "BETWEEN", "IN", "IS_NULL", "IS_NOT_NULL");
-            case IMAGE, FILE -> Set.of("IS_NULL", "IS_NOT_NULL");
-            default -> Set.of("EQ", "NE", "LIKE", "IN", "IS_NULL", "IS_NOT_NULL");
-        };
+        Set<String> allowed = allowedOperators(type);
         if (!allowed.contains(op)) {
             throw BizException.badRequest("字段 " + f.fieldCode + " 不支持操作符 " + op);
         }
+        boolean relatedSearch = c.relationFieldCode != null && !c.relationFieldCode.isBlank();
+        if (relatedSearch && type != FieldType.RELATION) {
+            throw BizException.badRequest("仅关联字段支持按被关联字段查询: " + f.fieldCode);
+        }
         String col = SqlNames.quote(f.fieldCode);
+        if (relatedSearch) {
+            Map<String, Object> relation = tableService.relationDetail(f.id);
+            String targetTableCode = relation == null ? null : (String) relation.get("targetTableCode");
+            String targetFieldCode = relation == null ? null : (String) relation.get("targetFieldCode");
+            if (targetTableCode == null || targetFieldCode == null) {
+                throw BizException.conflict("关联配置不存在: " + f.fieldCode);
+            }
+            SysDataTable targetTable = tableService.requireTable(targetTableCode);
+            SysDataField searchField = tableService.requireField(targetTable.id, c.relationFieldCode.trim());
+            if ("is_deleted".equals(searchField.fieldCode)) {
+                throw BizException.badRequest("非法关联搜索字段: is_deleted");
+            }
+            where.append(" AND EXISTS (SELECT 1 FROM ").append(SqlNames.quote(targetTable.physicalName))
+                    .append(" rel WHERE rel.is_deleted=0 AND rel.").append(SqlNames.quote(targetFieldCode))
+                    .append('=').append(SqlNames.quote(sourceTable.physicalName)).append('.').append(col);
+            col = "rel." + SqlNames.quote(searchField.fieldCode);
+            valueType = FieldType.of(searchField.fieldType);
+            if (!allowedOperators(valueType).contains(op)) {
+                throw BizException.badRequest("关联字段 " + searchField.fieldCode + " 不支持操作符 " + op);
+            }
+        }
         switch (op) {
             case "IS_NULL" -> where.append(" AND ").append(col).append(" IS NULL");
             case "IS_NOT_NULL" -> where.append(" AND ").append(col).append(" IS NOT NULL");
@@ -131,8 +154,8 @@ public class DynamicDataService {
                     throw BizException.badRequest("BETWEEN 需要两个值: " + f.fieldCode);
                 }
                 where.append(" AND ").append(col).append(" BETWEEN ? AND ?");
-                params.add(normalizeConditionValue(type, range.get(0)));
-                params.add(normalizeConditionValue(type, range.get(1)));
+                params.add(normalizeConditionValue(valueType, range.get(0)));
+                params.add(normalizeConditionValue(valueType, range.get(1)));
             }
             case "IN" -> {
                 List<?> values = asList(c.value, f.fieldCode);
@@ -142,7 +165,7 @@ public class DynamicDataService {
                 where.append(" AND ").append(col).append(" IN (")
                         .append(String.join(",", Collections.nCopies(values.size(), "?"))).append(")");
                 for (Object v : values) {
-                    params.add(normalizeConditionValue(type, v));
+                    params.add(normalizeConditionValue(valueType, v));
                 }
             }
             case "LIKE" -> {
@@ -160,9 +183,18 @@ public class DynamicDataService {
                     default -> throw BizException.badRequest("非法操作符: " + op);
                 };
                 where.append(" AND ").append(col).append(' ').append(sqlOp).append(" ?");
-                params.add(normalizeConditionValue(type, c.value));
+                params.add(normalizeConditionValue(valueType, c.value));
             }
         }
+        if (relatedSearch) where.append(')');
+    }
+
+    private Set<String> allowedOperators(FieldType type) {
+        return switch (type) {
+            case NUMBER, DATE, DATETIME, TIME -> Set.of("EQ", "NE", "GT", "GE", "LT", "LE", "BETWEEN", "IN", "IS_NULL", "IS_NOT_NULL");
+            case IMAGE, FILE -> Set.of("IS_NULL", "IS_NOT_NULL");
+            default -> Set.of("EQ", "NE", "LIKE", "IN", "IS_NULL", "IS_NOT_NULL");
+        };
     }
 
     private List<?> asList(Object value, String fieldCode) {

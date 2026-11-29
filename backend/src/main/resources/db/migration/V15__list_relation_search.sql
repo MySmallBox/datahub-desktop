@@ -1,0 +1,1 @@
+ALTER TABLE sys_list_layout_item RENAME COLUMN display_field_code TO relation_field_code;

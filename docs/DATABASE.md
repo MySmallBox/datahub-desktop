@@ -131,8 +131,8 @@ CREATE TABLE sys_list_layout_item (
     query_operator      TEXT,                           -- 默认操作符
     query_sort_no       INTEGER NOT NULL DEFAULT 0,
     query_width         INTEGER,
-    default_query_value TEXT,                           -- JSON 值
-    display_field_code  TEXT,                           -- 关联字段显示的目标字段
+    default_query_value TEXT,                           -- 默认查询值（字符串/JSON 数组/时间预设对象）
+    relation_field_code TEXT,                           -- 关联搜索使用的被关联表字段
     UNIQUE (layout_id, field_id)
 );
 CREATE INDEX idx_list_item_layout ON sys_list_layout_item(layout_id);

@@ -270,6 +270,9 @@ export function opsForType(type: string): string[] {
   if (['IMAGE', 'FILE'].includes(type)) {
     return ['IS_NULL', 'IS_NOT_NULL']
   }
+  if (type === 'RELATION') {
+    return ['LIKE', 'EQ', 'NE', 'IN', 'IS_NULL', 'IS_NOT_NULL']
+  }
   return ['EQ', 'NE', 'LIKE', 'IN', 'IS_NULL', 'IS_NOT_NULL']
 }
 

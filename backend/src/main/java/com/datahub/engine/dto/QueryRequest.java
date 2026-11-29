@@ -14,6 +14,7 @@ public class QueryRequest {
         public String fieldCode;
         public String op;
         public Object value;
+        public String relationFieldCode;
     }
 
     public static class Sort {

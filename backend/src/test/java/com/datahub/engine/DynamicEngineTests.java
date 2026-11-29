@@ -285,6 +285,61 @@ class DynamicEngineTests {
     }
 
     @Test
+    void relationSearchUsesSelectedTargetField() {
+        String matching = createCustomer("RS001", "搜索客户");
+        String byCodeMatch = createCustomer("RS002", "其他客户");
+        dataService.create("CONTRACT", Map.of("customer_id", matching, "amount", 10, "sign_date", "2024-01-01"));
+        dataService.create("CONTRACT", Map.of("customer_id", byCodeMatch, "amount", 20, "sign_date", "2024-01-02"));
+        dataService.create("CONTRACT", Map.of("customer_id", createCustomer("RS003", "另一客户"),
+                "amount", 30, "sign_date", "2024-01-03"));
+
+        QueryRequest byName = new QueryRequest();
+        QueryRequest.Condition name = new QueryRequest.Condition();
+        name.fieldCode = "customer_id";
+        name.op = "LIKE";
+        name.value = "搜索";
+        name.relationFieldCode = "customer_name";
+        byName.conditions = List.of(name);
+        assertEquals(1, dataService.query("CONTRACT", byName).getTotal());
+
+        QueryRequest byCode = new QueryRequest();
+        QueryRequest.Condition code = new QueryRequest.Condition();
+        code.fieldCode = "customer_id";
+        code.op = "EQ";
+        code.value = "RS002";
+        code.relationFieldCode = "customer_code";
+        byCode.conditions = List.of(code);
+        assertEquals(1, dataService.query("CONTRACT", byCode).getTotal());
+
+        QueryRequest invalidSource = new QueryRequest();
+        QueryRequest.Condition invalid = new QueryRequest.Condition();
+        invalid.fieldCode = "amount";
+        invalid.op = "EQ";
+        invalid.value = 10;
+        invalid.relationFieldCode = "customer_name";
+        invalidSource.conditions = List.of(invalid);
+        assertThrows(BizException.class, () -> dataService.query("CONTRACT", invalidSource));
+
+        QueryRequest invalidOperator = new QueryRequest();
+        QueryRequest.Condition invalidOp = new QueryRequest.Condition();
+        invalidOp.fieldCode = "customer_id";
+        invalidOp.op = "GT";
+        invalidOp.value = "RS001";
+        invalidOp.relationFieldCode = "customer_code";
+        invalidOperator.conditions = List.of(invalidOp);
+        assertThrows(BizException.class, () -> dataService.query("CONTRACT", invalidOperator));
+
+        QueryRequest invalidTarget = new QueryRequest();
+        QueryRequest.Condition missing = new QueryRequest.Condition();
+        missing.fieldCode = "customer_id";
+        missing.op = "EQ";
+        missing.value = matching;
+        missing.relationFieldCode = "missing";
+        invalidTarget.conditions = List.of(missing);
+        assertThrows(BizException.class, () -> dataService.query("CONTRACT", invalidTarget));
+    }
+
+    @Test
     void recycleBinRestoreWithUniqueCheck() {
         String id = createCustomer("RB01", "回收站客户");
         dataService.delete("CUSTOMER", id);

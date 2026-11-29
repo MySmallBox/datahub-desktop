@@ -72,19 +72,68 @@
             <el-form-item label="字段编码">{{ selectedQuery.field.fieldCode }}</el-form-item>
             <el-form-item label="操作符">
               <el-select v-model="selectedQuery.queryOperator" style="width: 100%">
-                <el-option v-for="op in opsForType(selectedQuery.field.fieldType)" :key="op" :label="opLabel(op)" :value="op" />
+                <el-option v-for="op in queryOperatorOptions(selectedQuery)" :key="op" :label="opLabel(op)" :value="op" />
               </el-select>
             </el-form-item>
-            <template v-if="['IS_NULL', 'IS_NOT_NULL'].includes(selectedQuery.queryOperator)">
+            <el-form-item v-if="selectedQuery.field.fieldType === 'RELATION'" label="关联字段" required>
+              <el-select v-model="selectedQuery.relationFieldCode" style="width: 100%" placeholder="选择被关联表的搜索字段">
+                <el-option v-for="field in relationFields" :key="field.fieldCode"
+                           :label="`${field.fieldName}（${field.fieldCode}）`" :value="field.fieldCode" />
+              </el-select>
+            </el-form-item>
+            <template v-if="isTimeQueryField(selectedQuery) && ['BETWEEN', 'EQ'].includes(selectedQuery.queryOperator)">
+              <el-form-item label="默认条件">
+                <el-select v-model="selectedQuery.defaultPreset" style="width: 100%" placeholder="不预设">
+                  <el-option v-for="option in timePresetOptions(selectedQuery.queryOperator)" :key="option.value"
+                             :label="option.label" :value="option.value" />
+                </el-select>
+              </el-form-item>
+              <el-form-item v-if="selectedQuery.defaultPreset === 'RELATIVE'" label="时间偏移">
+                <el-input-number v-model="selectedQuery.defaultAmount" :min="1" :max="999" controls-position="right" style="width: 110px" />
+                <el-select v-model="selectedQuery.defaultUnit" style="width: 104px; margin-left: 8px">
+                  <el-option v-for="unit in TIME_UNIT_OPTIONS" :key="unit.value" :label="unit.label" :value="unit.value" />
+                </el-select>
+              </el-form-item>
+              <template v-if="selectedQuery.defaultPreset === 'FIXED'">
+                <el-form-item v-if="selectedQuery.queryOperator === 'BETWEEN'" label="默认起值">
+                  <el-input v-model="selectedQuery.defaultRange[0]" placeholder="留空不预设" />
+                </el-form-item>
+                <el-form-item v-if="selectedQuery.queryOperator === 'BETWEEN'" label="默认止值">
+                  <el-input v-model="selectedQuery.defaultRange[1]" placeholder="留空不预设" />
+                </el-form-item>
+                <el-form-item v-else label="默认值">
+                  <el-input v-model="selectedQuery.defaultRaw" placeholder="留空不预设" />
+                </el-form-item>
+              </template>
+              <el-alert v-else-if="!selectedQuery.defaultPreset" type="info" :closable="false" title="未设置默认条件" />
+            </template>
+            <template v-else-if="['IS_NULL', 'IS_NOT_NULL'].includes(selectedQuery.queryOperator)">
               <el-alert type="info" :closable="false" title="该操作符无需默认值" />
             </template>
             <template v-else-if="selectedQuery.queryOperator === 'BETWEEN'">
               <el-form-item label="默认起值"><el-input v-model="selectedQuery.defaultRange[0]" placeholder="留空不预设" /></el-form-item>
               <el-form-item label="默认止值"><el-input v-model="selectedQuery.defaultRange[1]" placeholder="留空不预设" /></el-form-item>
             </template>
-            <el-form-item v-else :label="selectedQuery.queryOperator === 'IN' ? '默认多值' : '默认值'">
+            <el-form-item v-else-if="selectedQuery.field.fieldType !== 'ENUM'" :label="selectedQuery.queryOperator === 'IN' ? '默认多值' : '默认值'">
               <el-input v-model="selectedQuery.defaultRaw" :placeholder="selectedQuery.queryOperator === 'IN' ? '多值用逗号分隔' : '留空不预设'" />
             </el-form-item>
+            <template v-if="selectedQuery.field.fieldType === 'ENUM'">
+              <el-divider content-position="left">可选字典值</el-divider>
+              <el-checkbox-group v-if="selectedQuery.queryOperator === 'IN'" v-model="selectedQuery.defaultDictValues" class="dict-options">
+                <el-checkbox v-for="item in dictionaryItems" :key="item.itemCode" :value="item.itemCode">
+                  {{ item.itemName }} <span class="dict-code">{{ item.itemCode }}</span>
+                  <el-tag v-if="item.status !== 1" size="small" type="info" style="margin-left: 6px">已禁用</el-tag>
+                </el-checkbox>
+              </el-checkbox-group>
+              <el-radio-group v-else v-model="selectedQuery.defaultRaw" class="dict-options">
+                <el-radio v-for="item in dictionaryItems" :key="item.itemCode" :value="item.itemCode">
+                  {{ item.itemName }} <span class="dict-code">{{ item.itemCode }}</span>
+                  <el-tag v-if="item.status !== 1" size="small" type="info" style="margin-left: 6px">已禁用</el-tag>
+                </el-radio>
+              </el-radio-group>
+              <el-button v-if="selectedQuery.queryOperator !== 'IN' && selectedQuery.defaultRaw" link type="primary" @click="selectedQuery.defaultRaw = ''">清除默认值</el-button>
+              <el-empty v-if="!dictionaryItems.length" description="该字段未绑定字典或暂无字典值" :image-size="40" />
+            </template>
           </el-form>
           <el-empty v-else description="点击画布中的搜索项" :image-size="46" />
         </el-card>
@@ -246,9 +295,10 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import draggable from 'vuedraggable'
-import { tableApi, layoutApi, QUERY_OPS, opsForType } from '@/api/meta'
+import { tableApi, layoutApi, dictApi, QUERY_OPS, opsForType } from '@/api/meta'
 import ButtonConfigPanel from '@/components/button/ButtonConfigPanel.vue'
 import DesignerWorkspace from '@/components/designer/DesignerWorkspace.vue'
+import { isTimeQueryDefault, type TimeUnit } from '@/components/dynamic/timeQueryDefaults'
 
 const route = useRoute()
 const router = useRouter()
@@ -265,6 +315,8 @@ const columnItems = ref<any[]>([])
 const queryItems = ref<any[]>([])
 const selectedQuery = ref<any>(null)
 const selectedColumn = ref<any>(null)
+const dictionaryItems = ref<any[]>([])
+const relationFields = ref<any[]>([])
 const buttonPanelRef = ref<any>(null)
 const sortField = ref('update_time')
 const sortDir = ref('DESC')
@@ -282,6 +334,58 @@ const keywordCandidates = computed(() =>
   textFields.value.filter(field => !layout.value.keywordFields.includes(field.fieldCode)))
 const columnCandidates = computed(() =>
   selectableFields.value.filter(field => !columnItems.value.some(item => item.fieldCode === field.fieldCode)))
+
+const TIME_UNIT_OPTIONS: Array<{ value: TimeUnit; label: string }> = [
+  { value: 'DAY', label: '天' },
+  { value: 'WEEK', label: '周' },
+  { value: 'MONTH', label: '月' },
+  { value: 'YEAR', label: '年' }
+]
+
+function isTimeQueryField(item: any) {
+  return ['DATE', 'DATETIME'].includes(item?.field?.fieldType)
+}
+
+function timePresetOptions(operator: string) {
+  const options = operator === 'BETWEEN'
+    ? [
+        { value: 'THIS_WEEK', label: '当周' },
+        { value: 'CURRENT_MONTH', label: '当月' },
+        { value: 'CURRENT_YEAR', label: '当年' }
+      ]
+    : [{ value: 'TODAY', label: '今天' }]
+  return [
+    { value: '', label: '不预设' },
+    ...options,
+    { value: 'RELATIVE', label: operator === 'BETWEEN' ? '最近 N 个时间单位' : 'N 个时间单位前' },
+    { value: 'FIXED', label: '固定值' }
+  ]
+}
+
+function selectedRelationField(query: any) {
+  return relationFields.value.find(field => field.fieldCode === query?.relationFieldCode)
+}
+
+function relationOperatorOptions(fieldType: string) {
+  const options = ['TEXT', 'TEXTAREA', 'SERIAL', 'ENUM', 'RELATION'].includes(fieldType)
+    ? ['LIKE', 'EQ', 'NE', 'IN', 'IS_NULL', 'IS_NOT_NULL']
+    : ['NUMBER', 'DATE', 'DATETIME', 'TIME'].includes(fieldType)
+      ? ['EQ', 'NE', 'IN', 'IS_NULL', 'IS_NOT_NULL']
+      : ['IS_NULL', 'IS_NOT_NULL']
+  return options.filter(op => QUERY_OPS.some(option => option.value === op))
+}
+
+function queryOperatorOptions(query: any) {
+  return query?.field?.fieldType === 'RELATION'
+    ? relationOperatorOptions(selectedRelationField(query)?.fieldType || 'RELATION')
+    : opsForType(query.field.fieldType)
+}
+
+function ensureRelationOperator(query: any) {
+  if (query?.field?.fieldType !== 'RELATION') return
+  const options = queryOperatorOptions(query)
+  if (!options.includes(query.queryOperator)) query.queryOperator = options[0]
+}
 
 function opLabel(op: string) {
   return QUERY_OPS.find(o => o.value === op)?.label || op
@@ -314,24 +418,7 @@ async function load() {
     columnItems.value = [...l.items].sort((a: any, b: any) => a.sortNo - b.sortNo)
     queryItems.value = l.items.filter((i: any) => i.isQuery)
       .sort((a: any, b: any) => a.querySortNo - b.querySortNo)
-      .map((i: any) => {
-        let range = ['', '']
-        let raw = ''
-        if (i.defaultQueryValue) {
-          try {
-            const parsed = JSON.parse(i.defaultQueryValue)
-            if (Array.isArray(parsed)) {
-              if (i.queryOperator === 'BETWEEN') range = [String(parsed[0] ?? ''), String(parsed[1] ?? '')]
-              else raw = parsed.join(',')
-            } else {
-              raw = String(parsed)
-            }
-          } catch {
-            raw = String(i.defaultQueryValue)
-          }
-        }
-        return { ...i, defaultRange: range, defaultRaw: raw }
-      })
+      .map(normalizeLoadedQuery)
     if (l.defaultSort?.length) {
       sortField.value = l.defaultSort[0].fieldCode
       sortDir.value = l.defaultSort[0].dir
@@ -343,11 +430,58 @@ async function load() {
   }
 }
 
+function normalizeLoadedQuery(item: any) {
+  const query: any = {
+    ...item,
+    defaultRaw: '',
+    defaultRange: ['', ''],
+    defaultDictValues: [],
+    defaultPreset: '',
+    defaultAmount: 1,
+    defaultUnit: 'DAY'
+  }
+  if (item.field?.fieldType === 'RELATION' && !item.relationFieldCode) {
+    query.relationFieldCode = item.relation?.displayFieldCodes?.[0] || item.relation?.targetFieldCode || ''
+  }
+  if (!item.defaultQueryValue) return query
+  try {
+    const parsed = JSON.parse(item.defaultQueryValue)
+    if (isTimeQueryDefault(parsed)) {
+      const supported = item.queryOperator === 'BETWEEN'
+        ? ['THIS_WEEK', 'CURRENT_MONTH', 'CURRENT_YEAR', 'RELATIVE'].includes(parsed.preset)
+        : item.queryOperator === 'EQ' && ['TODAY', 'RELATIVE'].includes(parsed.preset)
+      if (supported && isTimeQueryField(query)) {
+        query.defaultPreset = parsed.preset
+        query.defaultAmount = Number(parsed.amount) || 1
+        query.defaultUnit = TIME_UNIT_OPTIONS.some(unit => unit.value === parsed.unit) ? parsed.unit : 'DAY'
+      }
+    } else if (Array.isArray(parsed)) {
+      if (item.queryOperator === 'BETWEEN') {
+        query.defaultRange = [String(parsed[0] ?? ''), String(parsed[1] ?? '')]
+        if (isTimeQueryField(query)) query.defaultPreset = 'FIXED'
+      } else {
+        query.defaultRaw = parsed.map(String).join(',')
+        if (item.field?.fieldType === 'ENUM') query.defaultDictValues = parsed.map(String)
+      }
+    } else {
+      query.defaultRaw = String(parsed)
+      if (isTimeQueryField(query) && item.queryOperator === 'EQ') query.defaultPreset = 'FIXED'
+    }
+  } catch {
+    query.defaultRaw = String(item.defaultQueryValue)
+    if (isTimeQueryField(query) && item.queryOperator === 'EQ') query.defaultPreset = 'FIXED'
+  }
+  return query
+}
+
 function buildQueryItem(field: any) {
   return {
     fieldCode: field.fieldCode, field,
     queryOperator: opsForType(field.fieldType)[0] || 'EQ',
-    defaultRaw: '', defaultRange: ['', '']
+    relationFieldCode: field.fieldType === 'RELATION'
+      ? field.relation?.displayFieldCodes?.[0] || field.relation?.targetFieldCode || '' : null,
+    defaultRaw: '', defaultRange: ['', ''], defaultDictValues: [],
+    defaultPreset: '', defaultAmount: 1, defaultUnit: 'DAY'
   }
 }
 
@@ -380,8 +514,8 @@ function buildColumnItem(field: any) {
     queryOperator: null,
     querySortNo: columnItems.value.length * 10,
     queryWidth: null,
-    defaultQueryValue: null,
-    displayFieldCode: null
+    relationFieldCode: null,
+    defaultQueryValue: null
   }
 }
 
@@ -426,6 +560,16 @@ function onQueryRemoved(event: any) {
 
 function queryDefaultSummary(item: any) {
   if (['IS_NULL', 'IS_NOT_NULL'].includes(item.queryOperator)) return '无需值'
+  if (isTimeQueryField(item) && ['BETWEEN', 'EQ'].includes(item.queryOperator)) {
+    if (item.defaultPreset === 'RELATIVE') {
+      const unit = TIME_UNIT_OPTIONS.find(option => option.value === item.defaultUnit)?.label || '天'
+      return item.queryOperator === 'BETWEEN' ? `最近 ${item.defaultAmount} ${unit}` : `${item.defaultAmount} ${unit}前`
+    }
+    if (item.defaultPreset && item.defaultPreset !== 'FIXED') {
+      return timePresetOptions(item.queryOperator).find(option => option.value === item.defaultPreset)?.label || '未设置'
+    }
+    if (item.defaultPreset !== 'FIXED') return '未设置'
+  }
   if (item.queryOperator === 'BETWEEN') {
     return item.defaultRange[0] || item.defaultRange[1]
       ? `${item.defaultRange[0] || '…'} ~ ${item.defaultRange[1] || '…'}` : '未设置'
@@ -441,33 +585,61 @@ function removeKeyword(fieldCode: string) {
   layout.value.keywordFields = layout.value.keywordFields.filter((code: string) => code !== fieldCode)
 }
 
+function queryDefaultValue(q: any): string | null {
+  if (isTimeQueryField(q) && ['BETWEEN', 'EQ'].includes(q.queryOperator)
+    && q.defaultPreset && q.defaultPreset !== 'FIXED') {
+    return JSON.stringify(q.defaultPreset === 'RELATIVE'
+      ? { preset: 'RELATIVE', amount: q.defaultAmount || 1, unit: q.defaultUnit || 'DAY' }
+      : { preset: q.defaultPreset })
+  }
+  if (q.queryOperator === 'BETWEEN') {
+    return (q.defaultRange[0] || q.defaultRange[1])
+      ? JSON.stringify([q.defaultRange[0] || '', q.defaultRange[1] || '']) : null
+  }
+  if (q.queryOperator === 'IN') {
+    const arr = q.field.fieldType === 'ENUM'
+      ? q.defaultDictValues.filter(Boolean)
+      : String(q.defaultRaw || '').split(/[,，]/).map(s => s.trim()).filter(Boolean)
+    return arr.length ? JSON.stringify(arr) : null
+  }
+  if (['IS_NULL', 'IS_NOT_NULL'].includes(q.queryOperator)) return null
+  return q.defaultRaw === '' ? null : q.defaultRaw
+}
+
+function queryConfig(q: any, queryIndex: number) {
+  return {
+    isQuery: true,
+    queryOperator: q.queryOperator,
+    querySortNo: queryIndex * 10,
+    queryWidth: null,
+    relationFieldCode: q.field.fieldType === 'RELATION' ? q.relationFieldCode || null : null,
+    defaultQueryValue: queryDefaultValue(q)
+  }
+}
+
 async function save() {
   saving.value = true
   try {
-    const queryMap = new Map(queryItems.value.map((q, idx) => [q.fieldCode, { ...q, querySortNo: idx * 10 }]))
+    const queryMap = new Map(queryItems.value.map((q, idx) => [q.fieldCode, { query: q, index: idx }]))
     const items = columnItems.value.map((c, idx) => {
-      const q = queryMap.get(c.fieldCode)
-      let defaultValue: string | null = null
-      if (q) {
-        if (q.queryOperator === 'BETWEEN') {
-          defaultValue = (q.defaultRange[0] || q.defaultRange[1])
-            ? JSON.stringify([q.defaultRange[0] || '', q.defaultRange[1] || '']) : null
-        } else if (q.queryOperator === 'IN') {
-          const arr = String(q.defaultRaw || '').split(/[,，]/).map(s => s.trim()).filter(Boolean)
-          defaultValue = arr.length ? JSON.stringify(arr) : null
-        } else if (!['IS_NULL', 'IS_NOT_NULL'].includes(q.queryOperator)) {
-          defaultValue = q.defaultRaw === '' ? null : q.defaultRaw
-        }
-      }
+      const entry = queryMap.get(c.fieldCode)
       return {
         ...c,
         sortNo: idx * 10,
-        isQuery: !!q,
-        queryOperator: q?.queryOperator || null,
-        querySortNo: q?.querySortNo ?? idx * 10,
-        queryWidth: null,
-        defaultQueryValue: defaultValue
+        ...(entry ? queryConfig(entry.query, entry.index) : {
+          isQuery: false, queryOperator: null, relationFieldCode: null, defaultQueryValue: null
+        })
       }
+    })
+    const columnFields = new Set(columnItems.value.map(item => item.fieldCode))
+    queryItems.value.forEach((q, idx) => {
+      if (columnFields.has(q.fieldCode)) return
+      items.push({
+        ...buildColumnItem(q.field),
+        ...queryConfig(q, idx),
+        sortNo: (columnItems.value.length + idx) * 10,
+        visible: false
+      })
     })
     await layoutApi.saveList(code.value, {
       listName: layout.value.listName,
@@ -521,6 +693,49 @@ async function removeList() {
   await load()
 }
 
+watch(selectedQuery, async (query, _previous, onCleanup) => {
+  dictionaryItems.value = []
+  relationFields.value = []
+  if (!query) return
+  let active = true
+  onCleanup(() => { active = false })
+  if (query.field.fieldType === 'ENUM') {
+    const dictCode = parseFieldConfig(query.field).dictCode
+    if (!dictCode) return
+    try {
+      const items = await dictApi.items(dictCode)
+      if (active) dictionaryItems.value = items
+    } catch {
+      if (active) dictionaryItems.value = []
+    }
+  } else if (query.field.fieldType === 'RELATION') {
+    const targetCode = query.field.relation?.targetTableCode
+    if (!targetCode) return
+    try {
+      const detail = await tableApi.detail(targetCode)
+      if (active) {
+        relationFields.value = (detail.fields || []).map((item: any) => item.field)
+          .filter((field: any) => field.fieldCode !== 'is_deleted')
+        ensureRelationOperator(query)
+      }
+    } catch {
+      if (active) relationFields.value = []
+    }
+  }
+})
+
+watch(() => selectedQuery.value?.relationFieldCode, () => ensureRelationOperator(selectedQuery.value))
+
+watch(() => selectedQuery.value?.queryOperator, operator => {
+  const query = selectedQuery.value
+  if (!query || !isTimeQueryField(query) || !['BETWEEN', 'EQ'].includes(operator)) return
+  if (!timePresetOptions(operator).some(option => option.value === query.defaultPreset)) query.defaultPreset = ''
+})
+
+function parseFieldConfig(field: any) {
+  try { return JSON.parse(field.config || '{}') } catch { return {} }
+}
+
 defineExpose({ save, saving })
 
 onMounted(load)
@@ -569,6 +784,8 @@ watch(() => route.query.list, value => {
 .column-summary { max-width: 160px; overflow: hidden; color: #606266; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .query-remove,
 .column-remove { flex: none; padding: 3px; border-radius: 50%; color: #f56c6c; cursor: pointer; }
+.dict-options { display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
+.dict-code { margin-left: 6px; color: #909399; font-size: 11px; }
 .column-list { max-height: 430px; overflow-y: auto; }
 .column-list.empty { border: 1px dashed #dcdfe6; border-radius: 6px; }
 .settings-pane { min-height: 0; }

@@ -21,5 +21,5 @@ public class SysListLayoutItem {
     public Integer querySortNo;
     public Integer queryWidth;
     public String defaultQueryValue;
-    public String displayFieldCode;
+    public String relationFieldCode;
 }

@@ -2,11 +2,14 @@ package com.datahub.layout;
 
 import com.datahub.common.BizException;
 import com.datahub.excel.ExcelTemplateService;
+import com.datahub.metadata.DataFieldService;
 import com.datahub.metadata.DataTableService;
 import com.datahub.metadata.TableRelationService;
 import com.datahub.metadata.entity.SysDataField;
 import com.datahub.metadata.dto.TableDtos.CreateTableRequest;
 import com.datahub.metadata.dto.TableDtos.FieldRequest;
+import com.datahub.metadata.dto.TableDtos.FieldUpdateRequest;
+import com.datahub.metadata.dto.TableDtos.RelationRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -42,6 +45,8 @@ class LayoutServiceTests {
     ButtonService buttonService;
     @Autowired
     DataTableService tableService;
+    @Autowired
+    DataFieldService fieldService;
     @Autowired
     TableRelationService relationService;
     @Autowired
@@ -391,6 +396,98 @@ class LayoutServiceTests {
         } finally {
             tableService.delete("LSMULTICHILD", true);
             tableService.delete("LSMULTI", true);
+        }
+    }
+
+    @Test
+    void listSearchDefaultsAndRelationTargetsRoundTripAndValidate() {
+        createMultiListTable("LSQRYTGT", "搜索目标表", "name");
+        FieldRequest score = new FieldRequest();
+        score.fieldName = "分数";
+        score.fieldCode = "score";
+        score.fieldType = "NUMBER";
+        fieldService.addField("LSQRYTGT", score);
+        CreateTableRequest request = new CreateTableRequest();
+        request.tableName = "搜索配置源表";
+        request.tableCode = "LSQRYSRC";
+        FieldRequest title = new FieldRequest();
+        title.fieldName = "标题";
+        title.fieldCode = "title";
+        title.fieldType = "TEXT";
+        FieldRequest eventDate = new FieldRequest();
+        eventDate.fieldName = "日期";
+        eventDate.fieldCode = "event_date";
+        eventDate.fieldType = "DATE";
+        FieldRequest relation = new FieldRequest();
+        relation.fieldName = "目标";
+        relation.fieldCode = "target_id";
+        relation.fieldType = "RELATION";
+        RelationRequest relationRequest = new RelationRequest();
+        relationRequest.targetTableCode = "LSQRYTGT";
+        relationRequest.displayFieldCodes = List.of("name");
+        relation.relation = relationRequest;
+        request.fields = List.of(title, eventDate, relation);
+        tableService.create(request);
+        try {
+            Map<?, ?> generatedRelation = ((List<?>) layoutService.getList("LSQRYSRC", "DEFAULT").get("items")).stream()
+                    .map(item -> (Map<?, ?>) item)
+                    .filter(item -> "target_id".equals(item.get("fieldCode"))).findFirst().orElseThrow();
+            assertEquals("LIKE", generatedRelation.get("queryOperator"));
+
+            String relativeDefault = "{\"preset\":\"RELATIVE\",\"amount\":7,\"unit\":\"DAY\"}";
+            layoutService.saveList("LSQRYSRC", "DEFAULT", Map.of("items", List.of(
+                    Map.of("fieldCode", "target_id", "isQuery", true, "queryOperator", "LIKE",
+                            "relationFieldCode", "name", "visible", true),
+                    Map.of("fieldCode", "event_date", "isQuery", true, "queryOperator", "BETWEEN",
+                            "defaultQueryValue", relativeDefault, "visible", true),
+                    Map.of("fieldCode", "title", "isQuery", true, "queryOperator", "LIKE",
+                            "visible", false))));
+            List<?> savedItems = (List<?>) layoutService.getList("LSQRYSRC", "DEFAULT").get("items");
+            Map<?, ?> relationItem = savedItems.stream().map(item -> (Map<?, ?>) item)
+                    .filter(item -> "target_id".equals(item.get("fieldCode"))).findFirst().orElseThrow();
+            Map<?, ?> dateItem = savedItems.stream().map(item -> (Map<?, ?>) item)
+                    .filter(item -> "event_date".equals(item.get("fieldCode"))).findFirst().orElseThrow();
+            assertEquals("name", relationItem.get("relationFieldCode"));
+            assertEquals(relativeDefault, dateItem.get("defaultQueryValue"));
+            Map<?, ?> queryOnlyItem = savedItems.stream().map(item -> (Map<?, ?>) item)
+                    .filter(item -> "title".equals(item.get("fieldCode"))).findFirst().orElseThrow();
+            assertEquals(true, queryOnlyItem.get("isQuery"));
+            assertEquals(false, queryOnlyItem.get("visible"));
+
+            layoutService.createList("LSQRYSRC", "copy", "复制列表", "DEFAULT");
+            Map<?, ?> clonedRelation = ((List<?>) layoutService.getList("LSQRYSRC", "copy").get("items")).stream()
+                    .map(item -> (Map<?, ?>) item)
+                    .filter(item -> "target_id".equals(item.get("fieldCode"))).findFirst().orElseThrow();
+            Map<?, ?> clonedDate = ((List<?>) layoutService.getList("LSQRYSRC", "copy").get("items")).stream()
+                    .map(item -> (Map<?, ?>) item)
+                    .filter(item -> "event_date".equals(item.get("fieldCode"))).findFirst().orElseThrow();
+            assertEquals("name", clonedRelation.get("relationFieldCode"));
+            assertEquals(relativeDefault, clonedDate.get("defaultQueryValue"));
+
+            FieldUpdateRequest rename = new FieldUpdateRequest();
+            rename.newFieldCode = "renamed_name";
+            rename.confirm = true;
+            fieldService.update("LSQRYTGT", "name", rename);
+            assertEquals("renamed_name", ((Map<?, ?>) ((List<?>) layoutService.getList("LSQRYSRC", "DEFAULT").get("items")).get(0))
+                    .get("relationFieldCode"));
+
+            assertThrows(BizException.class, () -> layoutService.saveList("LSQRYSRC", "DEFAULT", Map.of(
+                    "items", List.of(Map.of("fieldCode", "target_id", "isQuery", true)))));
+            assertThrows(BizException.class, () -> layoutService.saveList("LSQRYSRC", "DEFAULT", Map.of(
+                    "items", List.of(Map.of("fieldCode", "target_id", "isQuery", true,
+                            "relationFieldCode", "title")))));
+            assertThrows(BizException.class, () -> layoutService.saveList("LSQRYSRC", "DEFAULT", Map.of(
+                    "items", List.of(Map.of("fieldCode", "target_id", "isQuery", true,
+                            "relationFieldCode", "is_deleted")))));
+            assertThrows(BizException.class, () -> layoutService.saveList("LSQRYSRC", "DEFAULT", Map.of(
+                    "items", List.of(Map.of("fieldCode", "target_id", "isQuery", true,
+                            "queryOperator", "LIKE", "relationFieldCode", "score")))));
+            assertThrows(BizException.class, () -> layoutService.saveList("LSQRYSRC", "DEFAULT", Map.of(
+                    "items", List.of(Map.of("fieldCode", "event_date", "isQuery", true,
+                            "relationFieldCode", "renamed_name")))));
+        } finally {
+            tableService.delete("LSQRYSRC", true);
+            tableService.delete("LSQRYTGT", true);
         }
     }
 

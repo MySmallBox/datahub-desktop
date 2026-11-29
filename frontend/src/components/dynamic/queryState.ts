@@ -1,17 +1,20 @@
 export type QueryItem = {
   fieldCode: string
   queryOperator?: string
+  relationFieldCode?: string | null
 }
 
 export type QueryCondition = {
   fieldCode: string
   op?: string
   value?: any
+  relationFieldCode?: string
 }
 
 function matches(item: QueryItem, condition: QueryCondition) {
   return item.fieldCode === condition.fieldCode
     && (item.queryOperator || 'EQ') === (condition.op || 'EQ')
+    && (item.relationFieldCode || null) === (condition.relationFieldCode || null)
 }
 
 export function restoreQuery(request: any, items: QueryItem[]) {

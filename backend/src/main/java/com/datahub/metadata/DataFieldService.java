@@ -386,7 +386,7 @@ public class DataFieldService {
                 "SELECT field_id FROM sys_data_relation WHERE target_field_id=? OR display_field_ids LIKE ?",
                 String.class, f.id, "%" + oldCode + "%");
         for (String rfId : relationFieldIds) {
-            jdbc.update("UPDATE sys_list_layout_item SET display_field_code=? WHERE field_id=? AND display_field_code=?",
+            jdbc.update("UPDATE sys_list_layout_item SET relation_field_code=? WHERE field_id=? AND relation_field_code=?",
                     newCode, rfId, oldCode);
         }
         jdbc.update("UPDATE sys_data_relation SET display_field_ids = REPLACE(display_field_ids, ?, ?), " +

@@ -40,4 +40,16 @@ describe('queryState', () => {
       sorts: []
     })
   })
+
+  it('only restores relation conditions for the configured target field', () => {
+    const restored = restoreQuery({ conditions: [
+      { fieldCode: 'customer_id', op: 'LIKE', value: 'A', relationFieldCode: 'customer_name' },
+      { fieldCode: 'customer_id', op: 'LIKE', value: 'B', relationFieldCode: 'customer_code' }
+    ] }, [{ fieldCode: 'customer_id', queryOperator: 'LIKE', relationFieldCode: 'customer_name' }])
+
+    expect(restored.values).toEqual({ customer_id: 'A' })
+    expect(restored.hiddenConditions).toEqual([
+      { fieldCode: 'customer_id', op: 'LIKE', value: 'B', relationFieldCode: 'customer_code' }
+    ])
+  })
 })

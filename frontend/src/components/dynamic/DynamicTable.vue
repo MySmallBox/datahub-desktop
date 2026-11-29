@@ -21,6 +21,14 @@
                 style="width: 150px"
               />
             </template>
+            <span v-else-if="['IS_NULL', 'IS_NOT_NULL'].includes(item.queryOperator)" style="color: #909399">（无需输入值）</span>
+            <el-input
+              v-else-if="item.field.fieldType === 'RELATION' && item.relationFieldCode"
+              v-model="queryValues[item.fieldCode]"
+              :placeholder="`搜索被关联字段 ${item.relationFieldCode}`"
+              style="width: 200px"
+              clearable
+            />
             <el-input
               v-else-if="item.queryOperator === 'IN'"
               v-model="queryValues[item.fieldCode]"
@@ -28,7 +36,6 @@
               style="width: 200px"
               clearable
             />
-            <span v-else-if="['IS_NULL', 'IS_NOT_NULL'].includes(item.queryOperator)" style="color: #909399">（无需输入值）</span>
             <DynamicField
               v-else
               :type="item.field.fieldType" :field-code="item.fieldCode" :table-code="tableCode"
@@ -55,8 +62,9 @@
       <slot name="filters" />
       <div v-if="activeHiddenConditions.length" class="hidden-query-conditions">
         <span>已应用未显示字段条件：</span>
-        <el-tag v-for="condition in activeHiddenConditions" :key="`${condition.fieldCode}:${condition.op || 'EQ'}`" size="small">
-          {{ condition.fieldCode }} {{ condition.op || 'EQ' }}
+        <el-tag v-for="condition in activeHiddenConditions"
+               :key="`${condition.fieldCode}:${condition.op || 'EQ'}:${condition.relationFieldCode || ''}`" size="small">
+          {{ condition.fieldCode }} {{ condition.op || 'EQ' }}{{ condition.relationFieldCode ? `（${condition.relationFieldCode}）` : '' }}
         </el-tag>
         <el-button link type="primary" size="small" @click="clearHiddenConditions">清除</el-button>
       </div>
@@ -152,6 +160,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import DynamicField from './DynamicField.vue'
 import FileValue from './FileValue.vue'
 import { restoreQuery, unrepresentedConditions, type QueryCondition } from './queryState'
+import { resolveDefaultQueryValue } from './timeQueryDefaults'
 import { dataApi, fileApi } from '@/api/meta'
 
 const props = defineProps<{
@@ -292,24 +301,26 @@ function buildRequest(): any {
   conditions.push(...activeHiddenConditions.value.map(condition => ({ ...condition })))
   for (const item of queryItems.value) {
     const op = item.queryOperator || 'EQ'
-    let value = queryValues[item.fieldCode]
+    const relation = item.field.fieldType === 'RELATION' && item.relationFieldCode
+      ? { relationFieldCode: item.relationFieldCode } : {}
+    const value = queryValues[item.fieldCode]
     if (['IS_NULL', 'IS_NOT_NULL'].includes(op)) {
-      conditions.push({ fieldCode: item.fieldCode, op })
+      conditions.push({ fieldCode: item.fieldCode, op, ...relation })
       continue
     }
     if (value === null || value === undefined || value === '') continue
     if (op === 'BETWEEN') {
       if (Array.isArray(value) && (value[0] || value[1])) {
-        conditions.push({ fieldCode: item.fieldCode, op, value: [value[0] ?? '', value[1] ?? ''] })
+        conditions.push({ fieldCode: item.fieldCode, op, value: [value[0] ?? '', value[1] ?? ''], ...relation })
       }
       continue
     }
     if (op === 'IN') {
       const arr = String(value).split(/[,，]/).map(s => s.trim()).filter(Boolean)
-      if (arr.length) conditions.push({ fieldCode: item.fieldCode, op, value: arr })
+      if (arr.length) conditions.push({ fieldCode: item.fieldCode, op, value: arr, ...relation })
       continue
     }
-    conditions.push({ fieldCode: item.fieldCode, op, value })
+    conditions.push({ fieldCode: item.fieldCode, op, value, ...relation })
   }
   return {
     conditions,
@@ -372,13 +383,8 @@ function onSortChange({ prop, order }: any) {
 
 function applyDefaultQueryValues() {
   for (const item of queryItems.value) {
-    if (item.defaultQueryValue) {
-      try {
-        queryValues[item.fieldCode] = JSON.parse(item.defaultQueryValue)
-      } catch {
-        queryValues[item.fieldCode] = item.defaultQueryValue
-      }
-    }
+    const value = resolveDefaultQueryValue(item)
+    if (value !== undefined) queryValues[item.fieldCode] = value
   }
 }
 
