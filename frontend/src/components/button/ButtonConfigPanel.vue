@@ -137,7 +137,7 @@
               <el-form-item v-else :label="configItem.action === 'IMPORT' ? '导入模板' : '导出模板'">
                 <el-select v-model="configItem.templateCode" style="width: 100%">
                   <el-option v-for="template in actionTemplates(configItem.action)" :key="templateKey(template)"
-                             :label="`${template.templateName}${template.isDefault ? '（默认）' : ''}`"
+                             :label="templateOptionLabel(template)"
                              :value="template.templateCode" />
                 </el-select>
               </el-form-item>
@@ -178,7 +178,7 @@
         <el-form-item v-else :label="customForm.action === 'IMPORT' ? '导入模板' : '导出模板'" required>
           <el-select v-model="customForm.templateCode" style="width: 100%">
             <el-option v-for="template in actionTemplates(customForm.action)" :key="templateKey(template)"
-                       :label="`${template.templateName}${template.isDefault ? '（默认）' : ''}`"
+                       :label="templateOptionLabel(template)"
                        :value="template.templateCode" />
           </el-select>
         </el-form-item>
@@ -203,6 +203,7 @@ import {
   defaultTemplateCode,
   resolveButtonTemplateCode,
   templateKey,
+  templateOptionLabel,
   templatesForType,
   type TemplateType
 } from '@/utils/excelTemplates'

@@ -5,9 +5,9 @@
         <el-radio-button value="IMPORT">导入模板</el-radio-button>
         <el-radio-button value="EXPORT">导出模板</el-radio-button>
       </el-radio-group>
-      <el-select v-model="currentTemplateCode" size="small" style="width: 210px" @change="loadTemplate">
+      <el-select v-model="currentTemplateCode" size="small" style="width: 320px" @change="loadTemplate">
         <el-option v-for="item in typeTemplates" :key="templateKey(item)"
-                   :label="`${item.templateName}${item.isDefault ? '（默认）' : ''}`"
+                   :label="templateOptionLabel(item)"
                    :value="item.templateCode" />
       </el-select>
       <el-input v-model="templateName" size="small" style="width: 220px" placeholder="模板名称" />
@@ -114,7 +114,7 @@
         <el-form-item label="克隆来源">
           <el-select v-model="createForm.sourceTemplateCode" style="width: 100%">
             <el-option v-for="item in typeTemplates" :key="templateKey(item)"
-                       :label="`${item.templateName}${item.isDefault ? '（默认）' : ''}`"
+                       :label="templateOptionLabel(item)"
                        :value="item.templateCode" />
           </el-select>
         </el-form-item>
@@ -139,6 +139,7 @@ import {
   ensureTemplateSelection,
   findTemplate,
   templateKey,
+  templateOptionLabel,
   templatesForType,
   type TemplateType
 } from '@/utils/excelTemplates'

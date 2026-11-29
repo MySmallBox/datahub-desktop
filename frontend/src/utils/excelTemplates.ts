@@ -14,6 +14,10 @@ export function templateKey(template: ExcelTemplateMeta) {
   return `${template.templateType}:${template.templateCode}`
 }
 
+export function templateOptionLabel(template: ExcelTemplateMeta) {
+  return `${template.templateName}（${template.templateCode}${template.isDefault ? '，默认' : ''}）`
+}
+
 export function defaultTemplateCode(templates: ExcelTemplateMeta[], type: TemplateType) {
   const options = templatesForType(templates, type)
   return options.find(template => template.isDefault)?.templateCode

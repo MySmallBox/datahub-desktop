@@ -6,6 +6,7 @@ import {
   findTemplate,
   resolveButtonTemplateCode,
   templateKey,
+  templateOptionLabel,
   templatesForType
 } from './excelTemplates'
 
@@ -22,6 +23,12 @@ describe('Excel template identity', () => {
     expect(templatesForType(templates, 'EXPORT').map(templateKey)).toEqual(['EXPORT:DEFAULT', 'EXPORT:code02'])
     expect(findTemplate(templates, 'IMPORT', 'code02')?.id).toBe('import-short')
     expect(findTemplate(templates, 'EXPORT', 'code02')?.id).toBe('export-short')
+  })
+
+  it('shows both the template name and code while keeping same-code templates distinct', () => {
+    expect(templateOptionLabel(templates[0])).toBe('默认导入（DEFAULT，默认）')
+    expect(templateOptionLabel(templates[2])).toBe('简要导入（code02）')
+    expect(templateOptionLabel(templates[3])).toBe('简要导出（code02）')
   })
 
   it('does not treat a code from the other type as the current selection', () => {
