@@ -149,7 +149,8 @@ public class DataController {
     public ApiResponse<List<Map<String, Object>>> relationOptions(@PathVariable String tableCode,
                                                                   @PathVariable String fieldCode,
                                                                   @RequestParam(required = false) String keyword,
-                                                                  @RequestParam(defaultValue = "20") int limit) {
-        return ApiResponse.ok(service.relationOptions(tableCode, fieldCode, keyword, limit));
+                                                                  @RequestParam(defaultValue = "20") int limit,
+                                                                  @RequestParam(required = false) String valueFieldCode) {
+        return ApiResponse.ok(service.relationOptions(tableCode, fieldCode, keyword, limit, valueFieldCode));
     }
 }

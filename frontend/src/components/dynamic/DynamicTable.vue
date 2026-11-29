@@ -22,12 +22,16 @@
               />
             </template>
             <span v-else-if="['IS_NULL', 'IS_NOT_NULL'].includes(item.queryOperator)" style="color: #909399">（无需输入值）</span>
-            <el-input
+            <RelationSelect
               v-else-if="item.field.fieldType === 'RELATION' && item.relationFieldCode"
               v-model="queryValues[item.fieldCode]"
+              :table-code="tableCode"
+              :field-code="item.fieldCode"
+              :relation-field-code="item.relationFieldCode"
+              :multiple="item.queryOperator === 'IN'"
+              allow-create
               :placeholder="`搜索被关联字段 ${item.relationFieldCode}`"
-              style="width: 200px"
-              clearable
+              style="width: 240px"
             />
             <el-input
               v-else-if="item.queryOperator === 'IN'"
@@ -161,7 +165,8 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import DynamicField from './DynamicField.vue'
 import FileValue from './FileValue.vue'
-import { restoreQuery, unrepresentedConditions, type QueryCondition } from './queryState'
+import RelationSelect from './RelationSelect.vue'
+import { restoreQuery, unrepresentedConditions, normalizeInValues, type QueryCondition } from './queryState'
 import { resolveDefaultQueryValue } from './timeQueryDefaults'
 import { dataApi, fileApi } from '@/api/meta'
 
@@ -326,7 +331,7 @@ function buildRequest(): any {
       continue
     }
     if (op === 'IN') {
-      const arr = String(value).split(/[,，]/).map(s => s.trim()).filter(Boolean)
+      const arr = normalizeInValues(value)
       if (arr.length) conditions.push({ fieldCode: item.fieldCode, op, value: arr, ...relation })
       continue
     }

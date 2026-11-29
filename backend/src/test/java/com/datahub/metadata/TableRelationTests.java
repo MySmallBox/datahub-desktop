@@ -549,7 +549,7 @@ class TableRelationTests {
         assertThrows(BizException.class, () -> dataService.create("NPB",
                 Map.of("title", "错误关联", "npa_id", parentId)));
         assertEquals("员工甲", map(dataService.get("NPB", childId).get("_display")).get("npa_id"));
-        assertTrue(dataService.relationOptions("NPB", "npa_id", "员工", 20).stream()
+        assertTrue(dataService.relationOptions("NPB", "npa_id", "员工", 20, null).stream()
                 .anyMatch(option -> "员工甲".equals(option.get("id"))));
 
         layoutService.saveDetail("NPA", "DEFAULT", detailWithList(relationId, Map.of("title", "业绩明细")));
@@ -620,6 +620,50 @@ class TableRelationTests {
         relationService.delete("OPB", relationId);
         tableService.delete("OPA", true);
         tableService.delete("OPB", true);
+    }
+
+    @Test
+    void relationOptionsUseConfiguredValueFieldAndRejectUnavailableFields() {
+        createTable("ROA", "name");
+        addRequiredUniqueField("ROA", "code", "编号");
+        createTable("ROB", "title");
+        FieldRequest relationField = new FieldRequest();
+        relationField.fieldName = "关联员工";
+        relationField.fieldCode = "roa_id";
+        relationField.fieldType = "RELATION";
+        RelationRequest relation = new RelationRequest();
+        relation.targetTableCode = "ROA";
+        relation.targetFieldCode = "id";
+        relation.displayFieldCodes = List.of("name");
+        relation.searchFieldCodes = List.of("name");
+        relationField.relation = relation;
+        fieldService.addField("ROB", relationField);
+        try {
+            createRecord("ROA", Map.of("name", "员工甲", "code", "E001"));
+            createRecord("ROA", Map.of("name", "员工乙", "code", "E002"));
+
+            List<Map<String, Object>> byCode = dataService.relationOptions("ROB", "roa_id", "E001", 20, "code");
+            assertEquals(1, byCode.size());
+            assertEquals("E001", byCode.get(0).get("id"));
+            assertEquals("员工甲", byCode.get(0).get("display"));
+            assertEquals(2, dataService.relationOptions("ROB", "roa_id", "员工", 20, "code").size());
+            assertEquals(2, dataService.relationOptions("ROB", "roa_id", null, 20, null).size());
+            assertTrue(dataService.relationOptions("ROB", "roa_id", "员工", 20, null).stream()
+                    .noneMatch(option -> "E001".equals(option.get("id"))));
+
+            assertThrows(BizException.class,
+                    () -> dataService.relationOptions("ROB", "roa_id", null, 20, "missing"));
+            assertThrows(BizException.class,
+                    () -> dataService.relationOptions("ROB", "roa_id", null, 20, "is_deleted"));
+            FieldUpdateRequest disable = new FieldUpdateRequest();
+            disable.status = 0;
+            fieldService.update("ROA", "code", disable);
+            assertThrows(BizException.class,
+                    () -> dataService.relationOptions("ROB", "roa_id", null, 20, "code"));
+        } finally {
+            tableService.delete("ROB", true);
+            tableService.delete("ROA", true);
+        }
     }
 
     @Test

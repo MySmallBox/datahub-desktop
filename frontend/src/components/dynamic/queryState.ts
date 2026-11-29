@@ -11,6 +11,12 @@ export type QueryCondition = {
   relationFieldCode?: string
 }
 
+export function normalizeInValues(value: any): string[] {
+  const values = Array.isArray(value) ? value : [value]
+  return values.flatMap(item => String(item ?? '').split(/[,，]/))
+    .map(item => item.trim()).filter(Boolean)
+}
+
 function matches(item: QueryItem, condition: QueryCondition) {
   return item.fieldCode === condition.fieldCode
     && (item.queryOperator || 'EQ') === (condition.op || 'EQ')
@@ -31,9 +37,11 @@ export function restoreQuery(request: any, items: QueryItem[]) {
         ? [...condition.value]
         : [condition.value ?? '', '']
     } else if (op === 'IN') {
-      values[condition.fieldCode] = Array.isArray(condition.value)
-        ? condition.value.join(', ')
-        : String(condition.value ?? '')
+      values[condition.fieldCode] = condition.relationFieldCode
+        ? normalizeInValues(condition.value)
+        : Array.isArray(condition.value)
+          ? condition.value.join(', ')
+          : String(condition.value ?? '')
     } else {
       values[condition.fieldCode] = condition.value ?? true
     }

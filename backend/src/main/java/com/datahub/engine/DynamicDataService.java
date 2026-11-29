@@ -514,30 +514,50 @@ public class DynamicDataService {
         opLog.log("DATA_DELETE", "TABLE", tableCode, id, "永久删除数据");
     }
 
-    public List<Map<String, Object>> relationOptions(String tableCode, String fieldCode, String keyword, int limit) {
+    public List<Map<String, Object>> relationOptions(String tableCode, String fieldCode, String keyword, int limit,
+                                                     String valueFieldCode) {
         SysDataTable t = tableService.requireTable(tableCode);
         SysDataField f = tableService.requireField(t.id, fieldCode);
-        if (FieldType.of(f.fieldType) != FieldType.RELATION) {
-            throw BizException.badRequest("字段不是关联字段: " + fieldCode);
+        if (FieldType.of(f.fieldType) != FieldType.RELATION || !Integer.valueOf(1).equals(f.status)) {
+            throw BizException.badRequest("字段不是可用的关联字段: " + fieldCode);
         }
         Map<String, Object> rel = jdbc.queryForMap(
-                "SELECT pt.physical_name, r.display_field_ids, r.search_field_ids, tf.field_code AS target_field_code "
-                        + "FROM sys_data_relation r JOIN sys_data_table pt ON r.target_table_id=pt.id "
+                "SELECT pt.id AS target_table_id, pt.physical_name, r.display_field_ids, r.search_field_ids, "
+                        + "tf.field_code AS target_field_code FROM sys_data_relation r "
+                        + "JOIN sys_data_table pt ON r.target_table_id=pt.id "
                         + "JOIN sys_data_field tf ON r.target_field_id=tf.id WHERE r.field_id=?", f.id);
+        String targetTableId = (String) rel.get("target_table_id");
         String targetPhysical = (String) rel.get("physical_name");
         String targetFieldCode = (String) rel.get("target_field_code");
+        String selectedValueField = valueFieldCode == null || valueFieldCode.isBlank()
+                ? targetFieldCode : valueFieldCode.trim();
+        SysDataField valueField = tableService.fieldsOf(targetTableId).stream()
+                .filter(field -> field.fieldCode.equals(selectedValueField))
+                .findFirst().orElseThrow(() -> BizException.badRequest("关联取值字段不存在: " + selectedValueField));
+        if (!Integer.valueOf(1).equals(valueField.status) || "is_deleted".equals(valueField.fieldCode)
+                || FieldType.of(valueField.fieldType).isFileLike()) {
+            throw BizException.badRequest("关联取值字段不可用: " + selectedValueField);
+        }
         List<String> displayCodes = com.datahub.common.JsonUtil.toStringList((String) rel.get("display_field_ids"));
+        if (displayCodes.isEmpty()) {
+            displayCodes = List.of(selectedValueField);
+        }
         List<String> searchCodes = com.datahub.common.JsonUtil.toStringList((String) rel.get("search_field_ids"));
         if (searchCodes.isEmpty()) {
             searchCodes = displayCodes;
         }
-        String displayCols = displayCodes.stream().map(SqlNames::quote).reduce((a, b) -> a + "," + b).orElseThrow();
-        StringBuilder sql = new StringBuilder("SELECT ").append(SqlNames.quote(targetFieldCode)).append(", ")
-                .append(displayCols).append(" FROM ").append(SqlNames.quote(targetPhysical)).append(" WHERE is_deleted=0");
+        LinkedHashSet<String> selectedCodes = new LinkedHashSet<>(displayCodes);
+        selectedCodes.add(selectedValueField);
+        String selectCols = selectedCodes.stream().map(SqlNames::quote)
+                .reduce((a, b) -> a + "," + b).orElseThrow();
+        StringBuilder sql = new StringBuilder("SELECT ").append(selectCols).append(" FROM ")
+                .append(SqlNames.quote(targetPhysical)).append(" WHERE is_deleted=0");
         List<Object> params = new ArrayList<>();
         if (keyword != null && !keyword.isBlank()) {
             String escaped = "%" + escapeLike(keyword.trim()) + "%";
-            String or = searchCodes.stream().map(code -> {
+            LinkedHashSet<String> keywordCodes = new LinkedHashSet<>(searchCodes);
+            keywordCodes.add(selectedValueField);
+            String or = keywordCodes.stream().map(code -> {
                 params.add(escaped);
                 return SqlNames.quote(code) + " LIKE ? ESCAPE '\\'";
             }).reduce((a, b) -> a + " OR " + b).orElseThrow();
@@ -548,7 +568,9 @@ public class DynamicDataService {
         List<Map<String, Object>> rows = jdbc.queryForList(sql.toString(), params.toArray());
         List<Map<String, Object>> result = new ArrayList<>();
         for (Map<String, Object> row : rows) {
-            result.add(Map.of("id", String.valueOf(row.get(targetFieldCode)), "display",
+            Object value = row.get(selectedValueField);
+            if (value == null || value.toString().isBlank()) continue;
+            result.add(Map.of("id", value.toString(), "display",
                     RelationHandler.joinDisplay(row, displayCodes)));
         }
         return result;

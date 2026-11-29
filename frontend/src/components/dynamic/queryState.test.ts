@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildDesignerQueryItem,
+  normalizeInValues,
   restoreQuery,
   unrepresentedConditions,
   withQueryFieldRelation
@@ -29,6 +30,20 @@ describe('queryState', () => {
     ])
     expect(restored.keyword).toBe('合同')
     expect(restored.sorts).toEqual([{ fieldCode: 'update_time', dir: 'DESC' }])
+  })
+
+  it('restores related IN conditions as multiple select values', () => {
+    const restored = restoreQuery({ conditions: [
+      { fieldCode: 'customer_id', op: 'IN', value: ['A001', 'A002'], relationFieldCode: 'customer_code' }
+    ] }, [{ fieldCode: 'customer_id', queryOperator: 'IN', relationFieldCode: 'customer_code' }])
+
+    expect(restored.values).toEqual({ customer_id: ['A001', 'A002'] })
+  })
+
+  it('normalizes selected arrays and manually entered comma-separated values', () => {
+    expect(normalizeInValues([' A001 ', 'A002，A003'])).toEqual(['A001', 'A002', 'A003'])
+    expect(normalizeInValues('A001, A002')).toEqual(['A001', 'A002'])
+    expect(normalizeInValues([])).toEqual([])
   })
 
   it('keeps hidden conditions active until an equivalent query item is available', () => {

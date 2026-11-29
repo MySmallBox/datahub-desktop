@@ -85,8 +85,8 @@ export const dataApi = {
   recycle: (code: string, page = 1, size = 20) => get<any>(`/api/data/${code}/recycle`, { page, size }),
   restore: (code: string, id: string) => post<void>(`/api/data/${code}/recycle/${id}/restore`),
   purge: (code: string, id: string) => del<void>(`/api/data/${code}/recycle/${id}`),
-  relationOptions: (code: string, fieldCode: string, keyword?: string) =>
-    get<any[]>(`/api/data/${code}/relation-options/${fieldCode}`, { keyword, limit: 20 })
+  relationOptions: (code: string, fieldCode: string, keyword?: string, valueFieldCode?: string) =>
+    get<any[]>(`/api/data/${code}/relation-options/${fieldCode}`, { keyword, limit: 20, valueFieldCode })
 }
 
 export const dictApi = {

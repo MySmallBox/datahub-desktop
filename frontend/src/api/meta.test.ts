@@ -68,6 +68,19 @@ describe('excelApi', () => {
   })
 })
 
+describe('relation options', () => {
+  it('requests values from the configured related search field', async () => {
+    const get = vi.spyOn(http, 'get').mockResolvedValue([] as any)
+
+    await dataApi.relationOptions('CONTRACT', 'customer_id', 'A001', 'customer_code')
+
+    expect(get).toHaveBeenCalledWith('/api/data/CONTRACT/relation-options/customer_id', {
+      params: { keyword: 'A001', limit: 20, valueFieldCode: 'customer_code' },
+      silent: false
+    })
+  })
+})
+
 describe('saved filters', () => {
   it('scopes filter requests to the selected list layout', async () => {
     const get = vi.spyOn(http, 'get').mockResolvedValue([] as any)
