@@ -33,7 +33,7 @@
           <div class="field-palette">
             <draggable :list="availableFields" :group="{ name: templateGroup, pull: 'clone', put: true }"
                        :clone="cloneField" item-key="fieldCode" class="field-list"
-                       :class="{ empty: !availableFields.length }" @add="onPaletteAdd">
+                       :class="{ empty: !availableFields.length }">
               <template #item="{ element }">
                 <div class="field-card" @click="addField(element)">
                   <el-icon><Plus /></el-icon>
@@ -58,7 +58,8 @@
         </template>
         <div class="template-canvas">
           <draggable v-model="items" :group="{ name: templateGroup }" handle=".drag-handle" item-key="fieldCode"
-                     class="template-list" :class="{ empty: !items.length }" @remove="onRemoved">
+                     class="template-list" :class="{ empty: !items.length }"
+                     @add="onAdded" @remove="onRemoved">
             <template #item="{ element, index }">
               <div class="template-card" :class="{ active: selectedField === element }" @click="selectedField = element">
                 <span class="field-order">{{ index + 1 }}</span>
@@ -228,12 +229,12 @@ function removeField(item: any) {
   if (selectedField.value === item) selectedField.value = null
 }
 
-function onRemoved(event: any) {
-  if (selectedField.value === event.element) selectedField.value = null
+function onAdded(event: any) {
+  selectedField.value = event.element
 }
 
-function onPaletteAdd(event: any) {
-  removeField(event.element)
+function onRemoved(event: any) {
+  if (selectedField.value === event.element) selectedField.value = null
 }
 
 function moveField(value: number) {
@@ -329,13 +330,14 @@ watch(() => props.tableCode, load)
 .field-palette { min-height: 180px; max-height: 540px; overflow-y: auto; }
 .field-list { min-height: 160px; }
 .field-list.empty { border: 1px dashed #dcdfe6; border-radius: 6px; }
-.field-card { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; padding: 9px; border: 1px dashed #dcdfe6; border-radius: 5px; background: #fff; cursor: pointer; }
+.field-card { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; padding: 9px; border: 1px dashed #dcdfe6; border-radius: 5px; background: #fff; cursor: grab; }
+.field-card:active { cursor: grabbing; }
 .field-card:hover { border-color: #409eff; color: #409eff; }
 .field-card-main { display: flex; flex: 1; min-width: 0; flex-direction: column; }
 .field-card-main small { color: #909399; font-size: 11px; }
 .template-canvas { min-height: 200px; }
-.template-list { max-height: 400px; overflow-y: auto; }
-.template-list.empty { border: 1px dashed #dcdfe6; border-radius: 6px; }
+.template-list { min-height: 180px; max-height: 400px; overflow-y: auto; }
+.template-list.empty { border: 1px dashed #dcdfe6; border-radius: 6px; background: #fafafa; }
 .template-card { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; padding: 7px; border: 1px solid #ebeef5; border-radius: 5px; background: #fff; cursor: pointer; font-size: 12px; }
 .template-card.active { border-color: #409eff; box-shadow: 0 0 0 1px #409eff inset; }
 .field-order { width: 16px; flex: none; color: #909399; font-size: 11px; text-align: center; }
