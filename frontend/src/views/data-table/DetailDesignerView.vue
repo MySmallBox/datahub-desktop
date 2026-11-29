@@ -714,6 +714,11 @@ onMounted(load)
 .toolbar-actions { display: flex; gap: 8px; margin-left: auto; }
 .pane { min-height: 480px; }
 .palette-tabs :deep(.el-tabs__header) { margin-bottom: 8px; }
+.palette-tabs :deep(.el-tabs__nav-prev),
+.palette-tabs :deep(.el-tabs__nav-next) { display: none; }
+.palette-tabs :deep(.el-tabs__nav-scroll) { overflow: hidden; }
+.palette-tabs :deep(.el-tabs__nav) { display: flex; width: 100%; }
+.palette-tabs :deep(.el-tabs__item) { flex: 1; justify-content: center; min-width: 0; padding: 0 4px; }
 .palette-tabs :deep(.el-tabs__content) { overflow: visible; }
 .palette-hint { margin-bottom: 10px; color: #909399; font-size: 12px; line-height: 1.6; }
 .structure-item { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; padding: 10px; border: 1px dashed #dcdfe6; border-radius: 6px; background: #fff; cursor: grab; }
