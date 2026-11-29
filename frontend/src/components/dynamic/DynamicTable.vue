@@ -427,7 +427,7 @@ defineExpose({ reload: load, buildRequest, applyRequest })
 .query-form :deep(.el-form-item) { display: flex; width: 100%; min-width: 0; margin: 0 0 12px; align-items: flex-start; }
 .query-form :deep(.el-form-item__label) { height: 28px; line-height: 28px; white-space: nowrap; }
 .query-form :deep(.el-form-item__content) { flex: 1; min-width: 0; }
-.query-form :deep(.query-actions) { grid-column: 1 / -1; justify-content: flex-end; margin-bottom: 0; }
+.query-form :deep(.query-actions) { grid-column: auto / -1; justify-content: flex-end; margin-bottom: 0; }
 .query-form :deep(.query-actions .el-form-item__content) { flex: none; }
 .query-control { display: flex; width: 100%; min-width: 0; align-items: center; gap: 6px; }
 .query-control > * { flex: 1; min-width: 0; }
