@@ -2,7 +2,7 @@
   <el-card>
     <template #header>
       <div class="card-header">
-        <span>前台菜单配置（拖拽调整顺序与层级）</span>
+        <span>前台菜单配置</span>
         <el-button type="primary" size="small" @click="openMenu()">
           <el-icon><Plus /></el-icon>&nbsp;新增根菜单
         </el-button>
