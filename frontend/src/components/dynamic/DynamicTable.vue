@@ -1,59 +1,58 @@
 <template>
   <div class="dynamic-table" :class="{ 'fill-height': fillHeight }">
     <el-card v-if="!preview" class="query-card">
-      <el-form inline>
+      <el-form label-width="84px" class="query-form">
         <template v-for="item in shownQueryItems" :key="item.fieldCode">
           <el-form-item :label="item.field.fieldName">
-            <template v-if="item.queryOperator === 'BETWEEN'">
+            <div class="query-control">
+              <template v-if="item.queryOperator === 'BETWEEN'">
+                <DynamicField
+                  :type="item.field.fieldType" :field-code="item.fieldCode" :table-code="tableCode"
+                  :config="parseConfig(item.field.config)"
+                  :model-value="queryValues[item.fieldCode]?.[0]"
+                  @update:model-value="(v: any) => setRange(item.fieldCode, 0, v)"
+                />
+                <span class="range-separator">~</span>
+                <DynamicField
+                  :type="item.field.fieldType" :field-code="item.fieldCode" :table-code="tableCode"
+                  :config="parseConfig(item.field.config)"
+                  :model-value="queryValues[item.fieldCode]?.[1]"
+                  @update:model-value="(v: any) => setRange(item.fieldCode, 1, v)"
+                />
+              </template>
+              <span v-else-if="['IS_NULL', 'IS_NOT_NULL'].includes(item.queryOperator)" class="query-hint">（无需输入值）</span>
+              <RelationSelect
+                v-else-if="item.field.fieldType === 'RELATION' && item.relationFieldCode"
+                v-model="queryValues[item.fieldCode]"
+                :table-code="tableCode"
+                :field-code="item.fieldCode"
+                :relation-field-code="item.relationFieldCode"
+                :multiple="item.queryOperator === 'IN'"
+                allow-create
+                :placeholder="`搜索被关联字段 ${item.relationFieldCode}`"
+              />
+              <el-input
+                v-else-if="item.queryOperator === 'IN'"
+                v-model="queryValues[item.fieldCode]"
+                placeholder="多值用逗号分隔"
+                clearable
+              />
               <DynamicField
+                v-else
                 :type="item.field.fieldType" :field-code="item.fieldCode" :table-code="tableCode"
                 :config="parseConfig(item.field.config)"
-                :model-value="queryValues[item.fieldCode]?.[0]"
-                @update:model-value="(v: any) => setRange(item.fieldCode, 0, v)"
-                style="width: 150px"
+                :model-value="queryValues[item.fieldCode]"
+                @update:model-value="(v: any) => (queryValues[item.fieldCode] = v)"
               />
-              <span style="margin: 0 6px">~</span>
-              <DynamicField
-                :type="item.field.fieldType" :field-code="item.fieldCode" :table-code="tableCode"
-                :config="parseConfig(item.field.config)"
-                :model-value="queryValues[item.fieldCode]?.[1]"
-                @update:model-value="(v: any) => setRange(item.fieldCode, 1, v)"
-                style="width: 150px"
-              />
-            </template>
-            <span v-else-if="['IS_NULL', 'IS_NOT_NULL'].includes(item.queryOperator)" style="color: #909399">（无需输入值）</span>
-            <RelationSelect
-              v-else-if="item.field.fieldType === 'RELATION' && item.relationFieldCode"
-              v-model="queryValues[item.fieldCode]"
-              :table-code="tableCode"
-              :field-code="item.fieldCode"
-              :relation-field-code="item.relationFieldCode"
-              :multiple="item.queryOperator === 'IN'"
-              allow-create
-              :placeholder="`搜索被关联字段 ${item.relationFieldCode}`"
-              style="width: 240px"
-            />
-            <el-input
-              v-else-if="item.queryOperator === 'IN'"
-              v-model="queryValues[item.fieldCode]"
-              placeholder="多值用逗号分隔"
-              style="width: 200px"
-              clearable
-            />
-            <DynamicField
-              v-else
-              :type="item.field.fieldType" :field-code="item.fieldCode" :table-code="tableCode"
-              :config="parseConfig(item.field.config)"
-              :model-value="queryValues[item.fieldCode]"
-              @update:model-value="(v: any) => (queryValues[item.fieldCode] = v)"
-              style="width: 200px"
-            />
+            </div>
           </el-form-item>
         </template>
         <el-form-item label="关键词">
-          <el-input v-model="keyword" placeholder="全文关键词" clearable style="width: 180px" @keyup.enter="doQuery" />
+          <div class="query-control">
+            <el-input v-model="keyword" placeholder="全文关键词" clearable @keyup.enter="doQuery" />
+          </div>
         </el-form-item>
-        <el-form-item>
+        <el-form-item class="query-actions">
           <el-button type="primary" size="small" @click="doQuery">
             <el-icon><Search /></el-icon>&nbsp;查询
           </el-button>
@@ -422,7 +421,16 @@ defineExpose({ reload: load, buildRequest, applyRequest })
 <style scoped>
 .toolbar { display: flex; justify-content: space-between; align-items: center; }
 .query-card :deep(.el-card__body) { padding: 12px 12px 0; }
-.query-card :deep(.el-form-item) { margin-bottom: 12px; margin-right: 12px; }
+.query-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); column-gap: 12px; }
+.query-form :deep(.el-form-item) { display: flex; width: 100%; min-width: 0; margin: 0 0 12px; align-items: flex-start; }
+.query-form :deep(.el-form-item__label) { height: 28px; line-height: 28px; white-space: nowrap; }
+.query-form :deep(.el-form-item__content) { flex: 1; min-width: 0; }
+.query-form :deep(.query-actions) { grid-column: 1 / -1; justify-content: flex-end; margin-bottom: 0; }
+.query-form :deep(.query-actions .el-form-item__content) { flex: none; }
+.query-control { display: flex; width: 100%; min-width: 0; align-items: center; gap: 6px; }
+.query-control > * { flex: 1; min-width: 0; }
+.query-control .range-separator { flex: none; color: #909399; }
+.query-hint { color: #909399; line-height: 28px; }
 .hidden-query-conditions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; color: #909399; font-size: 12px; }
 .query-card :deep(.el-input__wrapper), .query-card :deep(.el-select__wrapper) { height: 28px; min-height: 28px; }
 .table-card { margin-top: 12px; }
