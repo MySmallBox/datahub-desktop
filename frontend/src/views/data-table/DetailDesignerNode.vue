@@ -55,7 +55,6 @@
       <el-tag size="small" :type="relationKind(relationById(node.relationId)) === 'CHILD_LIST' ? 'success' : 'warning'">关联列表</el-tag>
       <strong>{{ node.title || '选择关联' }}</strong>
       <span class="muted">{{ relatedTableCode(relationById(node.relationId)) || '未配置' }}</span>
-      <el-switch v-model="node.visible" size="small" @click.stop />
       <el-icon class="node-remove" title="移除关联列表" @click.stop="removeNode(node)"><Close /></el-icon>
     </div>
     <div class="relation-preview" @click.stop>
