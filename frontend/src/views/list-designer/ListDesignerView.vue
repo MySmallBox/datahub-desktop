@@ -167,7 +167,7 @@
     <DesignerWorkspace class="columns-workspace">
       <template #left>
         <el-card class="pane column-palette-pane">
-          <template #header>列字段树（点击表名展开；拖入中间，拖回此处移除）</template>
+          <template #header>列字段树</template>
           <div class="column-palette column-tree">
             <div v-for="group in columnGroups" :key="group.key" class="column-tree-group">
               <button type="button" class="column-tree-parent" @click="toggleColumnGroup(group.key)">

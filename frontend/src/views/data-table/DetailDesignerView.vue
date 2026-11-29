@@ -70,7 +70,7 @@
       <div class="designer-main">
         <el-card class="pane canvas-pane">
           <template #header>
-            <div class="canvas-heading"><span>设计画布</span><span class="muted">默认空白 · 点击 X 移除 · 点击配置属性</span></div>
+            <div class="canvas-heading"><span>设计画布</span></div>
           </template>
           <draggable v-model="structure" :group="{ name: 'detail-structure', pull: true, put: true }"
                      item-key="id" class="root-canvas" :class="{ empty: !structure.length }" @change="structureChanged">

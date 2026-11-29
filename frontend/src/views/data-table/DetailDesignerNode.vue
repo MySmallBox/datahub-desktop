@@ -54,7 +54,7 @@
       <el-icon class="drag-handle"><Rank /></el-icon>
       <el-tag size="small" :type="relationKind(relationById(node.relationId)) === 'CHILD_LIST' ? 'success' : 'warning'">关联列表</el-tag>
       <strong>{{ node.title || '选择关联' }}</strong>
-      <span class="muted">{{ relatedTableCode(relationById(node.relationId)) || '未配置' }}</span>
+      <span class="muted">{{ relatedTableLabel(relationById(node.relationId)) }}</span>
       <el-icon class="node-remove" title="移除关联列表" @click.stop="removeNode(node)"><Close /></el-icon>
     </div>
     <div class="relation-preview" @click.stop>
@@ -173,8 +173,12 @@ function relationKind(relation?: any) {
   if (relation?.relationType === 'ONE_TO_MANY') return relation.direction === 'OUTGOING' ? 'CHILD_LIST' : 'PARENT'
   return 'ONE_TO_ONE'
 }
-function relatedTableCode(relation?: any) {
-  return relation?.direction === 'OUTGOING' ? relation.targetTableCode : relation?.sourceTableCode
+function relatedTableLabel(relation?: any) {
+  if (!relation) return '未配置'
+  const outgoing = relation.direction === 'OUTGOING'
+  const name = outgoing ? relation.targetTableName : relation.sourceTableName
+  const code = outgoing ? relation.targetTableCode : relation.sourceTableCode
+  return `${name}（${code}）`
 }
 function addTab(node: any) {
   const tab = { id: `tab-${crypto.randomUUID()}`, title: `标签${node.tabs.length + 1}`, nodes: [] }
