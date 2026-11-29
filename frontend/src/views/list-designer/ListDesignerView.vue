@@ -89,10 +89,12 @@
                 </el-select>
               </el-form-item>
               <el-form-item v-if="selectedQuery.defaultPreset === 'RELATIVE'" label="时间偏移">
-                <el-input-number v-model="selectedQuery.defaultAmount" :min="1" :max="999" controls-position="right" style="width: 110px" />
-                <el-select v-model="selectedQuery.defaultUnit" style="width: 104px; margin-left: 8px">
-                  <el-option v-for="unit in TIME_UNIT_OPTIONS" :key="unit.value" :label="unit.label" :value="unit.value" />
-                </el-select>
+                <div class="time-offset-control">
+                  <el-input-number v-model="selectedQuery.defaultAmount" :min="1" :max="999" controls-position="right" />
+                  <el-select v-model="selectedQuery.defaultUnit">
+                    <el-option v-for="unit in TIME_UNIT_OPTIONS" :key="unit.value" :label="unit.label" :value="unit.value" />
+                  </el-select>
+                </div>
               </el-form-item>
               <template v-if="selectedQuery.defaultPreset === 'FIXED'">
                 <el-form-item v-if="selectedQuery.queryOperator === 'BETWEEN'" label="默认起值">
@@ -1014,6 +1016,9 @@ watch(() => route.query.list, value => {
 .keyword-candidates { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .keyword-candidates .el-button { margin-left: 0; }
 .keyword-empty { color: #909399; font-size: 12px; line-height: 32px; }
+.time-offset-control { display: flex; width: 100%; min-width: 0; gap: 6px; }
+.time-offset-control .el-input-number { flex: 1; min-width: 0; }
+.time-offset-control .el-select { flex: none; width: 76px; }
 .drag-handle { cursor: move; color: #909399; }
 @media (max-width: 1200px) {
   .query-summary,
