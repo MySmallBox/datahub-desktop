@@ -37,7 +37,6 @@
             </el-button>
           </div>
         </template>
-        <el-alert type="info" :closable="false" title="拖拽行可调整排序；被业务数据使用的明细不可删除" style="margin-bottom: 12px" />
         <draggable v-model="items" item-key="id" handle=".drag-handle" @end="onSortEnd" :disabled="!current">
           <template #item="{ element }">
             <div class="item-row">
