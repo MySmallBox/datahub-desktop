@@ -387,8 +387,8 @@ const tabs = [
   { label: '表关联', value: 'relations' },
   { label: '表单设计', value: 'form' },
   { label: '列表设计', value: 'list' },
-  { label: '导入导出模板', value: 'templates' },
   { label: '详情设计', value: 'detail' },
+  { label: '导入导出模板', value: 'templates' },
   { label: '索引设置', value: 'indexes' },
   { label: '文件', value: 'files' }
 ]

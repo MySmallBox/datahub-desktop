@@ -6,9 +6,6 @@
         <el-menu-item index="/admin/tables">
           <el-icon><Grid /></el-icon><span>数据表管理</span>
         </el-menu-item>
-        <el-menu-item index="/admin/dictionaries">
-          <el-icon><Collection /></el-icon><span>数据字典</span>
-        </el-menu-item>
         <el-menu-item index="/admin/views">
           <el-icon><Connection /></el-icon><span>视图管理</span>
         </el-menu-item>
@@ -17,6 +14,9 @@
         </el-menu-item>
         <el-menu-item index="/admin/menus">
           <el-icon><Menu /></el-icon><span>菜单管理</span>
+        </el-menu-item>
+        <el-menu-item index="/admin/dictionaries">
+          <el-icon><Collection /></el-icon><span>数据字典</span>
         </el-menu-item>
         <el-menu-item index="/admin/files">
           <el-icon><FolderOpened /></el-icon><span>文件管理</span>

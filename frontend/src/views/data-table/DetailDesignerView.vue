@@ -155,7 +155,6 @@
             <template v-if="selection.node.type === 'TABS'">
               <el-form-item label="标签管理"><el-button size="small" @click="addTab(selection.node)">新增标签</el-button></el-form-item>
             </template>
-            <el-form-item label="操作"><el-button size="small" type="danger" plain @click="remove(selection)">移除组件</el-button></el-form-item>
           </el-form>
           <el-empty v-else description="点击画布中的组件、标签或字段" :image-size="46" />
         </el-card>
