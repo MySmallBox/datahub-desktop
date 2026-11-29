@@ -18,9 +18,6 @@
       <el-button v-if="templateType === 'IMPORT'" size="small" @click="downloadTemplate">下载模板</el-button>
     </div>
 
-    <el-alert type="info" :closable="false" style="margin-bottom: 12px"
-              title="默认模板首次保存前自动跟随当前可用字段；保存后按模板配置生成。导入模板不包含单号字段。同一编码可在导入和导出中分别使用，按钮按动作区分。" />
-
     <DesignerWorkspace>
       <template #left>
         <el-card class="pane">
