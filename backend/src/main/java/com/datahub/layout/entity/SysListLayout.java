@@ -14,6 +14,7 @@ public class SysListLayout {
     public Integer pageSize;
     public Integer defaultSearchExpanded;
     public Integer searchColumns;
+    public Integer keywordSearchEnabled;
     public String defaultSort;
     public String keywordFields;
     public String createTime;

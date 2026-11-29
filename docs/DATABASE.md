@@ -111,6 +111,7 @@ CREATE TABLE sys_list_layout (
     page_size      INTEGER NOT NULL DEFAULT 10,
     default_search_expanded INTEGER NOT NULL DEFAULT 0,
     search_columns INTEGER NOT NULL DEFAULT 2, -- 搜索栏展示列数：1-4
+    keyword_search_enabled INTEGER NOT NULL DEFAULT 0,
     default_sort   TEXT,               -- JSON [{fieldCode,dir}]
     keyword_fields TEXT,               -- JSON 数组：关键词搜索字段
     create_time    TEXT NOT NULL,

@@ -5,6 +5,7 @@ import {
   normalizeSearchColumns,
   restoreQuery,
   searchGridColumns,
+  keywordSearchQuery,
   unrepresentedConditions,
   withQueryFieldRelation
 } from './queryState'
@@ -17,6 +18,23 @@ describe('queryState', () => {
     expect(normalizeSearchColumns(2.5)).toBe(2)
     expect(normalizeSearchColumns(5)).toBe(2)
     expect(searchGridColumns(2)).toBe('repeat(2, minmax(0, 1fr))')
+  })
+
+  it('only includes keyword query parameters when keyword search is enabled', () => {
+    expect(keywordSearchQuery(true, '合同', ['name', 'code'])).toEqual({
+      keyword: '合同',
+      keywordFields: ['name', 'code']
+    })
+    expect(keywordSearchQuery(true, '', [])).toEqual({ keyword: undefined, keywordFields: undefined })
+    expect(keywordSearchQuery(false, '合同', ['name'])).toEqual({})
+    expect(keywordSearchQuery(undefined, '合同', ['name'])).toEqual({})
+  })
+
+  it('does not reactivate saved keywords when keyword search is disabled', () => {
+    const restored = restoreQuery({ keyword: '合同' }, [{ fieldCode: 'name' }], false)
+
+    expect(restored.keyword).toBe('')
+    expect(keywordSearchQuery(false, restored.keyword, ['name'])).toEqual({})
   })
 
   it('restores editable values and preserves conditions the current list cannot represent', () => {

@@ -307,27 +307,31 @@
         <el-form-item label="默认展开搜索栏">
           <el-switch v-model="layout.defaultSearchExpanded" size="small" />
         </el-form-item>
+        <el-form-item label="关键词搜索">
+          <el-switch v-model="layout.keywordSearchEnabled" size="small" />
+        </el-form-item>
       </el-form>
 
-      <el-divider />
+      <template v-if="layout.keywordSearchEnabled">
+        <el-divider />
 
-      <div class="keyword-heading">
-        <strong>关键词搜索字段</strong>
-        <span>点击候选字段添加；已选字段可点击 X 移除</span>
-      </div>
-      <div class="keyword-selected">
-        <el-tag v-for="code in layout.keywordFields" :key="code" type="primary" closable @close="removeKeyword(code)">
-          {{ fieldName(code) }}
-          <span class="keyword-code">{{ code }}</span>
-        </el-tag>
-        <span v-if="!layout.keywordFields.length" class="keyword-empty">暂未配置关键词字段</span>
-      </div>
-      <div class="keyword-candidates">
-        <el-button v-for="field in keywordCandidates" :key="field.fieldCode" size="small" plain @click="addKeyword(field.fieldCode)">
-          <el-icon><Plus /></el-icon>{{ field.fieldName }}
-        </el-button>
-        <span v-if="!keywordCandidates.length" class="keyword-empty">文本字段已全部加入</span>
-      </div>
+        <div class="keyword-heading"><strong>候选字段</strong></div>
+        <div class="keyword-candidates">
+          <el-button v-for="field in keywordCandidates" :key="field.fieldCode" size="small" plain @click="addKeyword(field.fieldCode)">
+            <el-icon><Plus /></el-icon>{{ field.fieldName }}
+          </el-button>
+          <span v-if="!keywordCandidates.length" class="keyword-empty">暂无候选字段</span>
+        </div>
+
+        <div class="keyword-heading keyword-selected-heading"><strong>已配置字段</strong></div>
+        <div class="keyword-selected">
+          <el-tag v-for="code in layout.keywordFields" :key="code" type="primary" closable @close="removeKeyword(code)">
+            {{ fieldName(code) }}
+            <span class="keyword-code">{{ code }}</span>
+          </el-tag>
+          <span v-if="!layout.keywordFields.length" class="keyword-empty">暂无已配置字段</span>
+        </div>
+      </template>
     </el-card>
 
     <el-dialog v-model="newListVisible" title="新建列表设计" width="440px">
@@ -374,7 +378,13 @@ const allFields = ref<any[]>([])
 const sysFields = ref<any[]>([])
 const fieldGroups = ref<any[]>([])
 const expandedColumnGroups = ref<Set<string>>(new Set())
-const layout = ref<any>({ pageSize: 10, keywordFields: [], defaultSearchExpanded: false, searchColumns: 2 })
+const layout = ref<any>({
+  pageSize: 10,
+  keywordSearchEnabled: false,
+  keywordFields: [],
+  defaultSearchExpanded: false,
+  searchColumns: 2
+})
 const columnItems = ref<any[]>([])
 const queryItems = ref<any[]>([])
 const selectedQuery = ref<any>(null)
@@ -612,6 +622,7 @@ async function load() {
     const l = await layoutApi.getList(code.value, currentList.value)
     layout.value = {
       ...l,
+      keywordSearchEnabled: l.keywordSearchEnabled === true,
       keywordFields: l.keywordFields || [],
       defaultSearchExpanded: l.defaultSearchExpanded === true,
       searchColumns: normalizeSearchColumns(l.searchColumns)
@@ -876,6 +887,7 @@ async function save() {
     await layoutApi.saveList(code.value, {
       listName: layout.value.listName,
       pageSize: layout.value.pageSize,
+      keywordSearchEnabled: layout.value.keywordSearchEnabled === true,
       keywordFields: layout.value.keywordFields,
       defaultSearchExpanded: layout.value.defaultSearchExpanded === true,
       searchColumns: layout.value.searchColumns,
@@ -1074,11 +1086,11 @@ watch(() => route.query.list, value => {
 .column-list.empty { border: 1px dashed #dcdfe6; border-radius: 6px; }
 .settings-pane { min-height: 0; }
 .settings-form :deep(.el-form-item) { margin-right: 24px; margin-bottom: 8px; }
-.keyword-heading { display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px; }
-.keyword-heading span { color: #909399; font-size: 12px; }
+.keyword-heading { margin-bottom: 8px; }
+.keyword-selected-heading { margin-top: 16px; }
 .keyword-selected { display: flex; flex-wrap: wrap; gap: 8px; min-height: 32px; }
 .keyword-code { margin-left: 6px; color: #909399; font-size: 11px; }
-.keyword-candidates { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.keyword-candidates { display: flex; flex-wrap: wrap; gap: 8px; }
 .keyword-candidates .el-button { margin-left: 0; }
 .keyword-empty { color: #909399; font-size: 12px; line-height: 32px; }
 .time-offset-control { display: flex; width: 100%; min-width: 0; gap: 6px; }

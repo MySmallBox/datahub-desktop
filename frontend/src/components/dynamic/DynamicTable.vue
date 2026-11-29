@@ -47,7 +47,7 @@
             </div>
           </el-form-item>
         </template>
-        <el-form-item label="关键词">
+        <el-form-item v-if="props.layout.keywordSearchEnabled === true" label="关键词">
           <div class="query-control">
             <el-input v-model="keyword" placeholder="全文关键词" clearable @keyup.enter="doQuery" />
           </div>
@@ -165,7 +165,7 @@ import { ref, reactive, computed, onMounted, watch } from 'vue'
 import DynamicField from './DynamicField.vue'
 import FileValue from './FileValue.vue'
 import RelationSelect from './RelationSelect.vue'
-import { restoreQuery, unrepresentedConditions, normalizeInValues, searchGridColumns, type QueryCondition } from './queryState'
+import { restoreQuery, unrepresentedConditions, normalizeInValues, searchGridColumns, keywordSearchQuery, type QueryCondition } from './queryState'
 import { resolveDefaultQueryValue } from './timeQueryDefaults'
 import { dataApi, fileApi } from '@/api/meta'
 
@@ -341,8 +341,7 @@ function buildRequest(): any {
   }
   return {
     conditions,
-    keyword: keyword.value || undefined,
-    keywordFields: props.layout.keywordFields?.length ? props.layout.keywordFields : undefined,
+    ...keywordSearchQuery(props.layout.keywordSearchEnabled, keyword.value, props.layout.keywordFields),
     sorts: sorts.value.length ? sorts.value : (props.layout.defaultSort || []),
     relationColumns: visibleColumns.value.filter((item: any) => item.relationId)
       .map((item: any) => ({ relationId: item.relationId, fieldCode: item.fieldCode })),
@@ -384,7 +383,7 @@ function clearHiddenConditions() {
 }
 
 function applyRequest(request: any) {
-  const restored = restoreQuery(request, queryItems.value)
+  const restored = restoreQuery(request, queryItems.value, props.layout.keywordSearchEnabled === true)
   Object.keys(queryValues).forEach(k => delete queryValues[k])
   Object.assign(queryValues, restored.values)
   hiddenConditions.value = restored.hiddenConditions

@@ -263,6 +263,7 @@ public class LayoutService {
         layout.pageSize = source == null ? 10 : source.pageSize;
         layout.defaultSearchExpanded = source == null ? 0 : source.defaultSearchExpanded;
         layout.searchColumns = source == null || source.searchColumns == null ? 2 : source.searchColumns;
+        layout.keywordSearchEnabled = source == null ? 0 : source.keywordSearchEnabled;
         layout.defaultSort = source == null ? null : source.defaultSort;
         layout.keywordFields = source == null ? null : source.keywordFields;
         layout.createTime = now;
@@ -363,6 +364,7 @@ public class LayoutService {
         result.put("pageSize", layout == null ? 10 : layout.pageSize);
         result.put("defaultSearchExpanded", layout != null && boolValue(layout.defaultSearchExpanded, false));
         result.put("searchColumns", layout == null || layout.searchColumns == null ? 2 : layout.searchColumns);
+        result.put("keywordSearchEnabled", layout != null && boolValue(layout.keywordSearchEnabled, false));
         result.put("defaultSort", layout == null || layout.defaultSort == null
                 ? List.of(Map.of("fieldCode", "update_time", "dir", "DESC")) : JsonUtil.fromJson(layout.defaultSort, List.class));
         result.put("keywordFields", layout == null || layout.keywordFields == null ? List.of() : JsonUtil.toStringList(layout.keywordFields));
@@ -477,6 +479,7 @@ public class LayoutService {
         }
         layout.pageSize = payload.get("pageSize") instanceof Number n ? n.intValue() : 10;
         layout.defaultSearchExpanded = boolInt(payload.get("defaultSearchExpanded"), false);
+        layout.keywordSearchEnabled = boolInt(payload.get("keywordSearchEnabled"), false);
         if (payload.get("searchColumns") != null) {
             layout.searchColumns = validateSearchColumns(payload.get("searchColumns"));
         } else if (isNew) {

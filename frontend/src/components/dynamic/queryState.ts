@@ -23,7 +23,7 @@ function matches(item: QueryItem, condition: QueryCondition) {
     && (item.relationFieldCode || null) === (condition.relationFieldCode || null)
 }
 
-export function restoreQuery(request: any, items: QueryItem[]) {
+export function restoreQuery(request: any, items: QueryItem[], keywordSearchEnabled = true) {
   const values: Record<string, any> = {}
   const hiddenConditions: QueryCondition[] = []
   for (const condition of request?.conditions || []) {
@@ -49,8 +49,16 @@ export function restoreQuery(request: any, items: QueryItem[]) {
   return {
     values,
     hiddenConditions,
-    keyword: request?.keyword || '',
+    keyword: keywordSearchEnabled ? request?.keyword || '' : '',
     sorts: [...(request?.sorts || [])]
+  }
+}
+
+export function keywordSearchQuery(enabled: any, keyword: any, fields: any) {
+  if (enabled !== true) return {}
+  return {
+    keyword: keyword || undefined,
+    keywordFields: fields?.length ? fields : undefined
   }
 }
 
