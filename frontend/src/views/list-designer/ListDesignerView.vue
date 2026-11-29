@@ -42,7 +42,7 @@
       </template>
 
       <el-card class="pane query-canvas-pane">
-        <template #header>搜索框配置（拖拽排序；点击 X 移除）</template>
+        <template #header>搜索框配置</template>
         <div class="query-canvas">
           <draggable v-model="queryItems" :group="{ name: 'list-query-fields' }" handle=".drag-handle"
                      item-key="fieldCode" class="query-list" :class="{ empty: !queryItems.length }"
@@ -202,7 +202,7 @@
       </template>
 
       <el-card class="pane column-canvas-pane">
-        <template #header>列表列配置（拖拽排序；点击 X 移除）</template>
+        <template #header>列表列配置</template>
         <div class="column-scroll">
           <draggable v-model="columnItems" :group="{ name: 'list-column-fields' }" item-key="columnKey"
                      handle=".drag-handle" class="column-list" :class="{ empty: !columnItems.length }"

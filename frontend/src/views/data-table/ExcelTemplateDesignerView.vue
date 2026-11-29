@@ -52,7 +52,7 @@
       <el-card class="pane template-design-pane">
         <template #header>
           <div class="pane-heading">
-            <span>模板字段（拖拽排序；点击 X 移除）</span>
+            <span>模板字段</span>
             <el-tag size="small" type="info">{{ items.length }} 列</el-tag>
           </div>
         </template>
